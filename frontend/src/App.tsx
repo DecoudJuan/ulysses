@@ -22,6 +22,20 @@ import { useApprovalQueue } from "./agent/useApprovalQueue";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
 import { buildBigPayment, trackConfirmation } from "./agent/executeUlyssesTool";
 
+/**
+ * An error with what is behind it: the library's message says a transaction
+ * was refused, and the reason the network gave is in its `cause` chain.
+ */
+function explain(err: unknown, fallback: string): string {
+  console.error(err);
+  const parts: string[] = [];
+  for (let e: unknown = err; e instanceof Error && parts.length < 5; e = (e as { cause?: unknown }).cause) {
+    const text = e.message.trim();
+    if (text && !parts.includes(text)) parts.push(text.length > 600 ? text.slice(0, 600) + "…" : text);
+  }
+  return parts.length ? parts.join(" — ") : fallback;
+}
+
 function App() {
   const { state: laceState, connect } = useLaceWallet();
   const agentKey = useAgentKey();
@@ -129,9 +143,7 @@ function App() {
       await built.submit();
       await refreshWallet();
     } catch (err) {
-      setAdminError(
-        err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "No se pudo firmar con Lace.",
-      );
+      setAdminError(explain(err, "No se pudo firmar con Lace."));
     }
   }
 
@@ -146,7 +158,7 @@ function App() {
       await refreshWallet();
     } catch (err) {
       setAdminError(
-        err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "No se pudo cerrar la wallet.",
+        explain(err, "No se pudo cerrar la wallet."),
       );
     }
   }
