@@ -48,3 +48,6 @@ frontend/dist/
 devnet/.yaci-devnet.log
 devnet/logs/
 devnet/yaci-cli.history
+
+# Big payments waiting for an owner (CLI state)
+off-chain/pending-approvals.json

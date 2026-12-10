@@ -6,11 +6,17 @@
  *   just -f off-chain/Justfile freeze | unfreeze                         (OWNER_MNEMONIC)
  *   just -f off-chain/Justfile cap <ada>                                 (OWNER_MNEMONIC)
  *   just -f off-chain/Justfile close                                     (OWNER_MNEMONIC)
+ *   just -f off-chain/Justfile request <merchant> <ada>                  (AGENT_MNEMONIC) big payment
+ *   just -f off-chain/Justfile pending | approve <id> | reject <id>      (OWNER_MNEMONIC to approve)
  *
  * Reads the wallet from deployments/<network>.json and the keys from
  * off-chain/.env.local. The agent key can only pay within the rules; the
  * owner key changes rules within the factory limits.
  */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+import { deserializeAddress } from "@meshsdk/core";
+
 import {
   buildClose,
   buildPay,
@@ -33,6 +39,30 @@ import {
 } from "./node.js";
 
 const ADA = 1_000_000n;
+
+/** Big payments the agent asked for, waiting for an owner (no secrets: signed transactions only). */
+const PENDING_FILE = "pending-approvals.json";
+/** How long an approval request stays valid: enough for a human to look at it. */
+const APPROVAL_WINDOW_MS = 30 * 60_000;
+
+interface PendingApproval {
+  id: string;
+  to: string;
+  lovelace: string;
+  txHash: string;
+  /** The transaction with the agent's signature, missing the owner's. */
+  partialTx: string;
+  requestedAt: string;
+  approver: string;
+}
+
+function loadPending(): PendingApproval[] {
+  return existsSync(PENDING_FILE) ? (JSON.parse(readFileSync(PENDING_FILE, "utf8")) as PendingApproval[]) : [];
+}
+
+function savePending(list: PendingApproval[]): void {
+  writeFileSync(PENDING_FILE, JSON.stringify(list, null, 2) + "\n");
+}
 
 function words(name: string): string[] {
   const value = (process.env[name] ?? "").trim();
@@ -96,8 +126,82 @@ async function main() {
       const agent = await walletFromMnemonic(words("AGENT_MNEMONIC"), provider, env.networkId);
       const state = await readWallet(ctx, record.rules);
       const clause = precheckPayment(state, { to, lovelace, agentAddress: agent.address });
-      if (clause) console.log(`Precheck: this payment breaks the "${clause}" clause. Sending it anyway to show the chain refuses it.`);
+      if (clause === "approval") {
+        console.log(`This is a big payment: it needs an owner. Use: just -f off-chain/Justfile request ${target} ${amount}`);
+        console.log("Sending it anyway without the owner, to show the chain refuses it.");
+      } else if (clause) {
+        console.log(`Precheck: this payment breaks the "${clause}" clause. Sending it anyway to show the chain refuses it.`);
+      }
       await send(await buildPay(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash, rules: record.rules, to, lovelace }));
+      return;
+    }
+    case "request": {
+      const [target, amount] = args;
+      if (!target || !amount) throw new Error("Usage: request <merchant name or address> <ada>");
+      const to = record.merchants[target] ?? target;
+      const lovelace = BigInt(Math.round(Number(amount) * 1e6));
+      const agent = await walletFromMnemonic(words("AGENT_MNEMONIC"), provider, env.networkId);
+      const state = await readWallet(ctx, record.rules);
+      const clause = precheckPayment(state, { to, lovelace, agentAddress: agent.address, ownerSigned: true });
+      if (clause) throw new LeashError(clause, `This payment would be refused even with an owner: "${clause}" clause.`);
+      // The approving owner: the server owner key by default (owners[0]).
+      const approver = record.deployment.owners[0]!;
+      const built = await buildPay(ctx, {
+        agent: agent.wallet,
+        agentKeyHash: agent.keyHash,
+        rules: record.rules,
+        to,
+        lovelace,
+        extraSigners: [approver],
+        validForMs: APPROVAL_WINDOW_MS,
+      });
+      await built.sign();
+      const pending = loadPending();
+      const id = built.txHash.slice(0, 8);
+      pending.push({
+        id,
+        to,
+        lovelace: lovelace.toString(),
+        txHash: built.txHash,
+        partialTx: built.partialTx,
+        requestedAt: new Date().toISOString(),
+        approver,
+      });
+      savePending(pending);
+      console.log(`Approval requested: ${id} (${ada(lovelace)} tADA to ${target}). Valid for 30 minutes.`);
+      console.log(`The owner runs: just -f off-chain/Justfile approve ${id}`);
+      return;
+    }
+    case "pending": {
+      const pending = loadPending();
+      if (!pending.length) return console.log("No payments waiting for approval.");
+      const names = Object.fromEntries(Object.entries(record.merchants).map(([n, a]) => [a, n]));
+      for (const p of pending) {
+        console.log(`${p.id}  ${ada(BigInt(p.lovelace))} tADA to ${names[p.to] ?? p.to}  requested ${p.requestedAt}`);
+      }
+      return;
+    }
+    case "approve": {
+      const pending = loadPending();
+      const p = pending.find((x) => x.id === args[0]);
+      if (!p) throw new Error(`No pending approval ${args[0] ?? ""}. See: just -f off-chain/Justfile pending`);
+      const owner = await walletFromMnemonic(words("OWNER_MNEMONIC"), provider, env.networkId);
+      if (deserializeAddress(owner.address).pubKeyHash !== p.approver) {
+        throw new Error("OWNER_MNEMONIC is not the owner this payment was requested from.");
+      }
+      const signed = await owner.wallet.signTx(p.partialTx, true);
+      const txHash = await provider.submitTx(signed);
+      savePending(pending.filter((x) => x.id !== p.id));
+      console.log(`Approved and sent ${txHash}, waiting for confirmation...`);
+      await waitForTx(provider, txHash);
+      console.log(`Confirmed: https://preprod.cardanoscan.io/transaction/${txHash}`);
+      return;
+    }
+    case "reject": {
+      const pending = loadPending();
+      if (!pending.some((x) => x.id === args[0])) throw new Error(`No pending approval ${args[0] ?? ""}`);
+      savePending(pending.filter((x) => x.id !== args[0]));
+      console.log(`Rejected ${args[0]}. Without the owner's signature that transaction can never be submitted.`);
       return;
     }
     case "freeze":
@@ -117,7 +221,9 @@ async function main() {
       return;
     }
     default:
-      console.log("Commands: status | pay <merchant> <ada> | freeze | unfreeze | cap <ada> | close");
+      console.log(
+        "Commands: status | pay <merchant> <ada> | request <merchant> <ada> | pending | approve <id> | reject <id> | freeze | unfreeze | cap <ada> | close",
+      );
   }
 }
 

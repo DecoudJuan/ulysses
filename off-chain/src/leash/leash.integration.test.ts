@@ -172,6 +172,29 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
       buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [{ kind: "cap", ada: 40 }, shops, fee] }),
     ).rejects.toThrow();
 
+    // Big payments: with the approval clause, over 3 tADA needs an owner (A22 / I12).
+    const approval: Rule = { kind: "bigPayment", thresholdAda: 3 };
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [...rules, approval] }));
+    rules = [...rules, approval];
+    await expect(pay(merchant.address, 4n)).rejects.toThrow();
+    const big = await buildPay(ctx, {
+      agent: agent.wallet,
+      agentKeyHash: agent.keyHash,
+      rules,
+      to: merchant.address,
+      lovelace: 4n * ADA,
+      extraSigners: [owner.keyHash],
+    });
+    await big.sign();
+    // The agent alone cannot submit it: the owner's witness is missing.
+    expect(big.missing.length).toBeGreaterThan(0);
+    const cosigned = await owner.wallet.signTx(big.partialTx, true);
+    // Submitted through the agent wallet so its UTxO cache is cleared.
+    const bigHash = await agent.wallet.submitTx(cosigned);
+    await waitForTx(provider, bigHash);
+    // Small payments still go through with the agent's key alone.
+    await send(await pay(merchant.address, 1n));
+
     // A14: close and take everything elsewhere.
     await expect(buildClose(ctx, { owner: owner.wallet, rules, to: attacker.address })).rejects.toThrow();
 

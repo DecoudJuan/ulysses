@@ -47,3 +47,16 @@ deploy-preprod: _install
 
 clean:
     @rm -rf node_modules dist
+
+# Big payments: the agent requests, an owner approves (or rejects).
+request merchant ada: _install
+    @npx tsx src/cli.ts request {{merchant}} {{ada}}
+
+pending: _install
+    @npx tsx src/cli.ts pending
+
+approve id: _install
+    @npx tsx src/cli.ts approve {{id}}
+
+reject id: _install
+    @npx tsx src/cli.ts reject {{id}}
