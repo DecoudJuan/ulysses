@@ -102,9 +102,9 @@ function HistoryRow({ entry, isNew }: { entry: HistoryEntry; isNew: boolean }) {
       <td>
         <StatusLabel entry={entry} />
       </td>
-      <td className="small">{shortAddress(entry.to)}</td>
+      <td className="small operations-to">{shortAddress(entry.to)}</td>
       <td className="operations-amount">{formatAda(entry.lovelace)}</td>
-      <td className="small">
+      <td className="small operations-detail">
         {entry.kind === "accepted" && (
           <span className="history-receipt" title={entry.txHash}>
             <ReceiptIcon />
@@ -144,7 +144,7 @@ function StatusLabel({ entry }: { entry: HistoryEntry }) {
     // Local-precheck rejections never reach buildPay, so there is no tx
     // hash to link — "rechazada por el validador del contrato" is the
     // honest framing here, not a fabricated on-chain artifact.
-    return <span className="operations-status status-rejected">rechazada · {clauseLabel(entry.clause)}</span>;
+    return <span className="operations-status status-rejected">{clauseLabel(entry.clause)}</span>;
   }
   return <span className="operations-status status-rejected">rechazada por vos</span>;
 }
