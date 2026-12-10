@@ -28,7 +28,7 @@ import { config as loadDotenv } from "dotenv";
 
 import { deployLeash, deployProtocol } from "../src/leash/deploy.js";
 import { createProvider, loadEnv } from "../src/node.js";
-import { leashScripts, type Rule } from "../src/leash/scripts.js";
+import { assignSlots, leashScripts, type Rule } from "../src/leash/scripts.js";
 
 const ROLES = ["owner", "agent", "treasury", "merchantClima", "merchantDatos", "merchantGpu"] as const;
 type Role = (typeof ROLES)[number];
@@ -158,7 +158,7 @@ async function main() {
     network: "preprod",
     deployedAt: new Date().toISOString(),
     deployment,
-    rules,
+    rules: assignSlots([], rules),
     merchants,
     roles: {
       ownerAddress: w.owner.address,
@@ -176,7 +176,9 @@ async function main() {
       limitsAddress: s.limitsAddress,
       leashAdmin: s.adminHash,
       capMenu: s.capMenu,
-      rules: rules.map((r) => ({ rule: r, hash: s.ruleHash(r) })),
+      rules: assignSlots([], rules).map((r) => ({ rule: r, hash: s.ruleHash(r) })),
+      ownerDeposit: s.depositHash,
+      ruleMenu: [...s.merchantSlots, ...s.bigPaymentMenu],
     },
   };
   mkdirSync("../deployments", { recursive: true });

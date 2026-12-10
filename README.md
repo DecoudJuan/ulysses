@@ -117,22 +117,31 @@ Deployed on 2026-12-10 with `just -f off-chain/Justfile deploy-preprod`. Full re
 
 | Component | Address | Script hash / policy id |
 |---|---|---|
-| Leash wallet (smart wallet) | [addr_test1wpped3aqur…qck99a](https://preprod.cardanoscan.io/address/addr_test1wpped3aqurzq0aqlymegqxjjrd7vk9a2g3et90k2u5wg73cqck99a) | `4396c7a0e0c407f41f26f2801a521b7ccb17aa4472b2becae51c8f47` |
-| Wallet config (Settings) | [addr_test1wq7ald8zky…mrp2pa](https://preprod.cardanoscan.io/address/addr_test1wq7ald8zkylz0zs4n539w6w92vrk8r5rc7ujexkkejvzr4qmrp2pa) | `3ddfb4e2b13e278a159d225769c55307638e83c7b92c9ad6cc9821d4` |
-| Factory limits + reference scripts (`leash_limits`) | [addr_test1wrewll9xs9…qmstpa](https://preprod.cardanoscan.io/address/addr_test1wrewll9xs9xglgwzaa26f6s84fx350jqg2vs4wlr9xuf20gqmstpa) | `f2effca6814c8fa1c2ef55a4ea07aa4d1a3e4042990abbe329b8953d` |
-| `leash_admin` |  | `e224712b2d45c8d72123455323ca786943d11452b2086db1591655a2` |
-| Cap 5 tADA per hour (library `lovelace_spending_period_limit`) |  | `b0953bf21b9556ac9c278a1c711885255feecceda637a8dd419e3aa2` |
-| Cap 10 tADA per hour (library `lovelace_spending_period_limit`) |  | `cf897580b9f6c5975475c3d2b80d35d8749861c5df44a6c68257de1b` |
-| Cap 20 tADA per hour (library `lovelace_spending_period_limit`) |  | `7c5e67aac86110567ce77602aee2646a96cbb4e52806ff3d47e3463a` |
-| Cap 40 tADA per hour (library `lovelace_spending_period_limit`) |  | `457dca3990084b50b1c18050b2077e0cb77439d55d99f874b3d8cf4e` |
-| Cap 80 tADA per hour (library `lovelace_spending_period_limit`) |  | `5a1b32914bf3357bfdc0c64f336f4924181c30a34fac8211c8caffb1` |
-| Rule: merchants (clima-api, datos-api, gpu-api) |  | `58f20e066df1547318ed4d6340b6e309eb65a902a094daa0edcdf50f` |
-| Rule: bigPayment (above 10 tADA) |  | `9201eb91bf085e9d22bb128007a65ef9ab4e4aaafd43031c499bc4d1` |
-| Rule: fee (0.3 %, min 1 tADA) |  | `5e8c2c6771bc278682839cdfd6bb0386b47870c916cefee04b044402` |
+| Leash wallet (smart wallet) | [addr_test1wzczjf0646…x6g9hy](https://preprod.cardanoscan.io/address/addr_test1wzczjf0646he9r68uzmm006c9tumqpdc8qka8tr2jtxl0lsx6g9hy) | `b02925faaeaf928f47e0b7b7bf582af9b005b8382dd3ac6a92cdf7fe` |
+| Wallet config (Settings) | [addr_test1wqp6dzdkre…5fhek2](https://preprod.cardanoscan.io/address/addr_test1wqp6dzdkrehf6tsue9a6gs28c6sdrgsdaftw6s44nwjeluq5fhek2) | `03a689b61e6e9d2e1cc97ba44147c6a0d1a20dea56ed42b59ba59ff0` |
+| Factory limits + reference scripts (`leash_limits`) | [addr_test1wp0qthfw2f…wa9lae](https://preprod.cardanoscan.io/address/addr_test1wp0qthfw2f0d27977e8s83mmyuwankzm8r396uk8nql2jfgwa9lae) | `5e05dd2e525ed578bef64f03c77b271dd9d85b38e25d72c7983ea925` |
+| `leash_admin` |  | `96f43c5ecbf7f4e9fe96e41bfa672afa8a218dbcc265e5344bc8f5aa` |
+| `owner_deposit` (depositor rule) |  | `bffe0b0027ec63672e970e0b9dda6a779243ab4bc55c57ab9a1a69cf` |
+| Active rule: Cap 20 tADA per hour |  | `5ba7ad747a9ffc9bc67e6390863fb1e16df15c0d35b977ff1d2dff4b` |
+| Active rule: Merchants, slot 0 (clima-api, datos-api, gpu-api) |  | `0b7dd6722584ab7f0f362ddd52877f7c1faddbbe8621f434bffc6616` |
+| Active rule: Approval above 10 tADA |  | `62455d55e497fcfe9cddefdada6c395c8d7db70cd107c2483eab3126` |
+| Active rule: Protocol fee (0.3 %, min 1 tADA) |  | `93146fa53b71678024ea9dae7827ea43337c6e0510490fd04307f3a4` |
+| Cap menu: 5 tADA per hour (library `lovelace_spending_period_limit`) |  | `ec8cc250f97a0317cb6c2c49802b9b73800699df10525ff3330a149b` |
+| Cap menu: 10 tADA per hour (library `lovelace_spending_period_limit`) |  | `157af872486b9b72dbf3d8d1fd778b4a890f1c946e8f15ed60938ec3` |
+| Cap menu: 20 tADA per hour (library `lovelace_spending_period_limit`) |  | `5ba7ad747a9ffc9bc67e6390863fb1e16df15c0d35b977ff1d2dff4b` |
+| Cap menu: 40 tADA per hour (library `lovelace_spending_period_limit`) |  | `1b0ef692e06ec4274179c71be5e26a407429cc8dd6d879864ff61405` |
+| Cap menu: 80 tADA per hour (library `lovelace_spending_period_limit`) |  | `c4b1b16d2b201f4673a8cafb4b91197124c5a2fae4af075b09afa726` |
+| Rule menu: merchant slot 0 |  | `0b7dd6722584ab7f0f362ddd52877f7c1faddbbe8621f434bffc6616` |
+| Rule menu: merchant slot 1 |  | `6ce6a7d85e4a0a5c0b90186b99bee70285bd0f33ebc73ffdcfbc7d87` |
+| Rule menu: merchant slot 2 |  | `61440bc0d1638a0436021b41f8b0ea9d1f0059d2152737b25644cbe8` |
+| Rule menu: approval above 5 tADA |  | `e8814a22439a4371e1eb1ed245d0773b160cda306d3032c22bfa565d` |
+| Rule menu: approval above 10 tADA |  | `62455d55e497fcfe9cddefdada6c395c8d7db70cd107c2483eab3126` |
+| Rule menu: approval above 20 tADA |  | `5996092b166c27f28e0092ac2784867a9a64ad8efa642a8ce549261f` |
+| Rule menu: approval above 50 tADA |  | `c9a3e58a3e2e5f8cf6a2a67f7cbbe46c40f7d27889bd19e1d4741501` |
 
-The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three merchants, approval above 10 tADA and the protocol fee. Recovery address: [addr_test1qzt8my4jz5…mckl24](https://preprod.cardanoscan.io/address/addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24).
+The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three merchants, approval above 10 tADA, the protocol fee and owner-only deposits. Recovery address: [addr_test1qzt8my4jz5…mckl24](https://preprod.cardanoscan.io/address/addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24).
 
-First payment on preprod: [7a53c9de…](https://preprod.cardanoscan.io/transaction/7a53c9dee38ddd9b8102870a9c65cf2b3c42772c8d9fdc753e84b85b289dc1a3) (1 tADA to clima-api plus the 1 tADA protocol fee). Approved big payment: [3e7f50bf…](https://preprod.cardanoscan.io/transaction/3e7f50bf7c9628c57cc4dc35f69cd0601e2e810828e21ffd77e57d8e0500f350) (15 tADA to gpu-api, signed by the agent and an owner).
+On preprod: [a payment](https://preprod.cardanoscan.io/transaction/bef2ab08a213a9bad8761229f6fbb5e7abbd37017705e60a2a823ebdd5ade5ff) of 1 tADA to clima-api plus the protocol fee, and a payment to an unlisted address refused by the merchant rule. Earlier deployments (before the security review) also showed an approved big payment and payments through the MCP server.
 
 ### From the terminal
 

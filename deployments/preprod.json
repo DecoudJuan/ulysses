@@ -1,6 +1,6 @@
 {
   "network": "preprod",
-  "deployedAt": "2026-12-10T14:26:31.425Z",
+  "deployedAt": "2026-12-10T17:18:28.096Z",
   "deployment": {
     "owners": [
       "b655533883d4f0b931c415434572281efe33d7d01e12a74121c5e043",
@@ -20,8 +20,8 @@
     "applyDelayMs": 60000,
     "protocol": {
       "seed": {
-        "txHash": "49abd663fd22c5c737a82e5b4e08855aa17ad03a20c10efe307cece8bcd76be1",
-        "outputIndex": 2
+        "txHash": "7a53c9dee38ddd9b8102870a9c65cf2b3c42772c8d9fdc753e84b85b289dc1a3",
+        "outputIndex": 0
       },
       "authKeyHash": "152d708f7b3060fa5a0d6f56e7a0a89a5334c535428d44ba739a6dce",
       "applyDelayMs": 3600000,
@@ -33,16 +33,16 @@
     },
     "networkId": 0,
     "settingsSeed": {
-      "txHash": "49abd663fd22c5c737a82e5b4e08855aa17ad03a20c10efe307cece8bcd76be1",
-      "outputIndex": 0
-    },
-    "limitsSeed": {
-      "txHash": "5a78f8872ae45842696c1db6035cce210f466fb545664ad5e0a41a33eb6aa921",
+      "txHash": "b03176a746eab1bb17e1ba24c98725c570f657655367cdbac3841f75290fe637",
       "outputIndex": 1
     },
+    "limitsSeed": {
+      "txHash": "a91ba6750f5e874b967e7008f0537a43f4cc8b36bcd7e243df0fbb62cb8bfca6",
+      "outputIndex": 0
+    },
     "walletSeed": {
-      "txHash": "5a78f8872ae45842696c1db6035cce210f466fb545664ad5e0a41a33eb6aa921",
-      "outputIndex": 2
+      "txHash": "d7c2ae80a10d5be172ce6a27e0f492c2b4dfd3e78b6464b258e68fcbdabbb30b",
+      "outputIndex": 1
     }
   },
   "rules": [
@@ -56,7 +56,8 @@
         "addr_test1qp8lathmmah0zjjyyrtapqeqzlatml4p5ywxqxkz6kke4klcprsrl7ddj6sgx2mjue69v9hgkax3zurp5jrfwhd32sjqc8ak0q",
         "addr_test1qqjdwfhmac78p5cza7qta6c09xsssmmyxwsvz3jyc7we2awfuqtarfk7q6dmmdmaxhy7dz9x2e7re9erpp9g3s3gup3qcan7lt",
         "addr_test1qqhlltuz4r9zxqsvhq3ftpyd4v2mj2v0wm70ekavnj2fl3zxnz4p4w7kcgks9pspsnuuprsjrzdt3a8l2g2vfh3ea80qzac90s"
-      ]
+      ],
+      "slot": 0
     },
     {
       "kind": "bigPayment",
@@ -79,33 +80,33 @@
     "recoveryAddress": "addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24"
   },
   "scripts": {
-    "walletAddress": "addr_test1wpped3aqurzq0aqlymegqxjjrd7vk9a2g3et90k2u5wg73cqck99a",
-    "walletPolicy": "4396c7a0e0c407f41f26f2801a521b7ccb17aa4472b2becae51c8f47",
-    "settingsPolicy": "3ddfb4e2b13e278a159d225769c55307638e83c7b92c9ad6cc9821d4",
-    "settingsAddress": "addr_test1wq7ald8zkylz0zs4n539w6w92vrk8r5rc7ujexkkejvzr4qmrp2pa",
-    "limitsPolicy": "f2effca6814c8fa1c2ef55a4ea07aa4d1a3e4042990abbe329b8953d",
-    "limitsAddress": "addr_test1wrewll9xs9xglgwzaa26f6s84fx350jqg2vs4wlr9xuf20gqmstpa",
-    "leashAdmin": "e224712b2d45c8d72123455323ca786943d11452b2086db1591655a2",
+    "walletAddress": "addr_test1wzczjf0646he9r68uzmm006c9tumqpdc8qka8tr2jtxl0lsx6g9hy",
+    "walletPolicy": "b02925faaeaf928f47e0b7b7bf582af9b005b8382dd3ac6a92cdf7fe",
+    "settingsPolicy": "03a689b61e6e9d2e1cc97ba44147c6a0d1a20dea56ed42b59ba59ff0",
+    "settingsAddress": "addr_test1wqp6dzdkrehf6tsue9a6gs28c6sdrgsdaftw6s44nwjeluq5fhek2",
+    "limitsPolicy": "5e05dd2e525ed578bef64f03c77b271dd9d85b38e25d72c7983ea925",
+    "limitsAddress": "addr_test1wp0qthfw2f0d27977e8s83mmyuwankzm8r396uk8nql2jfgwa9lae",
+    "leashAdmin": "96f43c5ecbf7f4e9fe96e41bfa672afa8a218dbcc265e5344bc8f5aa",
     "capMenu": [
       {
         "ada": 5,
-        "hash": "b0953bf21b9556ac9c278a1c711885255feecceda637a8dd419e3aa2"
+        "hash": "ec8cc250f97a0317cb6c2c49802b9b73800699df10525ff3330a149b"
       },
       {
         "ada": 10,
-        "hash": "cf897580b9f6c5975475c3d2b80d35d8749861c5df44a6c68257de1b"
+        "hash": "157af872486b9b72dbf3d8d1fd778b4a890f1c946e8f15ed60938ec3"
       },
       {
         "ada": 20,
-        "hash": "7c5e67aac86110567ce77602aee2646a96cbb4e52806ff3d47e3463a"
+        "hash": "5ba7ad747a9ffc9bc67e6390863fb1e16df15c0d35b977ff1d2dff4b"
       },
       {
         "ada": 40,
-        "hash": "457dca3990084b50b1c18050b2077e0cb77439d55d99f874b3d8cf4e"
+        "hash": "1b0ef692e06ec4274179c71be5e26a407429cc8dd6d879864ff61405"
       },
       {
         "ada": 80,
-        "hash": "5a1b32914bf3357bfdc0c64f336f4924181c30a34fac8211c8caffb1"
+        "hash": "c4b1b16d2b201f4673a8cafb4b91197124c5a2fae4af075b09afa726"
       }
     ],
     "rules": [
@@ -114,7 +115,7 @@
           "kind": "cap",
           "ada": 20
         },
-        "hash": "7c5e67aac86110567ce77602aee2646a96cbb4e52806ff3d47e3463a"
+        "hash": "5ba7ad747a9ffc9bc67e6390863fb1e16df15c0d35b977ff1d2dff4b"
       },
       {
         "rule": {
@@ -123,22 +124,54 @@
             "addr_test1qp8lathmmah0zjjyyrtapqeqzlatml4p5ywxqxkz6kke4klcprsrl7ddj6sgx2mjue69v9hgkax3zurp5jrfwhd32sjqc8ak0q",
             "addr_test1qqjdwfhmac78p5cza7qta6c09xsssmmyxwsvz3jyc7we2awfuqtarfk7q6dmmdmaxhy7dz9x2e7re9erpp9g3s3gup3qcan7lt",
             "addr_test1qqhlltuz4r9zxqsvhq3ftpyd4v2mj2v0wm70ekavnj2fl3zxnz4p4w7kcgks9pspsnuuprsjrzdt3a8l2g2vfh3ea80qzac90s"
-          ]
+          ],
+          "slot": 0
         },
-        "hash": "58f20e066df1547318ed4d6340b6e309eb65a902a094daa0edcdf50f"
+        "hash": "0b7dd6722584ab7f0f362ddd52877f7c1faddbbe8621f434bffc6616"
       },
       {
         "rule": {
           "kind": "bigPayment",
           "thresholdAda": 10
         },
-        "hash": "9201eb91bf085e9d22bb128007a65ef9ab4e4aaafd43031c499bc4d1"
+        "hash": "62455d55e497fcfe9cddefdada6c395c8d7db70cd107c2483eab3126"
       },
       {
         "rule": {
           "kind": "fee"
         },
-        "hash": "5e8c2c6771bc278682839cdfd6bb0386b47870c916cefee04b044402"
+        "hash": "93146fa53b71678024ea9dae7827ea43337c6e0510490fd04307f3a4"
+      }
+    ],
+    "ownerDeposit": "bffe0b0027ec63672e970e0b9dda6a779243ab4bc55c57ab9a1a69cf",
+    "ruleMenu": [
+      {
+        "slot": 0,
+        "hash": "0b7dd6722584ab7f0f362ddd52877f7c1faddbbe8621f434bffc6616"
+      },
+      {
+        "slot": 1,
+        "hash": "6ce6a7d85e4a0a5c0b90186b99bee70285bd0f33ebc73ffdcfbc7d87"
+      },
+      {
+        "slot": 2,
+        "hash": "61440bc0d1638a0436021b41f8b0ea9d1f0059d2152737b25644cbe8"
+      },
+      {
+        "ada": 5,
+        "hash": "e8814a22439a4371e1eb1ed245d0773b160cda306d3032c22bfa565d"
+      },
+      {
+        "ada": 10,
+        "hash": "62455d55e497fcfe9cddefdada6c395c8d7db70cd107c2483eab3126"
+      },
+      {
+        "ada": 20,
+        "hash": "5996092b166c27f28e0092ac2784867a9a64ad8efa642a8ce549261f"
+      },
+      {
+        "ada": 50,
+        "hash": "c9a3e58a3e2e5f8cf6a2a67f7cbbe46c40f7d27889bd19e1d4741501"
       }
     ]
   }

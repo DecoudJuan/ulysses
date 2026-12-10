@@ -18,6 +18,8 @@ protocol, tooling and delivery; Julián owns the frontend and the agent.
 - Preprod deployment, terminal CLI (status, pay, freeze, cap, close) and big
   payment approval (request, approve, reject), tried on preprod.
 - Specification, security notes and pitch PDF.
+- MCP server (status, rules, pay, request approval), tried on preprod.
+- Independent adversarial review: six findings fixed with tests (A30 to A35).
 
 ## Friday 11/12: core demo
 
@@ -31,8 +33,12 @@ The agent pays from the web app and every refusal is visible.
 | [#4](https://github.com/DecoudJuan/leash/issues/4) Simulated services and the prompt injection | Julián |
 | [#5](https://github.com/DecoudJuan/leash/issues/5) History table and the refusal moment | Julián |
 | [#13](https://github.com/DecoudJuan/leash/issues/13) Lace signs owner transactions | Juan |
-| [#14](https://github.com/DecoudJuan/leash/issues/14) Name the refused clause | Juan |
-| [#15](https://github.com/DecoudJuan/leash/issues/15) Recover the active rules from the chain | Juan |
+| [#14](https://github.com/DecoudJuan/leash/issues/14) Name the refused clause (done) | Juan |
+| [#15](https://github.com/DecoudJuan/leash/issues/15) Recover the active rules from the chain (done) | Juan |
+| [#29](https://github.com/DecoudJuan/leash/issues/29) MCP server as an npm package | Juan |
+| [#30](https://github.com/DecoudJuan/leash/issues/30) MCP tools: quote, history, freeze | Juan |
+| [#31](https://github.com/DecoudJuan/leash/issues/31) x402 for Cardano: client and demo services | Juan |
+| [#32](https://github.com/DecoudJuan/leash/issues/32) Request queue for approvals | Juan |
 
 ## Saturday 12/12: polish
 
@@ -44,8 +50,11 @@ The agent pays from the web app and every refusal is visible.
 | [#9](https://github.com/DecoudJuan/leash/issues/9) Attacker mode | Julián |
 | [#10](https://github.com/DecoudJuan/leash/issues/10) Validation test suite | Julián |
 | [#11](https://github.com/DecoudJuan/leash/issues/11) Deploy to Cloudflare Pages | Julián |
-| [#16](https://github.com/DecoudJuan/leash/issues/16) Rotate or revoke the agent key | Juan |
-| [#17](https://github.com/DecoudJuan/leash/issues/17) Execution cost and maximum clauses | Juan |
+| [#16](https://github.com/DecoudJuan/leash/issues/16) Rotate or revoke the agent key (done) | Juan |
+| [#17](https://github.com/DecoudJuan/leash/issues/17) Execution cost and maximum clauses (done) | Juan |
+| [#33](https://github.com/DecoudJuan/leash/issues/33) Layered response to prompt injection | Juan |
+| [#34](https://github.com/DecoudJuan/leash/issues/34) Approval page that decodes the transaction | Julián |
+| [#28](https://github.com/DecoudJuan/leash/issues/28) Multi-agent scene (optional) | Julián |
 | [#18](https://github.com/DecoudJuan/leash/issues/18) Pitch review with app screenshots | Juan |
 
 ## Sunday 13/12: submission (18:00 UTC)
@@ -62,9 +71,9 @@ The agent pays from the web app and every refusal is visible.
 
 ## After the hackathon: towards mainnet
 
-1. [#22](https://github.com/DecoudJuan/leash/issues/22) External audit of the five validators.
+1. [#22](https://github.com/DecoudJuan/leash/issues/22) External audit of the six validators.
 2. [#23](https://github.com/DecoudJuan/leash/issues/23) Mainnet deployment with a multisig treasury.
-3. [#24](https://github.com/DecoudJuan/leash/issues/24) MCP server and `npx leash`, so any agent uses Leash with its own model.
+3. [#24](https://github.com/DecoudJuan/leash/issues/24) CLI as `npx leash` (the MCP server ships first, #29).
 4. [#25](https://github.com/DecoudJuan/leash/issues/25) Stablecoin budgets.
 5. [#26](https://github.com/DecoudJuan/leash/issues/26) Per-merchant caps and agent key expiry.
 6. [#27](https://github.com/DecoudJuan/leash/issues/27) Integrations with wallets and agent platforms.
