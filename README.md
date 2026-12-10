@@ -70,7 +70,7 @@ The hackathon scores five criteria, and only new work is judged. This is where t
 
 ## How it works
 
-Pitch: [`pitch/ulysses-pitch.pdf`](pitch/ulysses-pitch.pdf) (who pays, how it earns, why now).
+Pitch: [`pitch/ulysses-pitch.pdf`](pitch/ulysses-pitch.pdf) (the problem, how it works, the proof, and how it earns: revenue per payment, break-even and three scenarios with their assumptions).
 Roadmap and open work: [`ROADMAP.md`](ROADMAP.md).
 
 Read the full protocol in [`spec/ulysses.md`](spec/ulysses.md): actors,
