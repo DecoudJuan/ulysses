@@ -8,15 +8,6 @@ export function formatAda(lovelace: bigint): string {
   return `${whole}.${fracStr} tADA`;
 }
 
-// Example price only — never presented as a live quote.
-const EXAMPLE_ADA_USD = 0.35;
-
-export function formatUsdExample(lovelace: bigint): string {
-  const ada = Number(lovelace) / 1_000_000;
-  const usd = ada * EXAMPLE_ADA_USD;
-  return `~US$ ${usd.toFixed(2)} (ejemplo, 1 ADA = US$ ${EXAMPLE_ADA_USD})`;
-}
-
 export function shortAddress(address: string): string {
   if (address.length <= 16) return address;
   return `${address.slice(0, 10)}…${address.slice(-6)}`;

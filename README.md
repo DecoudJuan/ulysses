@@ -104,6 +104,8 @@ points to the test proving each attack fails.
 | The x402 protocol (version 2 message shapes) | Apache-2.0 |
 | `@noble/hashes` (blake2b) and `bech32` | MIT |
 | Aiken stdlib v4 and `aiken-lang/fuzz` v3 | Apache-2.0 |
+| Schibsted Grotesk and Martian Mono (frontend typefaces, self-hosted) | OFL-1.1 |
+| Lucide icons (frontend action icons) | ISC |
 
 New in this hackathon: the six Ulysses validators and their tests, the
 `off-chain/src/ulysses/` builders, the MCP server, the x402 client and services,

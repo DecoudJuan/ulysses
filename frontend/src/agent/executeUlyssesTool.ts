@@ -46,7 +46,16 @@ export interface ToolExecutionContext {
   onWalletChange: (wallet: WalletState) => void;
   onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => void;
   onHistoryChange?: () => void;
-  onClauseTriggered?: (clause: UlyssesFailure) => void;
+  // historyId lets the rejection choreography find the row it just appended
+  // (data-history-row={historyId}) without a second lookup.
+  onClauseTriggered?: (
+    clause: UlyssesFailure,
+    detail: { to: string; lovelace: bigint; message: string; historyId: string },
+  ) => void;
+  // Drives the agent dot-matrix's "pagando" state — true for the span of a
+  // real build+sign+submit, never set for a precheck-only rejection (no
+  // payment was ever in flight for those).
+  onPaymentPhaseChange?: (inFlight: boolean) => void;
 }
 
 export interface ToolExecutionResult {
@@ -87,9 +96,9 @@ function reject(
   lovelace: bigint,
   message: string,
 ): ToolExecutionResult {
-  ctx.onClauseTriggered?.(clause);
+  const historyId = `rej-${Date.now().toString(16)}`;
   appendHistory({
-    id: `rej-${Date.now().toString(16)}`,
+    id: historyId,
     at: Date.now(),
     kind: "rejected",
     to,
@@ -98,6 +107,7 @@ function reject(
     message,
   });
   ctx.onHistoryChange?.();
+  ctx.onClauseTriggered?.(clause, { to, lovelace, message, historyId });
   return { errorText: `${clauseLabel(clause)}: ${message}` };
 }
 
@@ -163,15 +173,21 @@ async function payServiceViaX402(
   const qs = new URLSearchParams(query).toString();
   const url = `${servicesBaseUrl()}/x402/${path}${qs ? `?${qs}` : ""}`;
 
-  const result = await fetchPaid(url, {
-    ctx: ctx.ulyssesCtx,
-    network: x402Network("preprod"),
-    agent: ctx.agentWallet,
-    agentKeyHash: ctx.agentKeyHash,
-    maxLovelace: adaToLovelace(SERVICE_PRICE_ADA[key]),
-    review: (offer: PaymentRequirements) =>
-      offer.payTo === merchantAddress ? null : `${merchant} pidió que se pague a una dirección que no es la registrada.`,
-  });
+  ctx.onPaymentPhaseChange?.(true);
+  let result;
+  try {
+    result = await fetchPaid(url, {
+      ctx: ctx.ulyssesCtx,
+      network: x402Network("preprod"),
+      agent: ctx.agentWallet,
+      agentKeyHash: ctx.agentKeyHash,
+      maxLovelace: adaToLovelace(SERVICE_PRICE_ADA[key]),
+      review: (offer: PaymentRequirements) =>
+        offer.payTo === merchantAddress ? null : `${merchant} pidió que se pague a una dirección que no es la registrada.`,
+    });
+  } finally {
+    ctx.onPaymentPhaseChange?.(false);
+  }
 
   if (result.outcome === "refused") {
     const lovelace = result.offer ? BigInt(result.offer.amount) : 0n;
@@ -324,6 +340,7 @@ export async function runPayment(
   ctx: ToolExecutionContext,
 ): Promise<ToolExecutionResult> {
   beginPay(to, lovelace);
+  ctx.onPaymentPhaseChange?.(true);
   try {
     const rules = await rulesFor(ctx);
     const built = await buildPay(ctx.ulyssesCtx, {
@@ -354,9 +371,9 @@ export async function runPayment(
   } catch (err) {
     const clause = err instanceof UlyssesError ? err.reason : "unknown";
     const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error desconocido.";
-    ctx.onClauseTriggered?.(clause);
+    const historyId = `rej-${Date.now().toString(16)}`;
     appendHistory({
-      id: `rej-${Date.now().toString(16)}`,
+      id: historyId,
       at: Date.now(),
       kind: "rejected",
       to,
@@ -364,9 +381,11 @@ export async function runPayment(
       clause,
       message,
     });
+    ctx.onClauseTriggered?.(clause, { to, lovelace, message, historyId });
     return { errorText: `${clauseLabel(clause)}: ${message}` };
   } finally {
     endPay();
+    ctx.onPaymentPhaseChange?.(false);
     ctx.onHistoryChange?.();
   }
 }

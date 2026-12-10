@@ -1,46 +1,35 @@
-import { useState } from "react";
+import { HoldToPauseButton } from "./HoldToPauseButton";
 
+// Pausing is a real tx Lace has to sign, so it needs the 1.2s hold
+// (diseno-ui.md §2) — resuming has no equivalent risk story (the amber
+// banner already explains why it's paused), so it stays a plain click.
 export function FreezeToggle({
   frozen,
   canToggle,
   onToggle,
+  onHoldStart,
+  onHoldCancel,
 }: {
   frozen: boolean;
   canToggle: boolean;
   onToggle: () => void;
+  onHoldStart?: () => void;
+  onHoldCancel?: () => void;
 }) {
-  const [pending, setPending] = useState(false);
-
-  if (pending) {
+  if (frozen) {
     return (
-      <span className="freeze-toggle">
-        <span className="muted small">
-          {frozen ? "¿Descongelar la wallet?" : "¿Congelar la wallet?"}
-        </span>
-        <button
-          className="btn btn-small"
-          onClick={() => {
-            setPending(false);
-            onToggle();
-          }}
-        >
-          Confirmar
-        </button>
-        <button className="btn btn-small btn-link" onClick={() => setPending(false)}>
-          Cancelar
-        </button>
-      </span>
+      <button
+        className="btn btn-small btn-warn"
+        disabled={!canToggle}
+        title={canToggle ? undefined : "Conectá con Lace como dueño para reanudar al agente."}
+        onClick={onToggle}
+      >
+        Reanudar
+      </button>
     );
   }
 
   return (
-    <button
-      className={`btn btn-small ${frozen ? "btn-warn" : ""}`}
-      disabled={!canToggle}
-      title={canToggle ? undefined : "Conectá con Lace como dueño para congelar o descongelar."}
-      onClick={() => setPending(true)}
-    >
-      {frozen ? "Descongelar" : "Congelar"}
-    </button>
+    <HoldToPauseButton disabled={!canToggle} onComplete={onToggle} onHoldStart={onHoldStart} onHoldCancel={onHoldCancel} />
   );
 }

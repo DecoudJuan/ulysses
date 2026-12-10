@@ -1,3 +1,4 @@
+import { Copy } from "lucide-react";
 import type { LaceConnectionState } from "../wallet/useLaceWallet";
 import { formatAda, shortAddress } from "../lib/format";
 
@@ -47,8 +48,20 @@ export function WalletConnect({
     case "connected":
       return (
         <div className="wallet-connected">
+          <span className="network-badge">preprod</span>
           <span className="pill">{shortAddress(state.address)}</span>
+          <button
+            className="icon-btn"
+            aria-label="Copiar dirección"
+            title="Copiar dirección"
+            onClick={() => navigator.clipboard?.writeText(state.address).catch(() => {})}
+          >
+            <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+          </button>
           <span className="muted">{formatAda(state.lovelace)}</span>
+          <span className="muted small">
+            <span className="status-dot" aria-hidden="true" /> Lace conectada
+          </span>
         </div>
       );
   }
