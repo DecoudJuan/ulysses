@@ -9,7 +9,7 @@
   "bugs": "https://github.com/DecoudJuan/ulysses/issues",
   "type": "module",
   "bin": { "ulysses-wallet": "dist/bin.js" },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": ["dist", "README.md", "LICENSE", "npm-shrinkwrap.json"],
   "engines": { "node": ">=22" },
   "publishConfig": { "access": "public", "provenance": true },
   "scripts": {
