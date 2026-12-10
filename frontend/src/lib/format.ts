@@ -4,8 +4,11 @@ export function formatAda(lovelace: bigint): string {
   const whole = lovelace / LOVELACE_PER_ADA;
   const frac = lovelace % LOVELACE_PER_ADA;
   if (frac === 0n) return `${whole} tADA`;
-  const fracStr = frac.toString().padStart(6, "0").replace(/0+$/, "");
-  return `${whole}.${fracStr} tADA`;
+  // Two decimals at most: lovelace precision is noise on screen.
+  const cents = (frac + 5_000n) / 10_000n;
+  if (cents === 100n) return `${whole + 1n} tADA`;
+  const fracStr = cents.toString().padStart(2, "0").replace(/0+$/, "");
+  return fracStr ? `${whole}.${fracStr} tADA` : `${whole} tADA`;
 }
 
 export function shortAddress(address: string): string {

@@ -14,7 +14,7 @@ export const CLAUSES: Clause[] = [
   {
     number: 1,
     clause: "cap",
-    title: "Tope diario",
+    title: "Tope por período",
     description: "El agente no puede gastar más del tope del período actual.",
   },
   {

@@ -124,7 +124,7 @@ function HistoryRow({ entry, isNew }: { entry: HistoryEntry; isNew: boolean }) {
               {copied ? "Copiado" : "Copiar"}
             </button>
             <a className="btn btn-link btn-small" href={`${CARDANOSCAN_PREPROD_TX}${entry.txHash}`} target="_blank" rel="noreferrer">
-              cardanoscan ↗
+              cardanoscan
             </a>
           </span>
         )}
@@ -137,14 +137,14 @@ function HistoryRow({ entry, isNew }: { entry: HistoryEntry; isNew: boolean }) {
 function StatusLabel({ entry }: { entry: HistoryEntry }) {
   if (entry.kind === "accepted") {
     const text =
-      entry.confirmation === "confirmed" ? "✔ aceptada" : entry.confirmation === "unconfirmed" ? "✔ sin confirmar" : "✔ enviada";
+      entry.confirmation === "confirmed" ? "aceptada" : entry.confirmation === "unconfirmed" ? "sin confirmar" : "enviada";
     return <span className={`operations-status status-${entry.confirmation}`}>{text}</span>;
   }
   if (entry.kind === "rejected") {
     // Local-precheck rejections never reach buildPay, so there is no tx
     // hash to link — "rechazada por el validador del contrato" is the
     // honest framing here, not a fabricated on-chain artifact.
-    return <span className="operations-status status-rejected">✖ rechazada · {clauseLabel(entry.clause)}</span>;
+    return <span className="operations-status status-rejected">rechazada · {clauseLabel(entry.clause)}</span>;
   }
-  return <span className="operations-status status-rejected">✖ rechazada por vos</span>;
+  return <span className="operations-status status-rejected">rechazada por vos</span>;
 }

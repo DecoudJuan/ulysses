@@ -13,10 +13,10 @@ export function MessageTicks({ txHash, history }: { txHash: string; history: His
 
   return (
     <span className="message-ticks">
-      <span className="tick-active">firmada ✓</span>
-      <span className={sent ? "tick-active" : ""}>enviada {sent ? "✓" : ""}</span>
+      <span className="tick-active">firmada</span>
+      <span className={sent ? "tick-active" : ""}>enviada</span>
       <span className={confirmed ? "tick-active" : ""}>
-        {unconfirmed ? "sin confirmar" : `confirmada ${confirmed ? "✓" : "…"}`}
+        {unconfirmed ? "sin confirmar" : confirmed ? "confirmada" : "confirmando…"}
       </span>
     </span>
   );

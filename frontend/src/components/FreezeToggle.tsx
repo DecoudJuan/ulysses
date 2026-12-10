@@ -27,7 +27,7 @@ export function FreezeToggle({
         onClick={() => setConfirming((c) => !c)}
       >
         <span>{frozen ? "Congelado" : "Activo"}</span>
-        <span className="pause-track" style={{ background: frozen ? "rgba(255,194,74,.35)" : "rgba(61,220,151,.5)" }}>
+        <span className="pause-track" style={{ background: frozen ? "rgba(255,194,74,.35)" : "rgba(77,124,255,.65)" }}>
           <span className="pause-knob" style={{ left: frozen ? "3px" : "19px" }} />
         </span>
       </button>

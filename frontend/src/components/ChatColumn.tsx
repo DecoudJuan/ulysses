@@ -121,7 +121,7 @@ function ChatPart({ part, history }: { part: { type: string; [key: string]: unkn
                     actually checked (precheckPayment only ever reports the
                     one that failed) — a static caption, not fabricated
                     per-payment precision. */}
-                <p className="chat-clause-citation">✔ cláusulas vigentes: §1 §2 §3 §4</p>
+                <p className="chat-clause-citation">cláusulas vigentes: §1 §2 §3 §4</p>
                 {output.txHash && <MessageTicks txHash={output.txHash} history={history} />}
               </>
             )}

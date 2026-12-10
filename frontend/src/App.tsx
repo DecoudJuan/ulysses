@@ -25,7 +25,6 @@ import { useUlyssesChat } from "./agent/useUlyssesChat";
 import { buildBigPayment, runPayment, trackConfirmation, type ToolExecutionContext } from "./agent/executeUlyssesTool";
 import type { AgentState } from "./components/AgentDotMatrix";
 
-type MobileColumn = "agente" | "operaciones" | "contrato";
 
 /**
  * An error with what is behind it: the library's message says a transaction
@@ -58,7 +57,6 @@ function App() {
   const [shake, setShake] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [attackBusy, setAttackBusy] = useState(false);
-  const [mobileColumn, setMobileColumn] = useState<MobileColumn>("agente");
 
   function triggerClause(clause: UlyssesFailure) {
     setActiveClause(clause);
@@ -241,7 +239,6 @@ function App() {
   // module-level variable; ChatSection's bare useEffect (runs after every
   // render) picks it up on the next render this triggers.
   function onSuggest(text: string) {
-    setMobileColumn("agente");
     pendingSuggestion = text;
     setHistoryVersion((v) => v + 1); // force a re-render even if already on "agente"
   }
@@ -379,22 +376,7 @@ function App() {
 
       {record && ulyssesCtx && (
         <>
-          <div className="column-tabs">
-            {([
-              ["agente", "Agente"],
-              ["operaciones", "Operaciones"],
-              ["contrato", "Contrato"],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                className={`btn btn-small btn-tab ${mobileColumn === value ? "btn-tab-active" : ""}`}
-                onClick={() => setMobileColumn(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <main className="columns" data-mobile-active={mobileColumn}>
+<main className="columns">
             <div className="agent-row">
               {agentKey.state.status === "ready" ? (
                 <ChatSection
@@ -426,7 +408,7 @@ function App() {
             </div>
             <div className="ops-row">
               <HistoryColumn entries={loadHistory()} loading={loadingWallet} onSuggest={onSuggest} />
-              <section className="column" data-column="operaciones" style={{ flex: "1 1 340px" }}>
+              <section className="column budget-column" data-column="presupuesto">
                 <AllowanceCard wallet={wallet} agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null} />
               </section>
             </div>
