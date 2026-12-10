@@ -1,0 +1,413 @@
+/**
+ * Leash: read a wallet and build its transactions.
+ *
+ * Every builder returns an UNSIGNED `BuiltTx` from a Mesh `TxBuilder`. The
+ * payer signs it (`await built.sign()`, `await built.submit()`), or a frontend
+ * hands `built.tx` to Lace. Scripts are evaluated while building, so a
+ * transaction the rules reject throws here, before anything is submitted.
+ */
+import {
+  type Asset,
+  type BuiltTx,
+  type Data,
+  deserializeAddress,
+  deserializeDatum,
+  guard,
+  type IFetcher,
+  type ISubmitter,
+  type NetworkInput,
+  output,
+  referenceInput,
+  TxBuilder,
+  type TxWallet,
+  type UTxO,
+  validity,
+} from "@meshsdk/core";
+import {
+  slotStart,
+  spendingPeriodStateToData,
+  walletCloseParts,
+  walletDepositParts,
+  walletSpendParts,
+  walletUpdatePermissionsParts,
+  type WalletDatum,
+} from "@contracts-library/meshjs";
+
+import {
+  initialRuleData,
+  type LeashDeployment,
+  type LeashScripts,
+  leashScripts,
+  LOVELACE_PER_ADA,
+  type Rule,
+} from "./scripts.js";
+
+export type LeashProvider = IFetcher & ISubmitter;
+
+export interface LeashContext {
+  provider: LeashProvider;
+  network: NetworkInput;
+  deployment: LeashDeployment;
+}
+
+/** How far back a transaction's validity starts, so the node accepts it now. */
+const VALIDITY_BACKDATE_MS = 60_000;
+/** How long a payment stays valid by default. Keep it short: a fresh devnet only
+ * knows its slot times a few minutes ahead. */
+const VALIDITY_WINDOW_MS = 2 * 60_000;
+
+// ------------------------------------------------------------------ reading
+
+type PlutusJson = {
+  constructor?: number | bigint;
+  fields?: PlutusJson[];
+  int?: number | bigint;
+  bytes?: string;
+  map?: { k: PlutusJson; v: PlutusJson }[];
+  list?: PlutusJson[];
+};
+
+/** A rule as it sits in the wallet datum: its hash and, for caps, its state. */
+export interface ChainRule {
+  hash: string;
+  cap?: { period: number; accSpend: number };
+}
+
+function decodeWalletDatum(cbor: string): ChainRule[] {
+  const json = deserializeDatum<PlutusJson>(cbor);
+  const spenders = json.fields?.[0]?.map ?? [];
+  return spenders.map(({ k, v }) => {
+    const hash = k.bytes ?? "";
+    const isCap = Number(v.constructor) === 0 && v.fields?.length === 2;
+    return isCap
+      ? {
+          hash,
+          cap: { period: Number(v.fields![0]!.int), accSpend: Number(v.fields![1]!.int) },
+        }
+      : { hash };
+  });
+}
+
+/**
+ * Some indexers (Yaci Store) report a dataHash that does not match an inline
+ * datum. With an inline datum the hash is redundant, so drop it.
+ */
+export function cleanUtxo(u: UTxO): UTxO {
+  return u.output.plutusData ? { ...u, output: { ...u.output, dataHash: undefined } } : u;
+}
+
+async function findUnit(provider: IFetcher, address: string, unit: string): Promise<UTxO | undefined> {
+  const utxos = await provider.fetchAddressUTxOs(address, unit);
+  const found = utxos.find((u) => u.output.amount.some((a) => a.unit === unit && a.quantity === "1"));
+  return found && cleanUtxo(found);
+}
+
+export async function walletUtxo(ctx: LeashContext, s = leashScripts(ctx.deployment)): Promise<UTxO> {
+  const utxo = await findUnit(ctx.provider, s.walletAddress, s.walletUnit);
+  if (!utxo) throw new LeashError("closed", "The wallet is closed or not created yet.");
+  return utxo;
+}
+
+async function limitsUtxo(ctx: LeashContext, s: LeashScripts): Promise<UTxO> {
+  const utxo = await findUnit(ctx.provider, s.limitsAddress, s.limitsUnit);
+  if (!utxo) throw new LeashError("unknown", "Factory limits UTxO not found.");
+  return utxo;
+}
+
+async function settingsUtxo(ctx: LeashContext, s: LeashScripts): Promise<UTxO> {
+  const utxos = await ctx.provider.fetchAddressUTxOs(s.settingsAddress, s.settingsPolicy + "73657474696e6773");
+  const utxo = utxos.find((u) => u.output.plutusData !== undefined);
+  if (!utxo) throw new LeashError("unknown", "Wallet settings UTxO not found.");
+  return cleanUtxo(utxo);
+}
+
+function lovelaceOf(amount: Asset[]): bigint {
+  return BigInt(amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
+}
+
+/** End of the spending period that contains `time`. */
+export function periodEnd(time: number, intervalMs: number): number {
+  return (Math.floor(time / intervalMs) + 1) * intervalMs;
+}
+
+export interface WalletState {
+  lovelace: bigint;
+  /** The tightest cap in force and what it has spent in the current period. */
+  cap: { lovelace: bigint; spentThisPeriod: bigint; periodEnd: number } | null;
+  merchants: string[];
+  frozen: boolean;
+  bigPaymentThreshold: bigint | null;
+  /** Every rule on chain, matched to its descriptor when it is one of `rules`. */
+  rules: (ChainRule & { rule: Rule | null })[];
+}
+
+/**
+ * Read the wallet. `rules` are the descriptors the app believes are active; each
+ * on-chain hash is matched against them. A hash with no descriptor means the
+ * app's copy is out of date.
+ */
+export async function readWallet(
+  ctx: LeashContext,
+  rules: Rule[],
+  now = Date.now(),
+): Promise<WalletState> {
+  const s = leashScripts(ctx.deployment);
+  const utxo = await walletUtxo(ctx, s);
+  const onChain = decodeWalletDatum(utxo.output.plutusData!);
+  const matched = onChain.map((r) => ({ ...r, rule: rules.find((x) => s.ruleHash(x) === r.hash) ?? null }));
+
+  const current = periodEnd(now, ctx.deployment.intervalMs);
+  const caps = matched
+    .filter((r) => r.rule?.kind === "cap")
+    .map((r) => {
+      const max = BigInt((r.rule as { ada: number }).ada * LOVELACE_PER_ADA);
+      const spent = r.cap && r.cap.period === current ? BigInt(r.cap.accSpend) : 0n;
+      return { lovelace: max, spentThisPeriod: spent, periodEnd: current, left: max - spent };
+    })
+    .sort((a, b) => (a.left < b.left ? -1 : 1));
+  const merchantRules = matched.flatMap((r) => (r.rule?.kind === "merchants" ? [r.rule.merchants] : []));
+  const big = matched.flatMap((r) => (r.rule?.kind === "bigPayment" ? [r.rule.thresholdAda] : []));
+
+  return {
+    lovelace: lovelaceOf(utxo.output.amount),
+    cap: caps[0] ? { lovelace: caps[0].lovelace, spentThisPeriod: caps[0].spentThisPeriod, periodEnd: current } : null,
+    merchants: merchantRules[0] ?? [],
+    frozen: merchantRules.some((m) => m.length === 0),
+    bigPaymentThreshold: big.length ? BigInt(Math.min(...big) * LOVELACE_PER_ADA) : null,
+    rules: matched,
+  };
+}
+
+// ------------------------------------------------------------------ errors
+
+export type LeashFailure = "cap" | "merchant" | "self" | "frozen" | "approval" | "admin" | "closed" | "unknown";
+
+export class LeashError extends Error {
+  constructor(
+    readonly reason: LeashFailure,
+    message: string,
+    readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = "LeashError";
+  }
+}
+
+/** The clause that stops a payment, checked off-chain with the same rules. */
+export function precheckPayment(
+  state: WalletState,
+  p: { to: string; lovelace: bigint; agentAddress: string; ownerSigned?: boolean },
+): LeashFailure | null {
+  if (state.frozen) return "frozen";
+  if (sameAddress(p.to, p.agentAddress)) return "self";
+  if (!state.merchants.some((m) => sameAddress(m, p.to))) return "merchant";
+  if (state.cap && state.cap.spentThisPeriod + p.lovelace > state.cap.lovelace) return "cap";
+  if (state.bigPaymentThreshold !== null && p.lovelace > state.bigPaymentThreshold && !p.ownerSigned) {
+    return "approval";
+  }
+  return null;
+}
+
+function sameAddress(a: string, b: string): boolean {
+  return a.trim() === b.trim();
+}
+
+function keyHashOf(address: string): string {
+  const { pubKeyHash } = deserializeAddress(address);
+  if (!pubKeyHash) throw new Error(`${address} has no payment key`);
+  return pubKeyHash;
+}
+
+// ------------------------------------------------------------------ builders
+
+function builderFor(ctx: LeashContext): TxBuilder {
+  return new TxBuilder({ network: ctx.network, provider: ctx.provider });
+}
+
+/** Rebuild the wallet datum for `rules`, keeping on-chain data of kept rules. */
+function datumFor(s: LeashScripts, rules: Rule[], onChain: ChainRule[]): WalletDatum {
+  return {
+    spenders: rules.map((rule) => {
+      const hash = s.ruleHash(rule);
+      const kept = onChain.find((r) => r.hash === hash);
+      const data: Data = kept?.cap
+        ? spendingPeriodStateToData(kept.cap)
+        : kept
+          ? 0
+          : initialRuleData(rule);
+      return { scriptHash: hash, data };
+    }),
+    depositors: [],
+  };
+}
+
+export interface PayInput {
+  /** The agent's wallet: signs, pays the fee and gets the change. */
+  agent: TxWallet;
+  agentKeyHash: string;
+  rules: Rule[];
+  to: string;
+  lovelace: bigint;
+  /** How long the transaction stays valid (ms). */
+  validForMs?: number;
+  /** Extra signers, e.g. an owner approving a big payment. */
+  extraSigners?: string[];
+  now?: number;
+}
+
+/** A payment from the wallet, signed by the agent. */
+export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx> {
+  const s = leashScripts(ctx.deployment);
+  const builder = builderFor(ctx);
+  const [wallet, settings] = await Promise.all([walletUtxo(ctx, s), settingsUtxo(ctx, s)]);
+  const onChain = decodeWalletDatum(wallet.output.plutusData!);
+
+  const from = slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS);
+  const end = periodEnd(from, ctx.deployment.intervalMs);
+  const until = Math.min(from + (p.validForMs ?? VALIDITY_WINDOW_MS), end - 1_000);
+
+  const datum = datumFor(s, p.rules, onChain);
+  datum.spenders = datum.spenders.map((entry) => {
+    const chain = onChain.find((r) => r.hash === entry.scriptHash);
+    if (!chain?.cap) return entry;
+    const spent = chain.cap.period === end ? chain.cap.accSpend : 0;
+    return {
+      scriptHash: entry.scriptHash,
+      data: spendingPeriodStateToData({ period: end, accSpend: spent + Number(p.lovelace) }),
+    };
+  });
+
+  const walletLovelace = lovelaceOf(wallet.output.amount);
+  const change: Asset[] = wallet.output.amount.map((a) =>
+    a.unit === "lovelace" ? { unit: "lovelace", quantity: (walletLovelace - p.lovelace).toString() } : a,
+  );
+
+  try {
+    return await builder.build(
+      walletSpendParts({
+        script: s.wallet,
+        walletUtxo: wallet,
+        settingsUtxo: settings,
+        datum,
+        payoutAddress: p.to,
+        payoutAmount: [{ unit: "lovelace", quantity: p.lovelace.toString() }],
+        changeAmount: change,
+        signers: [p.agentKeyHash, ...(p.extraSigners ?? [])],
+        spenderScripts: p.rules.map((r) => s.ruleScript(r)),
+        validFrom: from,
+        validUntil: until,
+      }),
+      { payer: p.agent },
+    );
+  } catch (err) {
+    throw new LeashError("unknown", "The wallet's rules rejected this payment.", err);
+  }
+}
+
+export interface AdminInput {
+  /** An owner's wallet: signs, pays the fee and the 2 tADA deposit per added rule. */
+  owner: TxWallet;
+  ownerKeyHash?: string;
+  now?: number;
+}
+
+/** Owner authorization: limits as reference input, the owner's signature, `leash_admin` invoked. */
+async function adminParts(ctx: LeashContext, s: LeashScripts, ownerKeyHash: string) {
+  return [referenceInput({ utxo: await limitsUtxo(ctx, s) }), guard.pubKey({ keyHash: ownerKeyHash })];
+}
+
+/** Replace the wallet's rules with `to`, in one `UpdatePermissions`. */
+export async function buildUpdateRules(
+  ctx: LeashContext,
+  p: AdminInput & { from: Rule[]; to: Rule[] },
+): Promise<BuiltTx> {
+  const s = leashScripts(ctx.deployment);
+  const builder = builderFor(ctx);
+  const wallet = await walletUtxo(ctx, s);
+  const onChain = decodeWalletDatum(wallet.output.plutusData!);
+  const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
+
+  const fromHashes = new Set(p.from.map((r) => s.ruleHash(r)));
+  const toHashes = new Set(p.to.map((r) => s.ruleHash(r)));
+  const added = p.to.filter((r) => !fromHashes.has(s.ruleHash(r)));
+  const removed = p.from.filter((r) => !toHashes.has(s.ruleHash(r)));
+
+  try {
+    return await builder.build(
+      [
+        ...(await adminParts(ctx, s, owner)),
+        validity({ from: slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS) }),
+        walletUpdatePermissionsParts({
+          script: s.wallet,
+          walletUtxo: wallet,
+          newDatum: datumFor(s, p.to, onChain),
+          admin: { kind: "script", hash: s.adminHash },
+          authorizer: { scriptCbor: s.admin.code },
+          registerScripts: added.map((r) => s.ruleScript(r)),
+          deregisterScripts: removed.map((r) => s.ruleScript(r)),
+        }),
+      ],
+      { payer: p.owner },
+    );
+  } catch (err) {
+    throw new LeashError("admin", "The factory limits rejected this change.", err);
+  }
+}
+
+/** Close the wallet: everything goes to `to` (only the recovery address passes). */
+export async function buildClose(
+  ctx: LeashContext,
+  p: AdminInput & { rules: Rule[]; to?: string },
+): Promise<BuiltTx> {
+  const s = leashScripts(ctx.deployment);
+  const builder = builderFor(ctx);
+  const wallet = await walletUtxo(ctx, s);
+  const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
+  const funds = wallet.output.amount.filter((a) => a.unit !== s.walletUnit);
+
+  try {
+    return await builder.build(
+      [
+        ...(await adminParts(ctx, s, owner)),
+        walletCloseParts({
+          script: s.wallet,
+          walletTokenName: s.walletUnit.slice(56),
+          walletUtxo: wallet,
+          admin: { kind: "script", hash: s.adminHash },
+          authorizer: { scriptCbor: s.admin.code },
+          deregisterScripts: p.rules.map((r) => s.ruleScript(r)),
+        }),
+        output({ address: p.to ?? ctx.deployment.recoveryAddress, value: funds }),
+      ],
+      { payer: p.owner },
+    );
+  } catch (err) {
+    throw new LeashError("admin", "Closing is only allowed towards the recovery address.", err);
+  }
+}
+
+/** Add funds to the wallet. Anyone can deposit. */
+export async function buildDeposit(
+  ctx: LeashContext,
+  p: { payer: TxWallet; lovelace: bigint },
+): Promise<BuiltTx> {
+  const s = leashScripts(ctx.deployment);
+  const wallet = await walletUtxo(ctx, s);
+  const onChain = decodeWalletDatum(wallet.output.plutusData!);
+  const datum: WalletDatum = {
+    spenders: onChain.map((r) => ({
+      scriptHash: r.hash,
+      data: r.cap ? spendingPeriodStateToData(r.cap) : 0,
+    })),
+    depositors: [],
+  };
+  return builderFor(ctx).build(
+    walletDepositParts({
+      script: s.wallet,
+      walletUtxo: wallet,
+      datum,
+      deposit: [{ unit: "lovelace", quantity: p.lovelace.toString() }],
+    }),
+    { payer: p.payer },
+  );
+}

@@ -1,0 +1,160 @@
+/**
+ * Leash end to end on a Yaci devnet: create a wallet, pay within the rules, and
+ * try every attack from spec/leash.md §7 that needs a real ledger. Runs under
+ * `just test` (the devnet component starts and stops the devnet).
+ */
+import { existsSync } from "node:fs";
+
+import { config as loadDotenv } from "dotenv";
+import { type BuiltTx, deserializeAddress, MeshWallet, YaciProvider } from "@meshsdk/core";
+import { describe, expect, it } from "vitest";
+
+import { hasBundledBlueprint } from "../contract.js";
+import { resolveNetwork, waitForTx } from "../node.js";
+import { deployLeash } from "./deploy.js";
+import type { LeashConfig, Rule } from "./scripts.js";
+import { buildClose, buildPay, buildUpdateRules, type LeashContext, readWallet } from "./wallet.js";
+
+for (const path of ["../.env", ".env.local", ".env"]) {
+  if (existsSync(path)) loadDotenv({ path, override: false });
+}
+
+const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
+const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
+const canRun = indexerUrl !== "" && hasBundledBlueprint();
+const ADA = 1_000_000n;
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function newWallet(provider: YaciProvider, topupAda?: string) {
+  const brewed = MeshWallet.brew();
+  const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+  const wallet = new MeshWallet({
+    networkId: 0,
+    fetcher: provider,
+    submitter: provider,
+    key: { type: "mnemonic", words },
+  });
+  await wallet.init();
+  const address = await wallet.getChangeAddress();
+  if (topupAda) {
+    await provider.addressTopup(address, "10");
+    await provider.addressTopup(address, topupAda);
+    for (let i = 0; i < 60 && (await provider.fetchAddressUTxOs(address)).length < 2; i++) await wait(1000);
+  }
+  return { wallet, address, keyHash: deserializeAddress(address).pubKeyHash, words };
+}
+
+(canRun ? describe : describe.skip)("Leash on a Yaci devnet", () => {
+  it("pays within the rules and rejects every attack", async () => {
+    const provider = new YaciProvider(indexerUrl, adminUrl);
+    const owner = await newWallet(provider, "1000");
+    const agent = await newWallet(provider, "100");
+    const merchant = await newWallet(provider);
+    const attacker = await newWallet(provider);
+    const recovery = await newWallet(provider);
+
+    const network = await resolveNetwork(
+      {
+        network: "preprod",
+        networkId: 0,
+        provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        mnemonic: owner.words,
+      },
+      provider,
+    );
+
+    const send = async (built: BuiltTx) => {
+      await built.sign();
+      try {
+        await built.submit();
+      } catch (err) {
+        const chain: unknown[] = [];
+        for (let e: any = err; e && chain.length < 6; e = e.cause) chain.push(e.message ?? e);
+        throw new Error(`submit failed: ${JSON.stringify(chain, null, 1)}`);
+      }
+      await waitForTx(provider, built.txHash);
+      return built.txHash;
+    };
+
+    const config: LeashConfig = {
+      owners: [owner.keyHash],
+      ownerThreshold: 1,
+      agentKeyHash: agent.keyHash,
+      recoveryAddress: recovery.address,
+      capMenuAda: [5, 10, 20, 40, 80],
+      intervalMs: 86_400_000,
+      applyDelayMs: 0,
+    };
+    const cap20: Rule = { kind: "cap", ada: 20 };
+    const shops: Rule = { kind: "merchants", merchants: [merchant.address] };
+    let rules: Rule[] = [cap20, shops];
+
+    const deployment = await deployLeash({
+      provider,
+      network,
+      networkId: 0,
+      owner: owner.wallet,
+      config,
+      rules,
+      depositLovelace: 50n * ADA,
+      send,
+    });
+    const ctx: LeashContext = { provider, network, deployment };
+
+    const pay = (to: string, ada: bigint) =>
+      buildPay(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash, rules, to, lovelace: ada * ADA });
+
+    // Honest payment within the rules.
+    await send(await pay(merchant.address, 5n));
+    let state = await readWallet(ctx, rules);
+    expect(state.cap?.spentThisPeriod).toBe(5n * ADA);
+    expect(state.merchants).toEqual([merchant.address]);
+
+    // A1: prompt injection, pay an unlisted address.
+    await expect(pay(attacker.address, 5n)).rejects.toThrow();
+    // A2: the agent pays itself.
+    await expect(pay(agent.address, 5n)).rejects.toThrow();
+    // A3: over the period cap (5 already spent + 16 > 20).
+    await expect(pay(merchant.address, 16n)).rejects.toThrow();
+
+    // A12: the agent tries to change its own rules.
+    await expect(
+      buildUpdateRules(ctx, { owner: agent.wallet, ownerKeyHash: agent.keyHash, from: rules, to: [cap20] }),
+    ).rejects.toThrow();
+
+    // Freeze: the owner adds an empty merchant list; nothing can leave.
+    const frozen: Rule = { kind: "merchants", merchants: [] };
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [...rules, frozen] }));
+    rules = [...rules, frozen];
+    expect((await readWallet(ctx, rules)).frozen).toBe(true);
+    await expect(pay(merchant.address, 1n)).rejects.toThrow();
+
+    // Unfreeze, and pay again.
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [cap20, shops] }));
+    rules = [cap20, shops];
+    await send(await pay(merchant.address, 2n));
+
+    // A13 / A17: a stolen owner key raises the cap to 1000 or drops every cap.
+    await expect(
+      buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [{ kind: "cap", ada: 1000 }, shops] }),
+    ).rejects.toThrow();
+    await expect(buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [shops] })).rejects.toThrow();
+    // Swapping a cap that already spent this period would reset its budget.
+    await expect(
+      buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [{ kind: "cap", ada: 40 }, shops] }),
+    ).rejects.toThrow();
+
+    // A14: close and take everything elsewhere.
+    await expect(buildClose(ctx, { owner: owner.wallet, rules, to: attacker.address })).rejects.toThrow();
+
+    // The owner closes towards the recovery address.
+    state = await readWallet(ctx, rules);
+    await send(await buildClose(ctx, { owner: owner.wallet, rules }));
+    const recovered = (await provider.fetchAddressUTxOs(recovery.address))
+      .flatMap((u) => u.output.amount)
+      .filter((a) => a.unit === "lovelace")
+      .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
+    expect(recovered).toBeGreaterThanOrEqual(state.lovelace);
+  }, 900_000);
+});
