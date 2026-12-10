@@ -1,24 +1,42 @@
 import type { UlyssesFailure, WalletState } from "ulysses-off-chain";
+import type { DeploymentRecord } from "../ulysses/deployment";
 import { CLAUSES } from "../lib/clauses";
 import { shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
-import { FreezeToggle } from "./FreezeToggle";
+import { AllowanceCard } from "./AllowanceCard";
+import { CloseWalletControl } from "./CloseWalletControl";
+import { AttackerPanel, type AttackKind } from "./AttackerPanel";
+
+const CARDANOSCAN_PREPROD_ADDRESS = "https://preprod.cardanoscan.io/address/";
 
 export function ContractColumn({
+  record,
   wallet,
   activeClause,
+  shake,
+  jam,
   canAdminister,
-  onToggleFreeze,
   onOpenSettings,
+  onClose,
+  onAttack,
+  attackBusy,
 }: {
+  record: DeploymentRecord;
   wallet: WalletState | null;
   activeClause: UlyssesFailure | null;
+  shake: boolean;
+  jam: boolean;
   canAdminister: boolean;
-  onToggleFreeze: () => void;
   onOpenSettings: () => void;
+  onClose: () => void | Promise<void>;
+  onAttack: (kind: AttackKind) => void;
+  attackBusy?: boolean;
 }) {
+  const scriptHash = typeof record.scripts.walletPolicy === "string" ? record.scripts.walletPolicy : null;
+  const scriptAddress = typeof record.scripts.walletAddress === "string" ? record.scripts.walletAddress : null;
+
   return (
-    <section className="column contract-column">
+    <section className="column contract-column" data-column="contrato">
       <header className="column-header">
         <h2>Contrato</h2>
         <button className="btn btn-small" onClick={onOpenSettings} aria-label="Ajustes del contrato">
@@ -26,29 +44,31 @@ export function ContractColumn({
         </button>
       </header>
 
-      {wallet && (
-        <div className="row-between">
-          <FreezeToggle
-            frozen={wallet.frozen}
-            canToggle={canAdminister}
-            onToggle={onToggleFreeze}
-          />
-        </div>
+      {scriptHash && scriptAddress && (
+        <a className="muted small mono" href={`${CARDANOSCAN_PREPROD_ADDRESS}${scriptAddress}`} target="_blank" rel="noreferrer">
+          script {shortAddress(scriptHash)} ↗
+        </a>
       )}
 
+      <AllowanceCard wallet={wallet} jam={jam} />
+
       <ul className="clause-list">
-        {CLAUSES.map((c) => (
-          <li
-            key={c.clause}
-            className={`clause-item ${activeClause === c.clause ? "clause-active" : ""}`}
-          >
-            <span className="clause-number">§{c.number}</span>
-            <div>
-              <div className="clause-title">{c.title}</div>
-              <div className="muted small">{c.description}</div>
-            </div>
-          </li>
-        ))}
+        {CLAUSES.map((c) => {
+          const isActive = activeClause === c.clause;
+          return (
+            <li
+              key={c.clause}
+              data-clause={c.clause}
+              className={`clause-item ${isActive ? "clause-active" : ""} ${isActive && shake ? "clause-shake" : ""}`}
+            >
+              <span className="clause-number">§{c.number}</span>
+              <div>
+                <div className="clause-title">{c.title}</div>
+                <div className="muted small">{c.description}</div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
 
       {wallet && (
@@ -73,6 +93,10 @@ export function ContractColumn({
           )}
         </div>
       )}
+
+      {canAdminister && <CloseWalletControl onClose={onClose} />}
+
+      <AttackerPanel disabled={!canAdminister} busy={attackBusy} onAttack={onAttack} />
     </section>
   );
 }

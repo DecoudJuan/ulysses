@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import type { WalletState } from "ulysses-off-chain";
-import { formatAda, formatCountdown, formatUsdExample } from "../lib/format";
+import { formatAda, formatCountdown } from "../lib/format";
+import { SplitFlapCounter } from "./SplitFlapCounter";
 
-export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {
+const SEGMENTS = 10;
+
+export function AllowanceCard({ wallet, jam }: { wallet: WalletState | null; jam?: boolean }) {
   const [, forceTick] = useState(0);
 
   useEffect(() => {
@@ -11,7 +14,7 @@ export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {
   }, []);
 
   if (!wallet) {
-    return <div className="card muted">Sin datos de la wallet todavía.</div>;
+    return <div className="card muted small skeleton-row" aria-label="Cargando el presupuesto…" />;
   }
 
   if (!wallet.cap) {
@@ -19,18 +22,26 @@ export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {
   }
 
   const { lovelace: cap, spentThisPeriod, periodEnd } = wallet.cap;
-  const remaining = cap - spentThisPeriod;
+  const remaining = spentThisPeriod >= cap ? 0n : cap - spentThisPeriod;
   const usedRatio = cap === 0n ? 0 : Number(spentThisPeriod) / Number(cap);
-  const level = usedRatio >= 0.95 ? "danger" : usedRatio >= 0.8 ? "warn" : "ok";
+  const filledSegments = Math.min(SEGMENTS, Math.round(usedRatio * SEGMENTS));
+  const danger = usedRatio >= 0.95;
+
+  // Fixed-width "N tADA" padded so the split-flap's cell count doesn't jump.
+  const remainingAda = (remaining / 1_000_000n).toString().padStart(4, " ");
 
   return (
     <div className="card allowance-card">
       <h3>Le queda hoy</h3>
-      <div className="allowance-bar-track">
-        <div
-          className={`allowance-bar-fill allowance-bar-${level}`}
-          style={{ width: `${Math.min(100, usedRatio * 100)}%` }}
-        />
+      <SplitFlapCounter value={remainingAda} jam={jam} />
+      <span className="muted small">tADA</span>
+      <div className="segmented-bar" role="progressbar" aria-valuemin={0} aria-valuemax={SEGMENTS} aria-valuenow={filledSegments}>
+        {Array.from({ length: SEGMENTS }, (_, i) => (
+          <span
+            key={i}
+            className={`segmented-bar-seg${i < filledSegments ? (danger ? " segmented-bar-seg-danger" : " segmented-bar-seg-filled") : ""}`}
+          />
+        ))}
       </div>
       <dl className="allowance-stats">
         <div>
@@ -41,12 +52,7 @@ export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {
           <dt>Usado</dt>
           <dd>{formatAda(spentThisPeriod)}</dd>
         </div>
-        <div>
-          <dt>Disponible</dt>
-          <dd>{formatAda(remaining > 0n ? remaining : 0n)}</dd>
-        </div>
       </dl>
-      <p className="muted small">{formatUsdExample(remaining > 0n ? remaining : 0n)}</p>
       <p className="muted small">Se renueva en {formatCountdown(periodEnd)} (00:00 UTC)</p>
       {wallet.frozen && <p className="notice notice-warn">La wallet está congelada.</p>}
     </div>
