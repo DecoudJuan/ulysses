@@ -6,13 +6,22 @@ const SEGMENTS = 20;
 // Illustrative only, always captioned as such — never presented as a live
 // quote. A real build would read this from an on-chain oracle (Orcfax,
 // Charli3) the way the approved design reference itself says to.
-const EXAMPLE_ADA_USD = 0.77;
+const EXAMPLE_ADA_USD = 0.2;
+// Below this the agent key cannot cover many more network fees.
+const AGENT_FEE_LOW_LOVELACE = 5_000_000n;
 
 function fmt(n: number): string {
   return n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {
+export function AllowanceCard({
+  wallet,
+  agentLovelace = null,
+}: {
+  wallet: WalletState | null;
+  /** Balance of the agent's own key, which pays the network fees. Null when no key is loaded. */
+  agentLovelace?: bigint | null;
+}) {
   const [, forceTick] = useState(0);
   const [unit, setUnit] = useState<"ada" | "usd">("ada");
   const [convVal, setConvVal] = useState("10");
@@ -49,7 +58,7 @@ export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {
   return (
     <div className="card allowance-card">
       <div className="row-between">
-        <h3>Le queda hoy</h3>
+        <h3>Le queda en este período</h3>
         <div className="budget-unit-toggle" role="radiogroup" aria-label="Moneda de la wallet">
           <button
             role="radio"
@@ -102,7 +111,14 @@ export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {
           <dd>{formatAda(cap)}</dd>
         </div>
       </dl>
-      <p className="muted small">Se renueva en {formatCountdown(periodEnd)} (00:00 UTC)</p>
+      <p className="muted small">Se renueva en {formatCountdown(periodEnd)}</p>
+
+      {agentLovelace !== null && (
+        <p className={agentLovelace < AGENT_FEE_LOW_LOVELACE ? "notice notice-warn" : "muted small"}>
+          La llave del agente tiene {formatAda(agentLovelace)} para pagar las comisiones de red.
+          {agentLovelace < AGENT_FEE_LOW_LOVELACE && " Cargale ADA: sin eso no puede pagar."}
+        </p>
+      )}
 
       <div className="converter">
         <h3 style={{ margin: 0 }}>Conversor</h3>

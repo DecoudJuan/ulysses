@@ -4,13 +4,14 @@
 // response), so direct browser calls get blocked by the browser's CORS
 // check even though the brief assumed KoiosProvider('preprod') works
 // client-side unmodified. Routing through this same-origin proxy sidesteps
-// CORS entirely (server-to-server HTTP has no CORS concept), and doubles as
-// the place a Demeter fallback (DEMETER_API_KEY, which must stay
-// server-side) would plug in later.
+// CORS entirely (server-to-server HTTP has no CORS concept), and is where
+// an operator's own Koios key (KOIOS_API_KEY) is added: it stays on the
+// server and never reaches the browser bundle. With no key, keyless Koios.
 const KOIOS_BASE = "https://preprod.koios.rest/api/v1";
 
 export interface ChainProxyEnv {
-  DEMETER_API_KEY?: string;
+  /** An operator's Koios key (higher limits). Server side only. */
+  KOIOS_API_KEY?: string;
 }
 
 // "authorization" is dropped deliberately, not just as hop-by-hop: Mesh's
@@ -25,7 +26,7 @@ const HOP_BY_HOP_RESPONSE_HEADERS = new Set(["content-encoding", "content-length
 export async function handleChainProxy(
   req: Request,
   pathSuffix: string,
-  _env: ChainProxyEnv,
+  env: ChainProxyEnv,
 ): Promise<Response> {
   const incoming = new URL(req.url);
   const target = new URL(KOIOS_BASE + pathSuffix + incoming.search);
@@ -34,6 +35,8 @@ export async function handleChainProxy(
   req.headers.forEach((value, key) => {
     if (!HOP_BY_HOP_REQUEST_HEADERS.has(key.toLowerCase())) headers.set(key, value);
   });
+  const koiosKey = env.KOIOS_API_KEY?.trim();
+  if (koiosKey) headers.set("authorization", `Bearer ${koiosKey}`);
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const upstream = await fetch(target.toString(), {
