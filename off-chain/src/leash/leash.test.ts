@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import { feeFor, type LeashDeployment, leashScripts } from "./scripts.js";
-import { periodEnd, precheckPayment, type WalletState } from "./wallet.js";
+import { clauseFromFailure, periodEnd, precheckPayment, type WalletState } from "./wallet.js";
 
 const addr = (n: number) =>
   // Any valid preprod key address works for hashing; these only differ in the key.
@@ -97,4 +97,21 @@ describe("precheckPayment names the clause that will stop a payment", () => {
       precheckPayment(state({ cap: null }), { to: addr(1), lovelace: 15_000_000n, agentAddress, ownerSigned: true }),
     ).toBeNull();
   });
+});
+
+describe("clauseFromFailure names the rule from the evaluator's error", () => {
+  // Hashes sorted: aa < bb < cc < dd, so Reward[i] is the i-th of them.
+  const rules = [
+    { hash: "cc", rule: { kind: "merchants", merchants: [addr(1)] } as const },
+    { hash: "aa", rule: { kind: "cap", ada: 20 } as const },
+    { hash: "dd", rule: { kind: "bigPayment", thresholdAda: 10 } as const },
+    { hash: "bb", rule: { kind: "merchants", merchants: [] } as const },
+  ];
+  const fail = (i: number) => `withdrawal: script evaluation failed: Reward[${i}] failed: Error evaluated`;
+  it("cap", () => expect(clauseFromFailure(fail(0), rules, { to: addr(1) })).toBe("cap"));
+  it("frozen", () => expect(clauseFromFailure(fail(1), rules, { to: addr(1) })).toBe("frozen"));
+  it("merchant", () => expect(clauseFromFailure(fail(2), rules, { to: addr(1) })).toBe("merchant"));
+  it("self", () => expect(clauseFromFailure(fail(2), rules, { to: addr(0), agentAddress: addr(0) })).toBe("self"));
+  it("approval", () => expect(clauseFromFailure(fail(3), rules, { to: addr(1) })).toBe("approval"));
+  it("unknown without an index", () => expect(clauseFromFailure("boom", rules, { to: addr(1) })).toBe("unknown"));
 });

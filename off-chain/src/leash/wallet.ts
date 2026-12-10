@@ -193,7 +193,67 @@ export async function readWallet(
 
 // ------------------------------------------------------------------ errors
 
-export type LeashFailure = "cap" | "merchant" | "self" | "frozen" | "approval" | "admin" | "closed" | "unknown";
+export type LeashFailure =
+  | "cap"
+  | "merchant"
+  | "self"
+  | "frozen"
+  | "approval"
+  | "fee"
+  | "admin"
+  | "closed"
+  | "unknown";
+
+const CLAUSE_MESSAGES: Record<LeashFailure, string> = {
+  cap: "Over the budget of this period.",
+  merchant: "That address is not an allowed merchant.",
+  self: "The agent cannot pay itself.",
+  frozen: "The wallet is frozen.",
+  approval: "Big payment: it needs an owner's signature.",
+  fee: "The protocol fee is missing.",
+  admin: "The factory limits rejected this change.",
+  closed: "The wallet is closed.",
+  unknown: "The wallet's rules rejected this payment.",
+};
+
+/**
+ * Which rule refused a payment, from the evaluator's error. A failing withdraw-0
+ * script is reported as `Reward[i]`, where `i` is its position among the
+ * transaction's withdrawals, which the ledger sorts by reward address. In a
+ * payment every withdrawal is a rule and they share the same address header, so
+ * sorting the rule hashes gives the same order.
+ */
+export function clauseFromFailure(
+  message: string,
+  rules: { hash: string; rule: Rule }[],
+  p: { to: string; agentAddress?: string },
+): LeashFailure {
+  const match = /Reward\[(\d+)\]/.exec(message);
+  if (!match) return "unknown";
+  const sorted = [...rules].sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
+  const failed = sorted[Number(match[1])]?.rule;
+  switch (failed?.kind) {
+    case "cap":
+      return "cap";
+    case "merchants":
+      if (failed.merchants.length === 0) return "frozen";
+      return p.agentAddress && sameAddress(p.to, p.agentAddress) ? "self" : "merchant";
+    case "bigPayment":
+      return "approval";
+    case "fee":
+      return "fee";
+    default:
+      return "unknown";
+  }
+}
+
+function causeMessage(err: unknown): string {
+  const parts: string[] = [];
+  for (let e: unknown = err; e instanceof Error && parts.length < 6; e = (e as { cause?: unknown }).cause) {
+    parts.push(e.message);
+  }
+  return parts.join(" | ");
+}
 
 export class LeashError extends Error {
   constructor(
@@ -333,7 +393,12 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
       { payer: p.agent },
     );
   } catch (err) {
-    throw new LeashError("unknown", "The wallet's rules rejected this payment.", err);
+    const reason = clauseFromFailure(
+      causeMessage(err),
+      p.rules.map((rule) => ({ hash: s.ruleHash(rule), rule })),
+      { to: p.to, agentAddress: await p.agent.getChangeAddress().catch(() => undefined) },
+    );
+    throw new LeashError(reason, CLAUSE_MESSAGES[reason], err);
   }
 }
 

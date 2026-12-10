@@ -139,11 +139,11 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     ).rejects.toThrow();
 
     // A1: prompt injection, pay an unlisted address.
-    await expect(pay(attacker.address, 5n)).rejects.toThrow();
+    await expect(pay(attacker.address, 5n)).rejects.toMatchObject({ reason: "merchant" });
     // A2: the agent pays itself.
-    await expect(pay(agent.address, 5n)).rejects.toThrow();
+    await expect(pay(agent.address, 5n)).rejects.toMatchObject({ reason: "self" });
     // A3: over the period cap (5 already spent + 16 > 20).
-    await expect(pay(merchant.address, 16n)).rejects.toThrow();
+    await expect(pay(merchant.address, 16n)).rejects.toMatchObject({ reason: "cap" });
 
     // A12: the agent tries to change its own rules.
     await expect(
@@ -155,7 +155,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [...rules, frozen] }));
     rules = [...rules, frozen];
     expect((await readWallet(ctx, rules)).frozen).toBe(true);
-    await expect(pay(merchant.address, 1n)).rejects.toThrow();
+    await expect(pay(merchant.address, 1n)).rejects.toMatchObject({ reason: "frozen" });
 
     // Unfreeze, and pay again.
     await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [cap20, shops, fee] }));
@@ -176,7 +176,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     const approval: Rule = { kind: "bigPayment", thresholdAda: 3 };
     await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [...rules, approval] }));
     rules = [...rules, approval];
-    await expect(pay(merchant.address, 4n)).rejects.toThrow();
+    await expect(pay(merchant.address, 4n)).rejects.toMatchObject({ reason: "approval" });
     const big = await buildPay(ctx, {
       agent: agent.wallet,
       agentKeyHash: agent.keyHash,
