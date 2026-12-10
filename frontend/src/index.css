@@ -25,8 +25,11 @@
   --color-well: rgba(0, 0, 0, 0.32);
   --color-surface: rgba(14, 11, 9, 0.9);
 
-  --color-accent: #4d7cff;
-  --color-accent-bg: rgba(77, 124, 255, 0.14);
+  /* Accent as text and lines: #7a9bff keeps AA on the glass panels; the
+     solid button uses the darker #3a67f0 so white text reaches 4.8:1. */
+  --color-accent: #7a9bff;
+  --color-accent-solid: #3a67f0;
+  --color-accent-bg: rgba(77, 124, 255, 0.16);
 
   --color-accepted: #3ddc97;
   --color-accepted-ink: #7cf0bd;
@@ -63,11 +66,6 @@
   color-scheme: dark;
   color: var(--color-ink-dim);
   background-color: var(--color-bg);
-  background-image:
-    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(255, 184, 110, 0.18), transparent 70%),
-    radial-gradient(ellipse 45% 35% at 62% 38%, rgba(77, 124, 255, 0.14), transparent 70%),
-    radial-gradient(ellipse 40% 30% at 12% 85%, rgba(255, 150, 80, 0.08), transparent 70%);
-  background-attachment: fixed;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -101,6 +99,36 @@
 
 body {
   margin: 0;
+  position: relative;
+  isolation: isolate;
+}
+
+/* Dark walnut under everything, with a veil that keeps it behind the
+   content. Fixed pseudo-elements instead of background-attachment: fixed,
+   which iOS ignores. Texture: Cortex demo-backgrounds/nogal (procedural SVG,
+   no license). */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+body::before {
+  z-index: -2;
+  background: #120c08 url("/textures/nogal.webp") center / cover no-repeat;
+  filter: saturate(0.95) brightness(1.05);
+}
+body::after {
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 30%, transparent 45%, rgb(8 5 3 / 0.5)),
+    rgb(10 7 5 / 0.18);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 a {

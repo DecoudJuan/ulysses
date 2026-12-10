@@ -45,7 +45,7 @@ export function ContractColumn({
               <span className="clause-number">§{c.number}</span>
               <div>
                 <div className="clause-title">{c.title}</div>
-                <div className="muted small">{c.description}</div>
+                <div className="clause-desc" title={c.description}>{c.description}</div>
               </div>
             </li>
           );
@@ -64,8 +64,8 @@ export function ContractColumn({
                 return (
                   <li key={m} className="merchant-item">
                     <span>{meta?.name ?? shortAddress(m)}</span>
-                    <span className="muted small">
-                      {meta ? `${meta.category} · ${shortAddress(m)}` : shortAddress(m)}
+                    <span className="merchant-addr" title={m}>
+                      {shortAddress(m)}
                     </span>
                   </li>
                 );
