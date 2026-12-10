@@ -10,7 +10,10 @@
 ////   most it can lose per period is the largest cap (the ceiling);
 //// - a cap that already spent in the current period cannot be removed, so
 ////   swapping caps never resets the period's budget;
-//// - closing sends everything to the recovery address.
+//// - closing sends everything to the recovery address;
+//// - the wallet's own members (the agent) may do exactly one thing without an
+////   owner: freeze the wallet, by adding one empty merchant slot. They can
+////   never remove a rule or change one, so they can only tighten.
 ////
 //// See `spec/leash.md` §4b.
 
@@ -18,11 +21,11 @@ use aiken/collection/list
 use aiken/collection/pairs
 use aiken/crypto.{ScriptHash}
 use aiken/interval.{Finite}
-use cardano/address.{Credential, Script}
+use cardano/address.{Address, Credential, Script}
 use cardano/assets.{PolicyId}
 use cardano/certificate.{Certificate}
 use cardano/transaction.{InlineDatum, Output, Transaction, placeholder}
-use contracts_library/smart_wallet/checks.{members_signed}
+use contracts_library/smart_wallet/checks.{members_signed, signed_m_of_n}
 use contracts_library/smart_wallet/types.{WalletDatum}
 use contracts_library/smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
   no_hidden_outflows,
@@ -34,10 +37,11 @@ use contracts_library/withdraw_zero
 use leash/flow
 use leash/limits.{LeashLimits, limits_token_name}
 use leash/testkit.{
-  ada, agent_key, attacker_key, cap_big, cap_off_menu, cap_small, cap_state,
-  input, key_address, limits_input, merchant_rule, owner_key, pay, recovery,
-  second_owner_key, stateless, test_limits, update_tx, wallet_datum, wallet_hash,
-  wallet_output, wallet_token_name,
+  ada, agent_key, approval_rule, attacker_key, cap_big, cap_off_menu, cap_small,
+  cap_state, freeze_slot, freeze_tx, input, key_address, limits_input, merchant,
+  merchant_rule, no_merchants, owner_key, pay, recovery, second_owner_key,
+  settings_input, settings_policy, stateless, test_limits, update_tx,
+  wallet_datum, wallet_hash, wallet_output, wallet_token_name,
 }
 
 validator leash_admin(limits_policy: PolicyId) {
@@ -62,6 +66,19 @@ pub fn authorize(self: Transaction, limits: LeashLimits) -> Bool {
     limits.wallet_policy,
     limits.wallet_token_name,
   )
+  or {
+    owners_authorize(self, wallet, limits, minted),
+    minted == 0 && members_freeze(self, wallet, limits),
+  }
+}
+
+/// An owner action: create, update or close, within the factory limits.
+fn owners_authorize(
+  self: Transaction,
+  wallet: Credential,
+  limits: LeashLimits,
+  minted: Int,
+) -> Bool {
   and {
     members_signed(limits.owners, limits.threshold, self.extra_signatories),
     if minted == -1 {
@@ -87,6 +104,47 @@ pub fn authorize(self: Transaction, limits: LeashLimits) -> Bool {
         has_required(new_datum, limits),
         removed_caps_idle(self, old_datum, new_datum, limits.cap_menu),
       }
+    },
+  }
+}
+
+/// The one update that needs no owner: the wallet's members (the agent, read
+/// from the wallet config Settings like on a spend) freeze the wallet. The new
+/// datum is the old one, entry by entry and in the same order, plus exactly one
+/// new spender: a merchant slot from `freeze_rules` with an empty list. Rules
+/// compose with AND, so from then on nothing can leave. Nothing is removed or
+/// rewritten, so no cap state is reset and nothing loosens; unfreezing removes a
+/// rule, which only owners can do.
+fn members_freeze(
+  self: Transaction,
+  wallet: Credential,
+  limits: LeashLimits,
+) -> Bool {
+  expect Some(before) = find_wallet(
+    list.map(self.inputs, fn(i) { i.output }),
+    wallet,
+    limits,
+  )
+  expect Some(after) = find_wallet(self.outputs, wallet, limits)
+  let old_datum = wallet_datum_of(before)
+  let new_datum = wallet_datum_of(after)
+  let kept = list.length(old_datum.spenders)
+  let nobody: List<Address> = []
+  let frozen: Data = nobody
+  and {
+    signed_m_of_n(self, limits.settings_policy, limits.settings_token_name),
+    // A freeze moves nothing: same address, same value, to the last lovelace.
+    after.address == before.address,
+    after.value == before.value,
+    new_datum.depositors == old_datum.depositors,
+    list.take(new_datum.spenders, kept) == old_datum.spenders,
+    when list.drop(new_datum.spenders, kept) is {
+      [Pair(hash, data)] -> and {
+          list.has(limits.freeze_rules, hash),
+          !list.has(pairs.keys(old_datum.spenders), hash),
+          data == frozen,
+        }
+      _ -> False
     },
   }
 }
@@ -161,29 +219,38 @@ fn removed_caps_idle(
   )
 }
 
+/// The NFT-bearing wallet UTxO among `outputs`, if any.
+fn find_wallet(
+  outputs: List<Output>,
+  wallet: Credential,
+  limits: LeashLimits,
+) -> Option<Output> {
+  list.find(
+    outputs,
+    fn(output) {
+      output.address.payment_credential == wallet && assets.has_nft(
+        output.value,
+        limits.wallet_policy,
+        limits.wallet_token_name,
+      )
+    },
+  )
+}
+
+fn wallet_datum_of(output: Output) -> WalletDatum {
+  expect InlineDatum(raw) = output.datum
+  expect datum: WalletDatum = raw
+  datum
+}
+
 /// The datum of the NFT-bearing wallet UTxO among `outputs`, if any.
 fn find_wallet_datum(
   outputs: List<Output>,
   wallet: Credential,
   limits: LeashLimits,
 ) -> Option<WalletDatum> {
-  when
-    list.find(
-      outputs,
-      fn(output) {
-        output.address.payment_credential == wallet && assets.has_nft(
-          output.value,
-          limits.wallet_policy,
-          limits.wallet_token_name,
-        )
-      },
-    )
-  is {
-    Some(output) -> {
-      expect InlineDatum(raw) = output.datum
-      expect datum: WalletDatum = raw
-      Some(datum)
-    }
+  when find_wallet(outputs, wallet, limits) is {
+    Some(output) -> Some(wallet_datum_of(output))
     None -> None
   }
 }
@@ -477,4 +544,215 @@ test create_without_cap_rejected() fail {
       extra_signatories: [owner_key],
     },
   )
+}
+
+// ------------------------------------------------ the agent freezes the wallet
+
+fn frozen() -> Pairs<ScriptHash, Data> {
+  list.concat(base(), [Pair(freeze_slot, no_merchants())])
+}
+
+test agent_can_freeze() {
+  // The wallet's member adds one empty merchant slot, with no owner.
+  run(freeze_tx(base(), frozen(), [agent_key]))
+}
+
+test freeze_needs_the_agent() fail {
+  // A36: anybody else freezing the wallet would be a free denial of service.
+  run(freeze_tx(base(), frozen(), [attacker_key]))
+}
+
+test revoked_agent_cannot_freeze() fail {
+  // A36: the key the owner removed from the wallet config no longer counts.
+  let tx = freeze_tx(base(), frozen(), [agent_key])
+  run(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        limits_input(test_limits()),
+        settings_input(settings_policy, [owner_key]),
+      ],
+    },
+  )
+}
+
+test freeze_needs_the_real_settings() fail {
+  // A37: a look-alike Settings UTxO under another policy names the attacker.
+  let fake: ScriptHash = #"abababababababababababababababababababababababababababab"
+  let tx = freeze_tx(base(), frozen(), [attacker_key])
+  run(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        limits_input(test_limits()),
+        settings_input(fake, [attacker_key]),
+      ],
+    },
+  )
+}
+
+test agent_cannot_unfreeze() fail {
+  // A38: removing the freeze is loosening; only owners can.
+  run(freeze_tx(frozen(), base(), [agent_key]))
+}
+
+test agent_cannot_remove_a_rule_while_freezing() fail {
+  // A38: drop the merchant list and add the freeze slot in one update.
+  run(
+    freeze_tx(
+      base(),
+      [
+        Pair(cap_big, cap_state(period_end(), 0)),
+        Pair(freeze_slot, no_merchants()),
+      ],
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_reset_the_cap_while_freezing() fail {
+  // A39: the cap spent 30 tADA; the freeze must carry that state untouched.
+  let old = [
+    Pair(cap_big, cap_state(period_end(), 30_000_000)),
+    Pair(merchant_rule, stateless()),
+  ]
+  run(
+    freeze_tx(
+      old,
+      [
+        Pair(cap_big, cap_state(period_end(), 0)),
+        Pair(merchant_rule, stateless()),
+        Pair(freeze_slot, no_merchants()),
+      ],
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_add_merchants() fail {
+  // A40: the added slot must be empty, or the agent would write its own list.
+  let own_list: Data = [merchant()]
+  run(
+    freeze_tx(
+      base(),
+      list.concat(base(), [Pair(freeze_slot, own_list)]),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_add_another_rule() fail {
+  // A40: a menu rule that is not a merchant slot.
+  run(
+    freeze_tx(
+      base(),
+      list.concat(base(), [Pair(approval_rule, no_merchants())]),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_add_a_cap() fail {
+  // A40: a cap with a made-up state could never be removed by the owner.
+  run(
+    freeze_tx(
+      base(),
+      list.concat(base(), [Pair(cap_small, no_merchants())]),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_add_two_rules() fail {
+  let extra: ScriptHash = #"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+  let limits = LeashLimits {
+    ..test_limits(),
+    rule_menu: [merchant_rule, freeze_slot, extra],
+    freeze_rules: [merchant_rule, freeze_slot, extra],
+  }
+  let tx = freeze_tx(
+    base(),
+    list.concat(frozen(), [Pair(extra, no_merchants())]),
+    [agent_key],
+  )
+  run(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        limits_input(limits),
+        settings_input(settings_policy, [agent_key]),
+      ],
+    },
+  )
+}
+
+test agent_cannot_repeat_a_slot() fail {
+  // A41: a second entry for a slot the wallet already carries.
+  run(
+    freeze_tx(
+      base(),
+      list.concat(base(), [Pair(merchant_rule, no_merchants())]),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_touch_depositors() fail {
+  let brick: ScriptHash = #"b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+  let tx = freeze_tx(base(), frozen(), [agent_key])
+  let new = WalletDatum {
+    ..wallet_datum(frozen()),
+    depositors: [Pair(brick, stateless())],
+  }
+  run(Transaction { ..tx, outputs: [wallet_output(ada(100), new)] })
+}
+
+test agent_cannot_close() fail {
+  // A12: the freeze path never applies when the wallet NFT is burned.
+  let tx = close_tx([pay(recovery(), ada(100))])
+  run(
+    Transaction {
+      ..tx,
+      reference_inputs: [
+        limits_input(test_limits()),
+        settings_input(settings_policy, [agent_key]),
+      ],
+      extra_signatories: [agent_key],
+    },
+  )
+}
+
+test agent_cannot_update_without_adding() fail {
+  // A42: an update that changes nothing would let a stolen agent key respend
+  // the wallet UTxO every block and outrun the owner's close.
+  run(freeze_tx(base(), base(), [agent_key]))
+}
+
+test agent_cannot_create() fail {
+  // A12: the freeze path never applies when the wallet NFT is minted.
+  let tx = freeze_tx(base(), frozen(), [agent_key])
+  run(
+    Transaction {
+      ..tx,
+      mint: assets.from_asset(wallet_hash, wallet_token_name, 1),
+    },
+  )
+}
+
+test agent_cannot_take_value_while_freezing() fail {
+  // A43: the freeze leaves the wallet with 40 tADA less.
+  let tx = freeze_tx(base(), frozen(), [agent_key])
+  run(
+    Transaction {
+      ..tx,
+      outputs: [
+        wallet_output(ada(60), wallet_datum(frozen())),
+        pay(key_address(agent_key), ada(40)),
+      ],
+    },
+  )
+}
+
+test owner_can_unfreeze() {
+  run(update_tx(frozen(), base(), [owner_key], now))
 }

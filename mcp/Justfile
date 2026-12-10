@@ -1,0 +1,21 @@
+# MCP package component: builds the npm package `leash-wallet` from
+# off-chain/src (one bundled file, dependencies pinned exactly).
+# Part of leash. Publishing happens in CI (.github/workflows/publish-mcp.yml),
+# with npm provenance.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+_off-chain:
+    @just -f ../off-chain/Justfile _install
+
+build: _install _off-chain
+    @node build.mjs
+    @node dist/bin.js --version
+
+# What would be published, file by file.
+pack: build
+    @npm pack --dry-run
+
+clean:
+    @rm -rf node_modules dist LICENSE

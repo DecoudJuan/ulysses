@@ -42,6 +42,7 @@ import {
   protocolFeeSettings,
   LEASH_LIMITS_TOKEN_NAME,
   LEASH_WALLET_TOKEN_NAME,
+  MERCHANT_SLOTS,
   type LeashConfig,
   type LeashDeployment,
   leashScripts,
@@ -147,7 +148,14 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
     {
       payer: owner,
       address: s.limitsAddress,
-      scripts: [s.wallet, s.admin, s.depositScript, ...rules.map((r) => s.ruleScript(r))],
+      // Every merchant slot, so the agent can freeze without carrying a script.
+      scripts: [
+        s.wallet,
+        s.admin,
+        s.depositScript,
+        ...rules.map((r) => s.ruleScript(r)),
+        ...MERCHANT_SLOTS.map((slot) => s.merchantScript(slot)),
+      ],
       send: input.send,
     },
   );

@@ -256,6 +256,10 @@ export function leashScripts(d: LeashDeployment) {
     [...(feeHash ? [feeHash] : []), depositHash],
     [...merchantSlots.map((m) => m.hash), ...bigPaymentMenu.map((b) => b.hash)],
     addressToData(d.recoveryAddress),
+    // What the agent may add on its own: an empty merchant slot (a freeze).
+    merchantSlots.map((m) => m.hash),
+    settingsPolicy,
+    SETTINGS_TOKEN_NAME,
   ]);
 
   return {
@@ -276,6 +280,7 @@ export function leashScripts(d: LeashDeployment) {
     capMenu,
     bigPaymentMenu,
     merchantSlots,
+    merchantScript,
     feeHash,
     depositScript,
     depositHash,

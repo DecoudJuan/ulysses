@@ -33,6 +33,14 @@ pub type LeashLimits {
   rule_menu: List<ScriptHash>,
   /// Where the funds go when the wallet is closed.
   recovery: Address,
+  /// The rules the wallet's own members (the agent) may add without an owner:
+  /// the merchant list slots, and only with an empty list, which freezes the
+  /// wallet. A subset of `rule_menu`. Removing one is an owner action.
+  freeze_rules: List<ScriptHash>,
+  /// The contracts-library Settings that holds the wallet config (members and
+  /// threshold), so `leash_admin` can tell who the agent is today.
+  settings_policy: PolicyId,
+  settings_token_name: AssetName,
 }
 
 /// Limits are usable: a valid M-of-N owner set and a non-empty, duplicate-free
@@ -44,5 +52,12 @@ pub fn limits_valid(limits: LeashLimits) -> Bool {
     limits.threshold <= list.length(owners),
     !list.is_empty(limits.cap_menu),
     list.length(list.unique(limits.cap_menu)) == list.length(limits.cap_menu),
+    // What the agent may add is something an owner may remove.
+    list.all(
+      limits.freeze_rules,
+      fn(hash) {
+        list.has(limits.rule_menu, hash) && !list.has(limits.cap_menu, hash)
+      },
+    ),
   }
 }

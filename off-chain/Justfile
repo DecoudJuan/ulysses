@@ -34,6 +34,10 @@ freeze: _install
 unfreeze: _install
     @npx tsx src/cli.ts unfreeze
 
+# The agent stops itself (AGENT_MNEMONIC). It cannot undo it: only an owner unfreezes.
+agent-freeze: _install
+    @npx tsx src/cli.ts agent-freeze
+
 cap ada: _install
     @npx tsx src/cli.ts cap {{ada}}
 
@@ -60,6 +64,18 @@ approve id: _install
 
 reject id: _install
     @npx tsx src/cli.ts reject {{id}}
+
+# The MCP server over stdio, as an MCP client would start it.
+mcp: _install
+    @npx tsx src/bin.ts mcp
+
+# Drive the MCP server like a client: tools, status, a payment and a refusal.
+mcp-smoke: _install
+    @npx tsx scripts/mcp-smoke.ts
+
+# Balances of the demo wallet, its roles and its reference scripts.
+balances: _install
+    @npx tsx scripts/balances.ts
 
 # Rules, recovered from the chain alone.
 rules: _install

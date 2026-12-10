@@ -53,6 +53,7 @@ import {
   leashScripts,
   LOVELACE_PER_ADA,
   MAX_CLAUSES,
+  MERCHANT_SLOTS,
   type Rule,
   scriptHash,
 } from "./scripts.js";
@@ -532,6 +533,80 @@ export async function buildUpdateRules(
   } catch (err) {
     throw new LeashError("admin", "The factory limits rejected this change.", err);
   }
+}
+
+/**
+ * Freeze the wallet as the AGENT, with no owner: add one empty merchant slot.
+ * `leash_admin` lets the wallet's members do exactly this and nothing else, so
+ * the agent can stop itself (a suspected prompt injection, a leaked key) but can
+ * never undo it: unfreezing removes a rule, which only owners can do. The agent
+ * pays the fee and the 2 ADA deposit of the slot; the owner gets the deposit
+ * back when unfreezing.
+ */
+export async function buildAgentFreeze(
+  ctx: LeashContext,
+  p: {
+    agent: TxWallet;
+    agentKeyHash: string;
+    /**
+     * The slot's credential is registered already. Anybody can register a
+     * script credential ahead of time (a plain registration needs no witness);
+     * with this set, the freeze unregisters and registers it again in the same
+     * transaction, so nobody can block a freeze that way. See `isAlreadyRegistered`.
+     */
+    reregister?: boolean;
+    now?: number;
+  },
+): Promise<BuiltTx> {
+  const s = leashScripts(ctx.deployment);
+  const builder = builderFor(ctx);
+  const [{ wallet, onChain, rules }, settings, limits] = await Promise.all([
+    chainState(ctx, s),
+    settingsUtxo(ctx, s),
+    limitsUtxo(ctx, s),
+  ]);
+  if (rules.some((r) => r.kind === "merchants" && r.merchants.length === 0)) {
+    throw new LeashError("frozen", "The wallet is already frozen.");
+  }
+  const taken = new Set(rules.flatMap((r) => (r.kind === "merchants" ? [r.slot] : [])));
+  const slot = MERCHANT_SLOTS.find((n) => !taken.has(n));
+  if (slot === undefined) throw new LeashError("admin", "No free merchant slot to freeze with.");
+  const freeze: Rule = { kind: "merchants", merchants: [], slot };
+  const script = s.ruleScript(freeze);
+  const refs = await referenceScripts(ctx.provider, s.limitsAddress);
+
+  try {
+    return await builder.build(
+      [
+        referenceInput({ utxo: limits }),
+        referenceInput({ utxo: settings }),
+        guard.pubKey({ keyHash: p.agentKeyHash }),
+        invoke(source(s.admin, refs)),
+        validity({ from: slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS) }),
+        ...(p.reregister ? [deregister(script, refs)] : []),
+        register(script, refs),
+        spend.plutus({
+          utxo: wallet,
+          script: source(s.wallet, refs),
+          redeemer: { data: (tx) => walletUpdatePermissionsRedeemer(tx.output("wallet")) },
+        }),
+        output({
+          label: "wallet",
+          address: wallet.output.address,
+          value: wallet.output.amount,
+          datum: { type: "inline", data: walletDatumToData(datumFor(s, [...rules, freeze], onChain)) },
+        }),
+      ],
+      { payer: p.agent },
+    );
+  } catch (err) {
+    throw new LeashError("admin", "The wallet refused the freeze (is this key still its agent?).", err);
+  }
+}
+
+/** Whether a submit failed because a stake credential was registered already. */
+export function isAlreadyRegistered(err: unknown): boolean {
+  return /StakeKeyRegisteredDELEG|StakeKeyAlreadyRegistered|already registered/i.test(causeMessage(err));
 }
 
 /** Close the wallet: everything goes to `to` (only the recovery address passes). */

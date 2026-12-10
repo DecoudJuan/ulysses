@@ -73,7 +73,7 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 ## The worked example
 
-This project started from the cardano-init gift card example and replaced it with Leash: five validators in `on-chain/validators/`, transaction builders in `off-chain/src/leash/`, and the specification in `spec/leash.md`.
+This project started from the cardano-init gift card example and replaced it with Leash: six validators in `on-chain/validators/`, transaction builders in `off-chain/src/leash/`, and the specification in `spec/leash.md`.
 
 
 ## Cardano knowledge: use cardano-dev-skills

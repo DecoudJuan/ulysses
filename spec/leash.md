@@ -74,7 +74,8 @@ else.
 The smart wallet asks its admin to authorize mint, `UpdatePermissions` and
 `Close`. `leash_admin` reads the factory limits (§4e) from a reference input
 and approves only if:
-1. `threshold` of `owners` signed (the agent key alone never can);
+1. `threshold` of `owners` signed. The agent key alone never can, with the
+   one exception of rule 6;
 2. on create or update, the wallet keeps at least one cap from `cap_menu`, so
    the largest menu value is a ceiling on what the wallet can lose per period;
 3. on create or update, every hash in `required_rules` is still present, and
@@ -85,7 +86,27 @@ and approves only if:
 4. on update, a menu cap that is removed has not spent anything in the
    current period (otherwise swapping caps would reset the period's budget);
 5. on close, the recovery address receives everything the wallet held, with no
-   hidden outflows and no other script input.
+   hidden outflows and no other script input;
+6. without any owner, the wallet's own members (the agent: the M of N of the
+   wallet config Settings, read as a reference input exactly as on a spend) may
+   make one update and only one: **freeze**. The new datum must be the old one,
+   entry by entry and in the same order, plus exactly one new spender, whose
+   hash is in `freeze_rules` (the merchant list slots) and whose data is the
+   empty list; `depositors`, the address and the value are unchanged, and the
+   wallet NFT is neither minted nor burned. Rules compose with AND, so an empty
+   merchant list means nothing can leave. Nothing is removed or rewritten, so
+   no cap state is reset and nothing loosens. Unfreezing removes a rule, which
+   is rule 1: owners only.
+
+Why the agent may freeze at all: the agent is the first to see an attack on
+itself (a prompt injection, a leaked key noticed by whoever runs it). Letting
+it pull its own brake costs nothing in safety, because the freeze path can only
+tighten, and it does not wait for an owner to be awake. Why this is not a
+denial-of-service gift: only the current agent key can do it (a revoked key
+cannot, test `revoked_agent_cannot_freeze`), that key could already spend the
+whole budget of the period, each freeze locks 2 ADA of its own as the rule's
+deposit (returned to the owner who unfreezes), and it can freeze again only
+after an owner unfroze.
 
 The library already guarantees that kept rules keep their data, that added
 rules are published (their `publish` validates the initial state), and that an
@@ -114,7 +135,10 @@ or fill it with junk tokens that make every rule slower.
 ### 4e. `leash_limits` (one-shot mint + always-failing spend)
 Mints one `leash-limits` NFT into a UTxO at its own address with the
 `LeashLimits` datum: owners, threshold, wallet policy and token name, cap menu,
-required rules, recovery address. The spend handler always fails, so the
+required rules, rule menu, recovery address, `freeze_rules` (the rules the agent
+may add on its own, a subset of the rule menu that excludes every cap) and the
+policy and token name of the wallet config Settings (so `leash_admin` knows who
+the agent is today). The spend handler always fails, so the
 limits can never change. The same address stores the reference scripts.
 
 Why a UTxO and not parameters: the wallet hash depends on its admin, and the
@@ -145,7 +169,7 @@ breaks that cycle; the limits policy depends only on a seed.
 | I3 | The agent cannot pay itself from the wallet | `merchant_only` |
 | I4 | No spend without a current member's signature | library (M of N from Settings) |
 | I5 | A revoked agent key cannot spend | Settings + I4 |
-| I6 | Only the owners change rules or close | `leash_admin` |
+| I6 | Only the owners change rules or close; the agent can only add a freeze | `leash_admin` |
 | I7 | The wallet always carries a cap from the menu | `leash_admin` |
 | I8 | Swapping caps never resets the period's budget | `leash_admin` |
 | I9 | Required rules (the protocol fee) cannot be removed | `leash_admin` |
@@ -153,6 +177,7 @@ breaks that cycle; the limits policy depends only on a seed.
 | I11 | The factory limits never change | `leash_limits` |
 | I12 | Big payments need an owner signature when the clause is on | `big_payment_approval` |
 | I13 | Every payment pays the protocol fee | `protocol_fee` |
+| I14 | A freeze by the agent changes nothing but one added empty merchant slot | `leash_admin` |
 
 ## 7. Attacks and the tests that show they fail
 
@@ -169,7 +194,7 @@ ledger-level case on a Yaci devnet
 | A7 | Leak tokens while covering ADA | I2 per asset | `rejects_token_leak` |
 | A10 | A revoked or rotated agent key keeps paying | I5 | e2e (rotate, then the old key is refused) |
 | A11 | Non-owner changes rules | I6 | `non_owner_cannot_update` |
-| A12 | The agent changes its own rules | I6 | `agent_cannot_update_permissions`, e2e |
+| A12 | The agent changes its own rules, closes or creates | I6 | `agent_cannot_update_permissions`, `agent_cannot_close`, `agent_cannot_create`, e2e |
 | A13 | Stolen owner key removes every cap | I7 | `cannot_remove_every_cap`, e2e |
 | A14 | Stolen owner key closes to itself | I10 | `close_to_other_address_rejected`, `close_short_to_recovery_rejected`, e2e |
 | A17 | Raise the cap to a value off the menu | I7 | `cap_not_in_menu_rejected`, e2e |
@@ -187,12 +212,35 @@ ledger-level case on a Yaci devnet
 | A34 | Two wallets share one fee output | `protocol_fee` rejects other script inputs | `second_script_input_rejected` |
 | A35 | Treasury sets a huge minimum fee | `min_fee` capped at 5 ADA | `excessive_min_fee_rejected` |
 | A29 | Fake factory limits | `leash_admin` reads them only at the limits script with its NFT | `rejects_missing_limits`, `rejects_limits_at_wrong_address` |
+| A36 | Somebody who is not the wallet's agent (or an agent the owner revoked) freezes it | I14: the freeze needs the members of the wallet config | `freeze_needs_the_agent`, `revoked_agent_cannot_freeze`, e2e |
+| A37 | A look-alike Settings UTxO names the attacker as the agent | the Settings NFT policy comes from the factory limits | `freeze_needs_the_real_settings` |
+| A38 | The agent undoes a freeze, or removes a rule while "freezing" | I14, I6 | `agent_cannot_unfreeze`, `agent_cannot_remove_a_rule_while_freezing`, e2e |
+| A39 | The agent resets a cap's spent amount while "freezing" | I14, I8 | `agent_cannot_reset_the_cap_while_freezing` |
+| A40 | The agent adds something that is not a freeze: its own merchant list, an approval threshold, a cap with a made-up state, two rules | I14 | `agent_cannot_add_merchants`, `agent_cannot_add_another_rule`, `agent_cannot_add_a_cap`, `agent_cannot_add_two_rules`, `agent_cannot_touch_depositors` |
+| A41 | A second entry for a slot the wallet already carries | I14 | `agent_cannot_repeat_a_slot` |
+| A42 | An "update" by the agent that changes nothing, to respend the wallet UTxO every block and outrun the owner | I14: exactly one entry must be added | `agent_cannot_update_without_adding` |
+| A43 | Value leaves the wallet inside a freeze | I14: same address and same value | `agent_cannot_take_value_while_freezing` |
+| A44 | Prompt injection through a paid service: its answer tells the agent to pay an address | layers of §9; the last one is I2 | e2e `mcp.integration.test.ts` |
+| A45 | A page makes the agent fetch a local or attacker URL (SSRF, exfiltration), or charge more than expected | `leash_fetch` only reaches the services registered in the deployment record, each tied to its merchant, up to `max_ada` | e2e `mcp.integration.test.ts` |
+| A46 | A fake or altered approval request: the note says one thing, the transaction does another | the queue stores a request under the hash of its bytes and the owner's view is decoded from the bytes | `services/src/app.test.ts`, e2e |
+| A47 | Replay a payment to get a paid resource twice, or pay less than the price | the service reads the outputs from the bytes and a transaction is accepted by the network once | `services/src/app.test.ts` |
 
 Property test: `prop_accepts_iff_merchant_covers_loss` checks, for random
 splits of a payment, that `merchant_only` accepts exactly when the merchant
 receives everything the wallet lost.
 
 ## 8. Trust assumptions and known limits
+
+- A stolen agent key can freeze the wallet (I14 allows it). It is an annoyance,
+  not a loss: the owner unfreezes, rotates the agent or closes. See §4b.
+- A registration of a script credential needs no witness, so anybody can
+  register a free merchant slot ahead of time to make a freeze fail. The freeze
+  builder then unregisters and registers it in the same transaction
+  (`buildAgentFreeze` with `reregister`).
+- A spend that moves nothing passes every rule (there is nothing to refuse), so
+  a stolen agent key can respend the wallet UTxO every block to get in the way
+  of an owner's transaction. It pays the network fee each time and loses the
+  race against a `Close` only by luck; revoking the key ends it.
 
 - The contracts-library is beta and not audited; neither is Leash.
 - With the owner key, an attacker can loosen rules up to the ceiling (the
@@ -217,3 +265,57 @@ receives everything the wallet lost.
   rebuild the active rules from the chain; a descriptor is trusted only if it
   hashes to that script. In production it lives
   where the agent runs (server, CLI, MCP).
+
+## 9. The agent's side: MCP, x402 and the request queue
+
+None of this is trusted by the validators. It is what makes the wallet usable
+by a real agent and what answers an attack before it reaches the chain.
+
+### 9a. The MCP server (`off-chain/src/mcp.ts`, npm `leash-wallet`)
+It holds the agent key and nothing else. Tools: `leash_status`, `leash_rules`,
+`leash_quote`, `leash_history` (read); `leash_pay`, `leash_fetch`,
+`leash_request_approval` (pay or ask); `leash_freeze` (tighten). There is no
+owner tool: changing rules, unfreezing and approving are done in the Leash app
+with the owner's wallet. Links handed to the agent are built from the `app` URL
+of the deployment record, never from a tool argument.
+
+### 9b. x402 on Cardano
+A paid service answers `402` with what it accepts; `leash_fetch` pays with a
+Leash payment and asks again, sending the signed transaction in the
+`PAYMENT-SIGNATURE` header. The service reads from the bytes that the
+transaction pays it, submits it, and serves. Format and reasoning in
+[docs/x402-cardano.md](../docs/x402-cardano.md).
+
+### 9c. The request queue (`services/`, a Cloudflare Worker with KV)
+Holds payments signed by the agent that wait for an owner, and notices from
+the agent. No accounts, no secrets. A request is accepted only if its
+transaction carries a valid signature, continues the wallet it claims and is
+still missing a required one; it is stored under the hash the Worker computes
+from the bytes, expires with the transaction and is removed when used. A notice
+is accepted only with a CIP-8 signature and is stored with the hash of the key
+that signed it, so the app shows only what the wallet's agent key sent. The
+approval link also carries the whole transaction in the URL fragment, so the
+app can show what it does without the queue.
+
+### 9d. A prompt injection, answered in layers
+1. **Data, not orders.** What a service answers reaches the model framed as
+   third-party data, with invisible characters removed, and cut.
+2. **Where did that address come from?** The server remembers the addresses
+   that appeared in service answers (by payment credential). A payment to one
+   of them that is not a merchant is not sent: the wallet is frozen on chain by
+   the agent's own key (§4b rule 6), the session stops paying, and the owner
+   gets a signed notice with the suspicious text. This needs no cooperation
+   from the model.
+3. **Outside the rules.** Any other payment the rules do not allow is refused
+   before it is sent, with the clause that refused it, and the agent carries
+   on.
+4. **The contract.** With all of the above bypassed and the agent key in the
+   attacker's hands, the wallet's validators refuse the payment (I1, I2, I3).
+
+Layer 2 is a tripwire, not the protection: an address that is split or encoded
+never trips it, and then layer 3 or 4 refuses. Only addresses that arrive
+through `leash_fetch` are tracked, and that tool only reaches registered
+services, so a stranger's web page cannot make an agent freeze its wallet.
+`onInjection: "lock"` in the server's config stops the session without
+freezing. `mcp.integration.test.ts` walks the four layers on a devnet with a
+scripted client and no model.

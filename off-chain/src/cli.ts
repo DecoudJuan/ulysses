@@ -8,6 +8,10 @@
  *   just -f off-chain/Justfile close                                     (OWNER_MNEMONIC)
  *   just -f off-chain/Justfile request <merchant> <ada>                  (AGENT_MNEMONIC) big payment
  *   just -f off-chain/Justfile pending | approve <id> | reject <id>      (OWNER_MNEMONIC to approve)
+ *   just -f off-chain/Justfile agent-freeze                              (AGENT_MNEMONIC) the agent stops itself
+ *
+ * Approval requests live in the Leash services queue when the deployment record
+ * names one (or LEASH_SERVICES_URL is set), and in a local file otherwise.
  *
  * Reads the deployment from deployments/<network>.json and the rules from the chain and the keys from
  * off-chain/.env.local. The agent key can only pay within the rules; the
@@ -17,6 +21,8 @@ import { deserializeAddress } from "@meshsdk/core";
 
 import {
   activeRules,
+  approvalLink,
+  buildAgentFreeze,
   buildClose,
   assignSlots,
   leashScripts,
@@ -26,8 +32,10 @@ import {
   type LeashContext,
   LeashError,
   precheckPayment,
+  queueClient,
   readWallet,
   type Rule,
+  viewTx,
 } from "./leash/index.js";
 import {
   createProvider,
@@ -38,6 +46,7 @@ import {
   saveDeploymentRecord,
   waitForTx,
   walletFromMnemonic,
+  withEndpointOverrides,
 } from "./node.js";
 import { loadPending, requestApproval, savePending } from "./pending.js";
 
@@ -61,6 +70,14 @@ async function main() {
   const network = await resolveNetwork(env, provider);
   const record: DeploymentRecord = loadDeploymentRecord(env.network);
   const ctx: LeashContext = { provider, network, deployment: record.deployment };
+  const endpoints = withEndpointOverrides(record);
+  const queue = endpoints.services ? queueClient(endpoints.services.url) : null;
+  const walletAddress = String(record.scripts.walletAddress);
+  /** Requests waiting for an owner: from the queue when there is one, else the local file. */
+  const pendingRequests = async () =>
+    queue
+      ? (await queue.listRequests(walletAddress)).map((r) => ({ id: r.id.slice(0, 8), fullId: r.id, partialTx: r.tx, note: r.note }))
+      : loadPending().map((p) => ({ id: p.id, fullId: p.txHash, partialTx: p.partialTx, note: "" }));
 
   const send = async (built: { sign(): Promise<unknown>; submit(): Promise<unknown>; txHash: string }) => {
     await built.sign();
@@ -140,40 +157,63 @@ async function main() {
         lovelace,
       });
       const id = request.id;
-      console.log(`Approval requested: ${id} (${ada(lovelace)} tADA to ${target}). Valid for 30 minutes.`);
-      console.log(`The owner runs: just -f off-chain/Justfile approve ${id}`);
+      if (queue) {
+        await queue.postRequest({ wallet: walletAddress, tx: request.partialTx });
+        savePending(loadPending().filter((x) => x.id !== id));
+      }
+      console.log(`Approval requested: ${id} (${ada(lovelace)} tADA to ${target}). Valid for at most 30 minutes.`);
+      if (endpoints.app) console.log(`The owner reviews and signs it at: ${approvalLink(endpoints.app, walletAddress, request.partialTx)}`);
+      console.log(`Or from this terminal: just -f off-chain/Justfile approve ${id}`);
+      console.log("Any other payment from the wallet before that cancels this request.");
       return;
     }
     case "pending": {
-      const pending = loadPending();
+      const pending = await pendingRequests();
       if (!pending.length) return console.log("No payments waiting for approval.");
       const names = Object.fromEntries(Object.entries(record.merchants).map(([n, a]) => [a, n]));
       for (const p of pending) {
-        console.log(`${p.id}  ${ada(BigInt(p.lovelace))} tADA to ${names[p.to] ?? p.to}  requested ${p.requestedAt}`);
+        // Read from the transaction's bytes, not from what the requester says.
+        const view = await viewTx(p.partialTx);
+        const paid = view.outputs.filter((o) => o.address !== walletAddress && !o.hasDatum && names[o.address]);
+        const what = paid.map((o) => `${ada(o.lovelace)} tADA to ${names[o.address]}`).join(", ") || "no listed merchant";
+        console.log(`${p.id}  ${what}${p.note ? `  (agent's note, unverified: ${p.note})` : ""}`);
       }
       return;
     }
     case "approve": {
-      const pending = loadPending();
-      const p = pending.find((x) => x.id === args[0]);
+      const pending = await pendingRequests();
+      const p = pending.find((x) => x.id === args[0] || x.fullId === args[0]);
       if (!p) throw new Error(`No pending approval ${args[0] ?? ""}. See: just -f off-chain/Justfile pending`);
       const owner = await walletFromMnemonic(words("OWNER_MNEMONIC"), provider, env.networkId);
-      if (deserializeAddress(owner.address).pubKeyHash !== p.approver) {
-        throw new Error("OWNER_MNEMONIC is not the owner this payment was requested from.");
+      const view = await viewTx(p.partialTx);
+      if (!view.requiredSigners.includes(deserializeAddress(owner.address).pubKeyHash)) {
+        throw new Error("OWNER_MNEMONIC is not an owner this payment was requested from.");
       }
+      console.log(`Signing ${view.hash}:`);
+      for (const o of view.outputs) console.log(`  ${ada(o.lovelace).padStart(12)} tADA to ${o.address}`);
       const signed = await owner.wallet.signTx(p.partialTx, true);
       const txHash = await provider.submitTx(signed);
-      savePending(pending.filter((x) => x.id !== p.id));
+      if (queue) await queue.removeRequest(walletAddress, p.fullId);
+      else savePending(loadPending().filter((x) => x.id !== p.id));
       console.log(`Approved and sent ${txHash}, waiting for confirmation...`);
       await waitForTx(provider, txHash);
       console.log(`Confirmed: https://preprod.cardanoscan.io/transaction/${txHash}`);
       return;
     }
     case "reject": {
-      const pending = loadPending();
-      if (!pending.some((x) => x.id === args[0])) throw new Error(`No pending approval ${args[0] ?? ""}`);
-      savePending(pending.filter((x) => x.id !== args[0]));
-      console.log(`Rejected ${args[0]}. Without the owner's signature that transaction can never be submitted.`);
+      const pending = await pendingRequests();
+      const p = pending.find((x) => x.id === args[0] || x.fullId === args[0]);
+      if (!p) throw new Error(`No pending approval ${args[0] ?? ""}`);
+      if (queue) await queue.removeRequest(walletAddress, p.fullId);
+      else savePending(loadPending().filter((x) => x.id !== p.id));
+      console.log(`Rejected ${p.id}. Without the owner's signature that transaction can never be submitted.`);
+      return;
+    }
+    case "agent-freeze": {
+      // The agent stops itself: no owner involved, and it cannot undo it.
+      const agent = await walletFromMnemonic(words("AGENT_MNEMONIC"), provider, env.networkId);
+      await send(await buildAgentFreeze(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash }));
+      console.log("Frozen by the agent. Only an owner can unfreeze: just -f off-chain/Justfile unfreeze");
       return;
     }
     case "rules": {
@@ -199,7 +239,7 @@ async function main() {
     }
     default:
       console.log(
-        "Commands: status | pay <merchant> <ada> | request <merchant> <ada> | pending | approve <id> | reject <id> | freeze | unfreeze | cap <ada> | close",
+        "Commands: status | pay <merchant> <ada> | request <merchant> <ada> | pending | approve <id> | reject <id> | freeze | unfreeze | agent-freeze | cap <ada> | close",
       );
   }
 }

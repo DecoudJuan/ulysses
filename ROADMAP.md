@@ -35,10 +35,10 @@ The agent pays from the web app and every refusal is visible.
 | [#13](https://github.com/DecoudJuan/leash/issues/13) Lace signs owner transactions | Juan |
 | [#14](https://github.com/DecoudJuan/leash/issues/14) Name the refused clause (done) | Juan |
 | [#15](https://github.com/DecoudJuan/leash/issues/15) Recover the active rules from the chain (done) | Juan |
-| [#29](https://github.com/DecoudJuan/leash/issues/29) MCP server as an npm package | Juan |
-| [#30](https://github.com/DecoudJuan/leash/issues/30) MCP tools: quote, history, freeze | Juan |
-| [#31](https://github.com/DecoudJuan/leash/issues/31) x402 for Cardano: client and demo services | Juan |
-| [#32](https://github.com/DecoudJuan/leash/issues/32) Request queue for approvals | Juan |
+| [#29](https://github.com/DecoudJuan/leash/issues/29) MCP server as an npm package (built and tested; publishing needs the npm login) | Juan |
+| [#30](https://github.com/DecoudJuan/leash/issues/30) MCP tools: quote, history, freeze (done) | Juan |
+| [#31](https://github.com/DecoudJuan/leash/issues/31) x402 for Cardano: client and demo services (done, Worker deployed) | Juan |
+| [#32](https://github.com/DecoudJuan/leash/issues/32) Request queue for approvals (done, Worker deployed) | Juan |
 
 ## Saturday 12/12: polish
 
@@ -52,7 +52,7 @@ The agent pays from the web app and every refusal is visible.
 | [#11](https://github.com/DecoudJuan/leash/issues/11) Deploy to Cloudflare Pages | Julián |
 | [#16](https://github.com/DecoudJuan/leash/issues/16) Rotate or revoke the agent key (done) | Juan |
 | [#17](https://github.com/DecoudJuan/leash/issues/17) Execution cost and maximum clauses (done) | Juan |
-| [#33](https://github.com/DecoudJuan/leash/issues/33) Layered response to prompt injection | Juan |
+| [#33](https://github.com/DecoudJuan/leash/issues/33) Layered response to prompt injection (done) | Juan |
 | [#34](https://github.com/DecoudJuan/leash/issues/34) Approval page that decodes the transaction | Julián |
 | [#28](https://github.com/DecoudJuan/leash/issues/28) Multi-agent scene (optional) | Julián |
 | [#18](https://github.com/DecoudJuan/leash/issues/18) Pitch review with app screenshots | Juan |

@@ -28,8 +28,23 @@ test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
 
+# --- Services (Cloudflare Worker: x402 demo services + request queue) ---
+build-services:
+    @echo '{{BOLD + CYAN}}▶ services · typechecking · Cloudflare Worker{{NORMAL}}'
+    @just -f services/Justfile build
+
+test-services:
+    @echo '{{BOLD + CYAN}}▶ services · testing · Vitest{{NORMAL}}'
+    @just -f services/Justfile test
+
+# --- MCP package (npm: leash-wallet) ---
+build-mcp:
+    @echo '{{BOLD + CYAN}}▶ mcp · bundling · npm package{{NORMAL}}'
+    @just -f mcp/Justfile build
+
 # --- Devnet (Yaci DevKit) ---
-test-integration:
+# The end-to-end tests run the services Worker in process, so it must be installed.
+test-integration: build-services
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
@@ -43,19 +58,21 @@ test-frontend:
     @just -f frontend/Justfile test
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain build-frontend
+build: build-on-chain build-off-chain build-services build-mcp build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration test-frontend
+test: build-on-chain test-on-chain test-off-chain test-services test-integration test-frontend
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
+    just -f services/Justfile clean
+    just -f mcp/Justfile clean
     just -f frontend/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'

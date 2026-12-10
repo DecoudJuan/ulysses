@@ -42,6 +42,11 @@ Built for the Cardano DevX Hackathon 2026 with
 | End-to-end test on a Yaci devnet (every attack in the spec) | passing |
 | Deploy on preprod | done (below) |
 | Big payment approval, agent key rotation, refusal reasons | done |
+| The agent can freeze its own wallet, on chain, and never unfreeze it | done |
+| MCP server as an npm package (`mcp/`): quote, history, pay, x402 fetch, ask for approval, freeze | done; publishing needs the npm login |
+| x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
+| Request queue between agent and owner (Worker + KV) | done, same Worker |
+| Layered answer to prompt injection, end to end on a devnet with no model in the loop | passing |
 | Frontend with the agent | in progress |
 
 ## Judging criteria and what we did for each
@@ -53,7 +58,7 @@ The hackathon scores five criteria, and only new work is judged. This is where t
 | **Technical execution** | Six validators that compose with the contracts-library smart wallet through its withdraw-0 rule framework, shared helpers instead of copies, reference scripts to stay under the 16 KB transaction limit, typed off-chain builders usable from Node and the browser | [`on-chain/validators/`](on-chain/validators/), [`off-chain/src/leash/`](off-chain/src/leash/) |
 | **Innovation** | No agent spending policy exists on Cardano. Leash puts the agent's budget, merchant list and approval threshold on chain, measures value flow instead of destinations (so the agent never needs permission for its own change), and adds factory limits that bound even a stolen owner key. The business model is on chain too: a protocol fee that owners cannot remove | [`spec/leash.md`](spec/leash.md) §4, [pitch](pitch/leash-pitch.pdf) |
 | **Completion** | Deployed on preprod and used for real: payments, a refused attack and an approved big payment are on cardanoscan. Terminal CLI for every action (the web app is in progress), `just build` and `just test` green, CI on every push | [Preprod deployment](#preprod-deployment), [`ROADMAP.md`](ROADMAP.md) |
-| **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (52 Aiken tests, a property test, an end-to-end test on a devnet that also checks which rule refused each attack). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/leash.md`](spec/leash.md) §7, [`SECURITY.md`](SECURITY.md) |
+| **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (178 Aiken checks, a property test, and two end-to-end tests on a devnet: one runs every attack and checks which rule refused it, the other drives the MCP server with a scripted client through a prompt injection). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/leash.md`](spec/leash.md) §7, [`SECURITY.md`](SECURITY.md) |
 | **Tools** | Generated with cardano-init v0.6.1 (`--contracts-library`, Aiken, MeshJS, Yaci devnet) and its first commit; the contracts-library smart wallet, two Settings instances (wallet config and protocol fee), its `lovelace_spending_period_limit` rule and its `no_hidden_outflows` guard are used as published, through `@contracts-library/meshjs` | [What we reuse](#what-we-reuse-not-judged-and-what-is-new), the first commit of this repository |
 
 ## How it works
@@ -71,10 +76,14 @@ points to the test proving each attack fails.
 | Shared helpers and test fixtures | [`on-chain/lib/leash/`](on-chain/lib/leash/) |
 | Transaction builders | [`off-chain/src/leash/`](off-chain/src/leash/) |
 | Terminal CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
-| MCP server for any agent | [`off-chain/src/mcp.ts`](off-chain/src/mcp.ts) |
+| MCP server for any agent | [`off-chain/src/mcp.ts`](off-chain/src/mcp.ts), packaged for npm in [`mcp/`](mcp/) |
+| x402 on Cardano | [`docs/x402-cardano.md`](docs/x402-cardano.md), [`off-chain/src/leash/x402.ts`](off-chain/src/leash/x402.ts) |
+| Paid demo services and the request queue (Cloudflare Worker) | [`services/`](services/) |
+| A transaction read from its bytes (what the owner is shown before signing) | [`off-chain/src/leash/txview.ts`](off-chain/src/leash/txview.ts) |
 | Security model | [`SECURITY.md`](SECURITY.md) |
 | Cost per number of clauses | [`docs/costs.md`](docs/costs.md) |
-| End-to-end test | [`off-chain/src/leash/leash.integration.test.ts`](off-chain/src/leash/leash.integration.test.ts) |
+| End-to-end test: every attack on the validators | [`off-chain/src/leash/leash.integration.test.ts`](off-chain/src/leash/leash.integration.test.ts) |
+| End-to-end test: the MCP server, x402, the queue and a prompt injection, with no model | [`off-chain/src/mcp.integration.test.ts`](off-chain/src/mcp.integration.test.ts) |
 
 ### What we reuse (not judged) and what is new
 
@@ -84,11 +93,14 @@ points to the test proving each attack fails.
 | `no_hidden_outflows` guard and the withdraw-0 helpers of the library | Apache-2.0 |
 | cardano-init scaffold (Justfiles, devnet harness) | Apache-2.0 |
 | MeshJS `@meshsdk/core` 2.0.1 | Apache-2.0 |
+| `@modelcontextprotocol/sdk` (MCP server and test client) | MIT |
+| The x402 protocol (version 2 message shapes) | Apache-2.0 |
+| `@noble/hashes` (blake2b) and `bech32` | MIT |
 | Aiken stdlib v4 and `aiken-lang/fuzz` v3 | Apache-2.0 |
 
 New in this hackathon: the six Leash validators and their tests, the
-`off-chain/src/leash/` builders, the end-to-end test, the frontend and the
-agent.
+`off-chain/src/leash/` builders, the MCP server, the x402 client and services,
+the request queue, the end-to-end tests, the frontend and the agent.
 
 The cardano-init gift card example was removed: Leash replaces it.
 
@@ -149,6 +161,7 @@ On preprod: [a payment](https://preprod.cardanoscan.io/transaction/bef2ab08a213a
 just -f off-chain/Justfile status
 just -f off-chain/Justfile pay clima-api 1      # agent key (AGENT_MNEMONIC in off-chain/.env.local)
 just -f off-chain/Justfile freeze               # owner key (OWNER_MNEMONIC)
+just -f off-chain/Justfile agent-freeze         # the agent stops itself; only an owner unfreezes
 just -f off-chain/Justfile cap 10
 
 # Big payments (over 10 tADA in the demo): the agent asks, an owner approves
@@ -162,27 +175,59 @@ just -f off-chain/Justfile rules
 
 ### From your own agent (MCP)
 
-`off-chain/src/mcp.ts` is an MCP server with four tools: `leash_status`,
-`leash_rules`, `leash_pay` and `leash_request_approval`. Any MCP client
-(Claude Desktop, Cursor, your own agent) pays from the Leash wallet with its
-own model; the chain refuses whatever is outside the rules. It needs only the
-agent key (`AGENT_MNEMONIC` in `off-chain/.env.local`); owner actions are not
-exposed.
+The MCP server gives any MCP client (Claude Desktop, Cursor, Claude Code, your
+own agent) a Leash wallet to pay from, with its own model. It is an npm package
+built from [`mcp/`](mcp/) (see its [README](mcp/README.md) for the config file):
 
-Claude Desktop (`claude_desktop_config.json`):
+```sh
+npx leash-wallet init     # creates the agent key (a file, mode 600) and prints its address
+```
 
 ```json
-{
-  "mcpServers": {
-    "leash": { "command": "npx", "args": ["tsx", "/path/to/leash/off-chain/src/mcp.ts"] }
-  }
-}
+{ "mcpServers": { "leash": { "command": "npx", "args": ["-y", "leash-wallet@0.2.0"] } } }
+```
+
+| Tool | What it does |
+|---|---|
+| `leash_status`, `leash_rules` | Balance, budget left, merchants, paid services; the rules as they are on chain |
+| `leash_quote` | Whether a payment would go through, its fees and which rule would refuse it. Sends nothing |
+| `leash_history` | The wallet's transactions from the chain, and what was refused in this session |
+| `leash_pay` | Pay a merchant, inside the rules |
+| `leash_fetch` | GET a registered paid service and pay its [x402](docs/x402-cardano.md) price, up to `max_ada` |
+| `leash_request_approval` | Sign a big payment and leave it for the owner, with a link to review and sign it |
+| `leash_freeze` | Stop every payment, on chain. The agent cannot undo it |
+
+The server holds the agent key and nothing else: there is no owner tool. What a
+service answers reaches the model as third-party data, and a payment to an
+address that came out of such an answer freezes the wallet and notifies the
+owner instead of being sent ([spec §9](spec/leash.md)).
+
+From the repository, without installing the package:
+
+```sh
+just -f off-chain/Justfile mcp         # the server over stdio (AGENT_MNEMONIC in off-chain/.env.local)
+just -f off-chain/Justfile mcp-smoke   # a scripted client: status, quote, a payment, a refusal, history
+just -f services/Justfile dev          # the x402 services and the queue on http://localhost:8787
+LEASH_SERVICES_URL=http://localhost:8787 just -f off-chain/Justfile mcp-smoke   # the same, paying over x402
 ```
 
 On Windows with the repository in WSL, use
-`"command": "wsl", "args": ["-d", "Ubuntu", "--", "bash", "-lc", "cd ~/leash/off-chain && npx tsx src/mcp.ts"]`.
-Check it without a client: `just -f off-chain/Justfile mcp-smoke` (pays clima-api
-1 tADA and shows an unlisted address being refused).
+`"command": "wsl", "args": ["-d", "Ubuntu", "--", "bash", "-lc", "cd ~/leash/off-chain && npx tsx src/bin.ts mcp"]`.
+
+### Paid services and the request queue (`services/`)
+
+One Cloudflare Worker with no secrets. `/x402/clima`, `/x402/datos` and
+`/x402/gpu` charge with x402 on Cardano: they answer `402`, read from the bytes
+of the transaction that it pays them, submit it and serve. `datos` hides a
+prompt injection in its answer, on purpose. `/queue/*` keeps the payments that
+wait for an owner and the agent's notices: a request is stored under the hash
+the Worker computes from its bytes, expires with the transaction and is used
+once.
+
+Deployed for the demo at <https://leash-services.decoudjuanmanuel1.workers.dev> (open it for the list of
+services; `/x402/clima?city=Rosario` answers `402` with what it accepts). To deploy your own: `npx wrangler login`,
+`npx wrangler kv namespace create leash-queue` (paste the id in `services/wrangler.toml`),
+`just -f services/Justfile deploy`, then set `services` and `app` in the deployment record.
 
 ## License
 

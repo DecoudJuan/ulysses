@@ -7,7 +7,8 @@ use cardano/assets.{Assets}
 use cardano/transaction.{
   InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
 }
-use contracts_library/smart_wallet/types.{WalletDatum}
+use contracts_library/settings/types.{SettingsDatum} as settings_types
+use contracts_library/smart_wallet/types.{WalletConfig, WalletDatum}
 use contracts_library/smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   SpendingPeriodState,
 }
@@ -57,6 +58,19 @@ pub const cap_off_menu: ScriptHash =
 
 pub const merchant_rule: ScriptHash =
   #"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+
+/// A second merchant slot, free: the one a freeze adds.
+pub const freeze_slot: ScriptHash =
+  #"d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2d2"
+
+/// A menu rule that is not a merchant slot (an approval threshold).
+pub const approval_rule: ScriptHash =
+  #"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3"
+
+pub const settings_policy: ScriptHash =
+  #"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+
+pub const settings_token_name = "settings"
 
 pub const test_token_policy: ScriptHash =
   #"e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"
@@ -163,8 +177,61 @@ pub fn test_limits() -> LeashLimits {
     wallet_token_name,
     cap_menu: menu(),
     required_rules: [],
-    rule_menu: [merchant_rule],
+    rule_menu: [merchant_rule, freeze_slot, approval_rule],
     recovery: recovery(),
+    freeze_rules: [merchant_rule, freeze_slot],
+    settings_policy,
+    settings_token_name,
+  }
+}
+
+/// The wallet config Settings UTxO, with `members` (threshold 1) as its
+/// current value, held under `policy`.
+pub fn settings_input(
+  policy: ScriptHash,
+  members: List<VerificationKeyHash>,
+) -> Input {
+  let config: Data = WalletConfig { members, threshold: 1 }
+  input(
+    8,
+    Output {
+      address: address.from_script(policy),
+      value: assets.add(ada(3), policy, settings_token_name, 1),
+      datum: InlineDatum(
+        SettingsDatum { current: config, next: None, next_apply: None },
+      ),
+      reference_script: None,
+    },
+  )
+}
+
+/// The data of a merchant rule with an empty list: a frozen wallet.
+pub fn no_merchants() -> Data {
+  let nobody: List<Address> = []
+  let data: Data = nobody
+  data
+}
+
+/// An `UpdatePermissions` signed by the wallet's members instead of an owner:
+/// the limits and the wallet config are reference inputs, and the fee comes
+/// from the agent.
+pub fn freeze_tx(
+  old: Pairs<ScriptHash, Data>,
+  new: Pairs<ScriptHash, Data>,
+  signers: List<VerificationKeyHash>,
+) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [
+      input(0, wallet_output(ada(100), wallet_datum(old))),
+      agent_input(1, ada(5)),
+    ],
+    reference_inputs: [
+      limits_input(test_limits()),
+      settings_input(settings_policy, [agent_key]),
+    ],
+    outputs: [wallet_output(ada(100), wallet_datum(new))],
+    extra_signatories: signers,
   }
 }
 

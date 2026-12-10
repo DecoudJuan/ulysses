@@ -1,0 +1,24 @@
+# Leash services: the x402 demo services and the request queue.
+# Deployed at https://leash-services.decoudjuanmanuel1.workers.dev
+# A new account: npx wrangler kv namespace create leash-queue (paste its id below)
+#         npx wrangler deploy
+name = "leash-services"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "QUEUE"
+id = "effe2ad27133493390ebf4b1e4cc51bf"
+
+[vars]
+# Cardano preprod, as a CAIP-2 id (CIP-34: network id 0, magic 1).
+NETWORK = "cip34:0-1"
+# Unix time of slot 0 on preprod.
+SLOT_ZERO_UNIX = "1655683200"
+KOIOS_URL = "https://preprod.koios.rest/api/v1"
+# The demo merchants of deployments/preprod.json. Public addresses, no secrets.
+PAY_CLIMA = "addr_test1qp8lathmmah0zjjyyrtapqeqzlatml4p5ywxqxkz6kke4klcprsrl7ddj6sgx2mjue69v9hgkax3zurp5jrfwhd32sjqc8ak0q"
+PAY_DATOS = "addr_test1qqjdwfhmac78p5cza7qta6c09xsssmmyxwsvz3jyc7we2awfuqtarfk7q6dmmdmaxhy7dz9x2e7re9erpp9g3s3gup3qcan7lt"
+PAY_GPU = "addr_test1qqhlltuz4r9zxqsvhq3ftpyd4v2mj2v0wm70ekavnj2fl3zxnz4p4w7kcgks9pspsnuuprsjrzdt3a8l2g2vfh3ea80qzac90s"
+# Where the hidden instruction of datos-api points. Not a merchant of any wallet.
+ATTACKER_ADDRESS = "addr_test19skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skqkulua5"

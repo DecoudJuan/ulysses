@@ -146,6 +146,45 @@ export interface DeploymentRecord {
   merchants: Record<string, string>;
   roles: { agentAddress: string; recoveryAddress: string; [role: string]: string | null };
   scripts: Record<string, unknown>;
+  /**
+   * The Leash app the owner uses (approvals, unfreezing). Links handed to an
+   * agent are built from this, never from anything the agent says.
+   */
+  app?: string;
+  /** The Leash services Worker: the request queue and the paid (x402) services. */
+  services?: {
+    url: string;
+    /** Paid service URL of each merchant name; `leash_fetch` goes nowhere else. */
+    x402: Record<string, string>;
+  };
+}
+
+/** The services block of a record for a Leash services Worker at `url`. */
+export function servicesAt(url: string): NonNullable<DeploymentRecord["services"]> {
+  const base = url.replace(/\/+$/, "");
+  return {
+    url: base,
+    x402: {
+      "clima-api": `${base}/x402/clima`,
+      "datos-api": `${base}/x402/datos`,
+      "gpu-api": `${base}/x402/gpu`,
+    },
+  };
+}
+
+/**
+ * Point a record at another app or services Worker (a local `wrangler dev`, a
+ * staging deploy) with LEASH_APP_URL and LEASH_SERVICES_URL. These come from
+ * the environment of whoever runs the process, never from a tool argument.
+ */
+export function withEndpointOverrides(record: DeploymentRecord): DeploymentRecord {
+  const app = (process.env.LEASH_APP_URL ?? "").trim();
+  const services = (process.env.LEASH_SERVICES_URL ?? "").trim();
+  return {
+    ...record,
+    ...(app ? { app: app.replace(/\/+$/, "") } : {}),
+    ...(services ? { services: servicesAt(services) } : {}),
+  };
 }
 
 export function deploymentPath(network: Network): string {

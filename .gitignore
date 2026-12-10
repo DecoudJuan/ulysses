@@ -57,3 +57,7 @@ devnet/yaci-cli.history
 
 # Big payments waiting for an owner (CLI state)
 off-chain/pending-approvals.json
+
+# npm pack output
+*.tgz
+mcp/LICENSE

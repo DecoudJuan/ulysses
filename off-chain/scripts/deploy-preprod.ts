@@ -27,7 +27,7 @@ import {
 import { config as loadDotenv } from "dotenv";
 
 import { deployLeash, deployProtocol } from "../src/leash/deploy.js";
-import { createProvider, loadEnv } from "../src/node.js";
+import { createProvider, type DeploymentRecord, loadEnv, servicesAt } from "../src/node.js";
 import { assignSlots, leashScripts, type Rule } from "../src/leash/scripts.js";
 
 const ROLES = ["owner", "agent", "treasury", "merchantClima", "merchantDatos", "merchantGpu"] as const;
@@ -154,12 +154,21 @@ async function main() {
   });
 
   const s = leashScripts(deployment);
+  // Where the app and the services Worker live: from the environment, or kept
+  // from the record this deploy replaces.
+  const previous: Partial<DeploymentRecord> = existsSync("../deployments/preprod.json")
+    ? JSON.parse(readFileSync("../deployments/preprod.json", "utf8"))
+    : {};
+  const app = (process.env.LEASH_APP_URL ?? "").trim() || previous.app;
+  const servicesUrl = (process.env.LEASH_SERVICES_URL ?? "").trim() || previous.services?.url;
   const record = {
     network: "preprod",
     deployedAt: new Date().toISOString(),
     deployment,
     rules: assignSlots([], rules),
     merchants,
+    ...(app ? { app } : {}),
+    ...(servicesUrl ? { services: servicesAt(servicesUrl) } : {}),
     roles: {
       ownerAddress: w.owner.address,
       laceOwnerAddress: lace || null,
@@ -179,6 +188,8 @@ async function main() {
       rules: assignSlots([], rules).map((r) => ({ rule: r, hash: s.ruleHash(r) })),
       ownerDeposit: s.depositHash,
       ruleMenu: [...s.merchantSlots, ...s.bigPaymentMenu],
+      // What the agent may add on its own: an empty merchant slot (a freeze).
+      freezeRules: s.merchantSlots,
     },
   };
   mkdirSync("../deployments", { recursive: true });

@@ -1,0 +1,48 @@
+name: Publish the MCP package
+
+# Publishes mcp/ to npm when a tag like mcp-v0.2.0 is pushed. The package is
+# published with provenance: npm records which commit and which workflow built
+# it, and `npm audit signatures` lets anyone check.
+#
+# Set up once on npmjs.com: add this repository and this workflow file as a
+# trusted publisher of the package (no token needed), or store an automation
+# token as the NPM_TOKEN secret.
+on:
+  push:
+    tags: ["mcp-v*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - uses: extractions/setup-just@v2
+
+      - name: The tag matches the package version
+        run: test "mcp-v$(node -p "require('./mcp/package.json').version")" = "$GITHUB_REF_NAME"
+
+      - name: Build the validators and the package
+        run: |
+          just build-on-chain
+          just -f mcp/Justfile build
+
+      - name: Publish
+        working-directory: mcp
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

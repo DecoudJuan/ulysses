@@ -1,0 +1,26 @@
+# Services component (Cloudflare Worker): the x402 demo services (clima-api,
+# datos-api, gpu-api) and the request queue between an agent and its owner.
+# Part of leash. No secrets: the Worker holds none.
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Typecheck (the Worker is bundled by wrangler at deploy time).
+build: _install
+    @npx tsc --noEmit
+
+test: _install
+    @npm run --silent test
+
+# Run the Worker locally on http://localhost:8787 (KV simulated on disk). Point
+# the MCP server or the CLI at it with LEASH_SERVICES_URL=http://localhost:8787.
+dev: _install
+    npx wrangler dev
+
+# Deploy to Cloudflare. Once: `npx wrangler login`, then
+# `npx wrangler kv namespace create QUEUE` and paste its id in wrangler.toml.
+deploy: _install
+    npx wrangler deploy
+
+clean:
+    @rm -rf node_modules .wrangler

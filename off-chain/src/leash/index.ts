@@ -4,3 +4,8 @@ export * from "./wallet.js";
 export * from "./deploy.js";
 export * from "./refs.js";
 export * from "./agent-key.js";
+export * from "./txview.js";
+export * from "./x402.js";
+export * from "./history.js";
+export * from "./queue.js";
+export * from "./guard.js";

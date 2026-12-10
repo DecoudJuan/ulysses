@@ -1,0 +1,32 @@
+{
+  "name": "leash-wallet",
+  "version": "0.2.0",
+  "description": "MCP server for Leash: a Cardano wallet for AI agents whose spending limits are enforced by the chain",
+  "keywords": ["mcp", "model-context-protocol", "cardano", "ai-agents", "wallet", "x402", "agentic-payments"],
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/DecoudJuan/leash.git", "directory": "mcp" },
+  "homepage": "https://github.com/DecoudJuan/leash#readme",
+  "bugs": "https://github.com/DecoudJuan/leash/issues",
+  "type": "module",
+  "bin": { "leash-wallet": "dist/bin.js" },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=22" },
+  "publishConfig": { "access": "public", "provenance": true },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepublishOnly": "npm run build",
+    "smoke": "node dist/bin.js --version"
+  },
+  "dependencies": {
+    "@contracts-library/meshjs": "0.2.0",
+    "@meshsdk/core": "2.0.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/hashes": "1.8.2",
+    "bech32": "2.0.0",
+    "dotenv": "16.6.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

@@ -16,6 +16,7 @@ import { deployLeash, deployProtocol } from "./deploy.js";
 import type { LeashConfig, Rule } from "./scripts.js";
 import {
   activeRules,
+  buildAgentFreeze,
   buildClose,
   buildDeposit,
   buildPay,
@@ -188,6 +189,24 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [cap20, shops, fee] }));
     rules = [cap20, shops, fee];
     await send(await pay(merchant.address, 2n));
+
+    // The agent freezes the wallet itself, with no owner (it can only tighten).
+    // A36: a key that is not the wallet's agent cannot.
+    await expect(
+      buildAgentFreeze(ctx, { agent: treasury.wallet, agentKeyHash: treasury.keyHash }),
+    ).rejects.toThrow();
+    await send(await buildAgentFreeze(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash }));
+    expect((await readWallet(ctx)).frozen).toBe(true);
+    await expect(pay(merchant.address, 1n)).rejects.toMatchObject({ reason: "frozen" });
+    await expect(
+      buildAgentFreeze(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash }),
+    ).rejects.toMatchObject({ reason: "frozen" });
+    // A38: the agent cannot undo its own freeze; the owner can.
+    await expect(
+      buildUpdateRules(ctx, { owner: agent.wallet, ownerKeyHash: agent.keyHash, to: [cap20, shops, fee] }),
+    ).rejects.toThrow();
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, to: [cap20, shops, fee] }));
+    expect((await readWallet(ctx)).frozen).toBe(false);
 
     // A13 / A17: a stolen owner key raises the cap to 1000 or drops every cap.
     await expect(
