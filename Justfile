@@ -68,9 +68,12 @@ test: build-on-chain test-on-chain test-off-chain test-services test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 # Publish the frontend to Cloudflare Pages (project `ulysses-wallet`), with the current
-# deployments/preprod.json. Needs `npx wrangler login` once. The agent chat also
-# needs the Pages secrets LLM_API_KEY and LLM_MODEL
-# (`npx wrangler pages secret put LLM_API_KEY --project-name ulysses-wallet`).
+# deployments/preprod.json. Needs `npx wrangler login` once, and three Pages
+# secrets (`npx wrangler pages secret put <NAME> --project-name ulysses-wallet`):
+# ACCESS_CODES (the access gate, see frontend/functions/_middleware.ts: without
+# it the site refuses everything), LLM_API_KEY and optionally LLM_MODEL.
+# If frontend/.env.local has AGENT_MNEMONIC, that demo agent key goes INTO the
+# bundle: that is what the access gate is for.
 frontend-deploy:
     @mkdir -p frontend/public/deployments
     @cp deployments/preprod.json frontend/public/deployments/preprod.json
