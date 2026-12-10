@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { deserializeAddress } from "@meshsdk/core";
-import { buildClose, buildUpdateRules, UlyssesError, activeRules, readWallet, type WalletState } from "ulysses-off-chain";
+import { buildClose, buildUpdateRules, UlyssesError, activeRules, readWallet, type UlyssesFailure, type WalletState } from "ulysses-off-chain";
 import "./App.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
@@ -13,16 +13,15 @@ import { WalletConnect } from "./components/WalletConnect";
 import { ContractColumn } from "./components/ContractColumn";
 import { ChatColumn } from "./components/ChatColumn";
 import { HistoryColumn } from "./components/HistoryColumn";
+import { AllowanceCard } from "./components/AllowanceCard";
 import { ApprovalBanner } from "./components/ApprovalBanner";
 import { SettingsModal } from "./components/SettingsModal";
 import { FreezeToggle } from "./components/FreezeToggle";
-import { RejectionLineOverlay } from "./components/RejectionLineOverlay";
 import type { AttackKind } from "./components/AttackerPanel";
 import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue } from "./agent/useApprovalQueue";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
-import { useRejectionChoreography } from "./agent/useRejectionChoreography";
 import { buildBigPayment, runPayment, trackConfirmation, type ToolExecutionContext } from "./agent/executeUlyssesTool";
 import type { AgentState } from "./components/AgentDotMatrix";
 
@@ -46,7 +45,6 @@ function App() {
   const { state: laceState, connect } = useLaceWallet();
   const agentKey = useAgentKey();
   const approvals = useApprovalQueue();
-  const choreography = useRejectionChoreography();
   const [deploymentLoad, setDeploymentLoad] = useState<DeploymentLoadResult | null>(null);
   const [record, setRecord] = useState<DeploymentRecord | null>(null);
   const [wallet, setWallet] = useState<WalletState | null>(null);
@@ -56,9 +54,23 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [paymentInFlight, setPaymentInFlight] = useState(false);
-  const [holding, setHolding] = useState(false);
+  const [activeClause, setActiveClause] = useState<UlyssesFailure | null>(null);
+  const [shake, setShake] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
   const [attackBusy, setAttackBusy] = useState(false);
   const [mobileColumn, setMobileColumn] = useState<MobileColumn>("agente");
+
+  function triggerClause(clause: UlyssesFailure) {
+    setActiveClause(clause);
+    setShake(true);
+    window.setTimeout(() => setShake(false), 300);
+    window.setTimeout(() => setActiveClause((c) => (c === clause ? null : c)), 2500);
+  }
+
+  function triggerCelebrate() {
+    setCelebrating(true);
+    window.setTimeout(() => setCelebrating(false), 1500);
+  }
 
   useEffect(() => {
     const goOnline = () => setOnline(true);
@@ -171,9 +183,7 @@ function App() {
       await built.submit();
       await refreshWallet();
     } catch (err) {
-      setAdminError(
-        explain(err, "No se pudo cerrar la wallet."),
-      );
+      setAdminError(explain(err, "No se pudo cerrar la wallet."));
     }
   }
 
@@ -189,15 +199,15 @@ function App() {
       onWalletChange: setWallet,
       onApprovalNeeded: () => {},
       onHistoryChange: () => setHistoryVersion((v) => v + 1),
-      onClauseTriggered: choreography.trigger,
+      onClauseTriggered: triggerClause,
       onPaymentPhaseChange: setPaymentInFlight,
+      onPaymentSucceeded: triggerCelebrate,
     };
   }
 
-  // Modo atacante (diseno-ui.md §2): real agent-key payments against the
-  // real rules, not a simulation — each reuses runPayment directly, the
-  // same path "pay"/"use_gpu" take, so a real rejection (and the full
-  // choreography) fires.
+  // Modo atacante: real agent-key payments against the real rules, not a
+  // simulation — each reuses runPayment directly, the same path "pay"/
+  // "use_gpu" take, so a real rejection fires.
   async function runAttackerPayment(kind: AttackKind) {
     const ctx = baseToolCtx();
     if (!ctx || !wallet) return;
@@ -238,13 +248,15 @@ function App() {
 
   const loadingWallet = ulyssesCtx !== null && agentAddress !== null && wallet === null && !walletError;
 
-  const agentState: AgentState = wallet?.frozen
+  const baseAgentState: AgentState = wallet?.frozen
     ? "pausado"
-    : choreography.phase === "clauseLit" || choreography.phase === "stamped"
+    : activeClause
       ? "bloqueado"
-      : paymentInFlight
-        ? "pagando"
-        : "reposo";
+      : celebrating
+        ? "feliz"
+        : paymentInFlight
+          ? "pagando"
+          : "reposo";
 
   return (
     <div className="app">
@@ -252,29 +264,12 @@ function App() {
         <h1>Ulysses</h1>
         <div className="app-header-right">
           <WalletConnect state={laceState} onConnect={connect} />
-          {record && wallet && (
-            <FreezeToggle
-              frozen={wallet.frozen}
-              canToggle={isOwner}
-              onToggle={toggleFreeze}
-              onHoldStart={() => setHolding(true)}
-              onHoldCancel={() => setHolding(false)}
-            />
-          )}
+          {record && wallet && <FreezeToggle frozen={wallet.frozen} canToggle={isOwner} onToggle={toggleFreeze} />}
         </div>
       </header>
 
       <DeploymentBanner load={deploymentLoad} />
 
-      {holding && <div className="notice notice-warn">Manteniendo presionado para pausar al agente…</div>}
-      {wallet?.frozen && (
-        <div className="notice notice-warn">
-          Agente pausado: no puede gastar.{" "}
-          <button className="btn btn-link" onClick={toggleFreeze} disabled={!isOwner}>
-            Reanudar
-          </button>
-        </div>
-      )}
       {walletError && (
         <div className="notice notice-error">
           No pudimos leer la red: {walletError}{" "}
@@ -318,7 +313,7 @@ function App() {
                   agentAddress: agentKey.state.address,
                   onWalletChange: setWallet,
                   onApprovalNeeded: () => {},
-                  onClauseTriggered: choreography.trigger,
+                  onClauseTriggered: triggerClause,
                 },
                 { to: req.to, lovelace: req.lovelace, ownerAddress: laceState.address },
               );
@@ -354,13 +349,13 @@ function App() {
                   built.txHash,
                 );
               }
+              triggerCelebrate();
               await refreshWallet();
             } catch (err) {
-              const historyId = `rej-${Date.now().toString(16)}`;
               const clause = err instanceof UlyssesError ? err.reason : "unknown";
               const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error.";
-              appendHistory({ id: historyId, at: Date.now(), kind: "rejected", to: req.to, lovelace: req.lovelace, clause, message });
-              choreography.trigger(clause, { to: req.to, lovelace: req.lovelace, message, historyId });
+              appendHistory({ id: `rej-${Date.now().toString(16)}`, at: Date.now(), kind: "rejected", to: req.to, lovelace: req.lovelace, clause, message });
+              triggerClause(clause);
             } finally {
               approvals.resolve(req.id);
               setHistoryVersion((v) => v + 1);
@@ -400,37 +395,42 @@ function App() {
             ))}
           </div>
           <main className="columns" data-mobile-active={mobileColumn}>
-            {agentKey.state.status === "ready" ? (
-              <ChatSection
-                ulyssesCtx={ulyssesCtx}
-                record={record}
+            <div className="agent-row">
+              {agentKey.state.status === "ready" ? (
+                <ChatSection
+                  ulyssesCtx={ulyssesCtx}
+                  record={record}
+                  wallet={wallet}
+                  agentWalletState={agentKey.state}
+                  baseAgentState={baseAgentState}
+                  onWalletChange={setWallet}
+                  onHistoryChange={() => setHistoryVersion((v) => v + 1)}
+                  onPaymentPhaseChange={setPaymentInFlight}
+                  onPaymentSucceeded={triggerCelebrate}
+                  onClauseTriggered={triggerClause}
+                  approvals={approvals}
+                />
+              ) : (
+                <ChatColumnPlaceholder />
+              )}
+              <ContractColumn
                 wallet={wallet}
-                agentWalletState={agentKey.state}
-                agentState={agentState}
-                onWalletChange={setWallet}
-                onHistoryChange={() => setHistoryVersion((v) => v + 1)}
-                onPaymentPhaseChange={setPaymentInFlight}
-                approvals={approvals}
-                choreography={choreography}
+                activeClause={activeClause}
+                shake={shake}
+                canAdminister={isOwner}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onClose={closeWallet}
+                onAttack={runAttackerPayment}
+                attackBusy={attackBusy}
               />
-            ) : (
-              <ChatColumnPlaceholder />
-            )}
-            <HistoryColumn entries={loadHistory()} loading={loadingWallet} onSuggest={onSuggest} />
-            <ContractColumn
-              record={record}
-              wallet={wallet}
-              activeClause={choreography.activeClause}
-              shake={choreography.shake}
-              jam={choreography.jam}
-              canAdminister={isOwner}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onClose={closeWallet}
-              onAttack={runAttackerPayment}
-              attackBusy={attackBusy}
-            />
+            </div>
+            <div className="ops-row">
+              <HistoryColumn entries={loadHistory()} loading={loadingWallet} onSuggest={onSuggest} />
+              <section className="column" data-column="operaciones" style={{ flex: "1 1 340px" }}>
+                <AllowanceCard wallet={wallet} />
+              </section>
+            </div>
           </main>
-          {choreography.line && <RejectionLineOverlay line={choreography.line} />}
         </>
       )}
 
@@ -459,23 +459,25 @@ function ChatSection({
   record,
   wallet,
   agentWalletState,
-  agentState,
+  baseAgentState,
   onWalletChange,
   onHistoryChange,
   onPaymentPhaseChange,
+  onPaymentSucceeded,
+  onClauseTriggered,
   approvals,
-  choreography,
 }: {
   ulyssesCtx: NonNullable<ReturnType<typeof makeUlyssesContext>>;
   record: DeploymentRecord;
   wallet: WalletState | null;
   agentWalletState: Extract<AgentKeyState, { status: "ready" }>;
-  agentState: AgentState;
+  baseAgentState: AgentState;
   onWalletChange: (wallet: WalletState) => void;
   onHistoryChange: () => void;
   onPaymentPhaseChange: (inFlight: boolean) => void;
+  onPaymentSucceeded: () => void;
+  onClauseTriggered: (clause: UlyssesFailure) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
-  choreography: ReturnType<typeof useRejectionChoreography>;
 }) {
   const chat = useUlyssesChat({
     ulyssesCtx,
@@ -486,8 +488,9 @@ function ChatSection({
     agentAddress: agentWalletState.address,
     onWalletChange,
     onHistoryChange,
-    onClauseTriggered: choreography.trigger,
+    onClauseTriggered,
     onPaymentPhaseChange,
+    onPaymentSucceeded,
     approvals,
   });
 
@@ -500,6 +503,10 @@ function ChatSection({
       chat.sendMessage({ text });
     }
   });
+
+  // "pensando" only overrides the idle state — frozen/bloqueado/feliz/pagando
+  // from the parent all take precedence over "the model is thinking".
+  const agentState: AgentState = baseAgentState === "reposo" && chat.status !== "ready" ? "pensando" : baseAgentState;
 
   return <ChatColumn chat={chat} history={loadHistory()} agentState={agentState} onSuggest={(t) => chat.sendMessage({ text: t })} />;
 }

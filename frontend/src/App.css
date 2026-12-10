@@ -7,6 +7,7 @@
 
 .app-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -20,14 +21,31 @@
   gap: var(--space-3);
 }
 
-/* Agente (360) | Operaciones (flexible) | Contrato (340) — diseno-ui.md §2 */
+/* Triptych (agente | chat | contrato) on top, duo (operaciones | presupuesto)
+   below — matches the approved design reference's layout, not a flat
+   3-column grid. */
 .columns {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 360px 1fr 340px;
-  gap: var(--border-width);
-  background: var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.ops-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: stretch;
 }
 
 .column-tabs {
@@ -35,33 +53,27 @@
 }
 
 @media (max-width: 860px) {
-  .columns {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
-
   .column-tabs {
     display: flex;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-4) 0;
+    padding: 0 var(--space-4);
   }
 
-  /* Only the column matching data-mobile-active on the <main> ancestor
-     shows — set once as a data attribute, no per-component class plumbing. */
-  .columns[data-mobile-active] > [data-column] {
+  .columns[data-mobile-active] [data-column] {
     display: none;
   }
-  .columns[data-mobile-active="agente"] > [data-column="agente"],
-  .columns[data-mobile-active="operaciones"] > [data-column="operaciones"],
-  .columns[data-mobile-active="contrato"] > [data-column="contrato"] {
+  .columns[data-mobile-active="agente"] [data-column="agente"],
+  .columns[data-mobile-active="operaciones"] [data-column="operaciones"],
+  .columns[data-mobile-active="contrato"] [data-column="contrato"] {
     display: flex;
   }
 }
 
 .column {
-  background: var(--color-bg);
+  background: var(--color-well);
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius);
   padding: var(--space-4);
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -89,32 +101,37 @@
   font-size: var(--text-xs);
 }
 
-/* --- Buttons --- */
+/* --- Buttons: flat, no heavy glow (deliberate departure from the glossier
+   reference per the user's "without the obnoxious buttons" ask) --- */
 
 .btn {
   font: inherit;
-  padding: 6px 12px;
-  border-radius: var(--radius);
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
   border: var(--border-width) solid var(--color-line);
-  background: var(--color-surface);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--color-ink);
   cursor: pointer;
 }
 
+.btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: var(--color-copper);
-  border-color: var(--color-copper);
-  color: #120d08;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: #fff;
   font-weight: 600;
 }
 
 .btn-small {
-  padding: 3px 8px;
+  padding: 4px 10px;
   font-size: var(--text-xs);
 }
 
@@ -123,17 +140,17 @@
   background: none;
   padding: 0;
   text-decoration: underline;
-  color: var(--color-copper);
+  color: var(--color-ink);
 }
 
 .btn-warn {
-  border-color: var(--color-paused);
-  color: var(--color-paused);
+  border-color: rgba(255, 194, 74, 0.5);
+  color: var(--color-paused-ink);
 }
 
 .btn-active {
-  border-color: var(--color-copper);
-  color: var(--color-copper);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
   font-weight: 600;
 }
 
@@ -144,9 +161,9 @@
 }
 
 .btn-tab-active {
-  background: var(--color-surface);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--color-ink);
-  border-color: var(--color-line);
+  border-color: transparent;
 }
 
 /* --- Notices --- */
@@ -162,13 +179,13 @@
 }
 
 .notice-warn {
-  background: rgba(226, 176, 58, 0.12);
-  color: var(--color-paused);
+  background: rgba(255, 194, 74, 0.1);
+  color: var(--color-paused-ink);
 }
 
 .notice-error {
-  background: rgba(240, 72, 62, 0.12);
-  color: var(--color-rejected);
+  background: rgba(255, 90, 79, 0.1);
+  color: var(--color-rejected-ink);
 }
 
 /* --- Header / wallet connect --- */
@@ -183,18 +200,19 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   padding: 2px 8px;
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  border-radius: 999px;
+  background: var(--color-well);
   border: var(--border-width) solid var(--color-line);
   color: var(--color-ink);
 }
 
 .network-badge {
   font-size: var(--text-xs);
+  font-weight: 600;
   padding: 2px 8px;
-  border-radius: var(--radius);
-  border: var(--border-width) solid var(--color-copper-border);
-  color: var(--color-copper);
+  border-radius: 999px;
+  background: rgba(61, 220, 151, 0.12);
+  color: var(--color-accepted-ink);
 }
 
 .status-dot {
@@ -230,10 +248,10 @@
 
 input {
   font: inherit;
-  padding: 6px 8px;
-  border-radius: var(--radius);
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
   border: var(--border-width) solid var(--color-line);
-  background: var(--color-surface);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--color-ink);
 }
 
@@ -250,7 +268,7 @@ input {
   gap: var(--space-2);
 }
 
-/* --- Card / budget (Contrato) --- */
+/* --- Card / budget (Presupuesto) --- */
 
 .card {
   border: var(--border-width) solid var(--color-line);
@@ -258,21 +276,45 @@ input {
   padding: var(--space-3);
 }
 
+.budget-unit-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--color-well);
+}
+
+.budget-figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.budget-figure-main {
+  font-family: var(--font-mono);
+  font-size: var(--text-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+
 .segmented-bar {
   display: flex;
   gap: 2px;
   margin: var(--space-2) 0;
+  height: 10px;
 }
 
 .segmented-bar-seg {
   flex: 1;
-  height: 10px;
-  background: var(--color-line);
+  height: 100%;
+  background: rgba(255, 255, 255, 0.07);
   border-radius: 1px;
 }
 
 .segmented-bar-seg-filled {
-  background: var(--color-copper);
+  background: var(--color-accent);
 }
 
 .segmented-bar-seg-danger {
@@ -281,7 +323,7 @@ input {
 
 .allowance-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: var(--space-2);
   margin: var(--space-2) 0 4px;
 }
@@ -296,63 +338,25 @@ input {
   font-family: var(--font-mono);
 }
 
-/* --- Split-flap counter --- */
-
-.split-flap {
-  display: inline-flex;
-  gap: 2px;
-  font-family: var(--font-mono);
-  font-size: var(--text-display);
-  font-weight: 700;
-  perspective: 300px;
+.converter {
+  border-top: var(--border-width) solid var(--color-line);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.flap-cell {
-  position: relative;
-  display: inline-block;
-  min-width: 0.65em;
-  text-align: center;
-  background: var(--color-surface);
-  border: var(--border-width) solid var(--color-line);
-  border-radius: 2px;
-  color: var(--color-ink);
-  transform-style: preserve-3d;
-  transform-origin: center;
+.converter-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.flap-cell.flap-flipping {
-  animation: flap-flip var(--motion-base) ease-in-out;
+.converter-row input {
+  width: 88px;
 }
 
-.flap-cell.flap-jam {
-  animation: flap-jam 400ms ease-in-out;
-}
-
-@keyframes flap-flip {
-  0% {
-    transform: rotateX(0deg);
-  }
-  50% {
-    transform: rotateX(-90deg);
-  }
-  100% {
-    transform: rotateX(0deg);
-  }
-}
-
-@keyframes flap-jam {
-  0% {
-    transform: rotateX(0deg);
-  }
-  60% {
-    transform: rotateX(-20deg);
-  }
-  100% {
-    transform: rotateX(0deg);
-  }
-}
-
-/* --- Clauses --- */
+/* --- Clauses / gates --- */
 
 .clause-list {
   list-style: none;
@@ -367,20 +371,26 @@ input {
 .clause-item {
   display: flex;
   gap: var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  border: var(--border-width) solid transparent;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--color-line);
+  background: var(--color-well);
   transition: background var(--motion-base), border-color var(--motion-base);
 }
 
 .clause-number {
   font-family: var(--font-mono);
-  color: var(--color-copper);
+  font-weight: 700;
+  color: var(--color-accent);
+  min-width: 24px;
 }
 
 .clause-active {
-  border-color: var(--color-rejected);
-  background: rgba(240, 72, 62, 0.12);
+  border-color: rgba(255, 120, 110, 0.75);
+  background: rgba(255, 90, 79, 0.14);
+}
+.clause-active .clause-number {
+  color: var(--color-rejected-ink);
 }
 
 .clause-shake {
@@ -420,15 +430,15 @@ input {
 /* --- Attacker panel --- */
 
 .attacker-panel {
-  border: var(--border-width) solid var(--color-rejected);
-  border-radius: var(--radius);
+  border: var(--border-width) solid rgba(255, 90, 79, 0.4);
+  border-radius: var(--radius-sm);
   padding: var(--space-2) var(--space-3);
 }
 
 .attacker-panel summary {
   cursor: pointer;
   font-weight: 600;
-  color: var(--color-rejected);
+  color: var(--color-rejected-ink);
   list-style: none;
 }
 
@@ -444,11 +454,11 @@ input {
 }
 
 .attacker-grid .btn {
-  border-color: var(--color-rejected);
-  color: var(--color-rejected);
+  border-color: rgba(255, 90, 79, 0.4);
+  color: var(--color-rejected-ink);
 }
 
-/* --- Agent dot-matrix --- */
+/* --- Agent dot-matrix (16x10, lit by coordinate per mode) --- */
 
 .agent-block {
   display: flex;
@@ -456,97 +466,15 @@ input {
   gap: var(--space-3);
 }
 
+.agent-dotmatrix {
+  background: var(--color-well);
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+}
+
 .agent-dotmatrix circle {
-  fill: var(--color-ink-dim);
-  opacity: 0.18;
   transition: fill var(--motion-base), opacity var(--motion-base);
-}
-
-.agent-dotmatrix path.agent-mark,
-.agent-dotmatrix rect.agent-mark {
-  fill: none;
-  stroke: var(--color-copper);
-  stroke-width: 2;
-}
-
-/* reposo: a single row sweeps slowly top to bottom, looping */
-.dot-reposo circle {
-  animation: dot-sweep 2.7s linear infinite;
-  animation-delay: calc(var(--row) * -0.3s);
-}
-@keyframes dot-sweep {
-  0%,
-  88%,
-  100% {
-    opacity: 0.18;
-  }
-  11% {
-    opacity: 1;
-  }
-}
-
-/* pensando: columns pulse like an equalizer */
-.dot-pensando circle {
-  animation: dot-eq 0.9s ease-in-out infinite;
-  animation-delay: calc(var(--col) * 70ms);
-}
-@keyframes dot-eq {
-  0%,
-  100% {
-    opacity: 0.18;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-/* pagando: dots dim, an arrow slides and loops */
-.dot-pagando circle {
-  opacity: 0.12;
-}
-.dot-pagando .agent-mark {
-  animation: dot-arrow 1.1s ease-in-out infinite;
-}
-@keyframes dot-arrow {
-  0% {
-    transform: translateX(-8px);
-    opacity: 0.3;
-  }
-  50% {
-    transform: translateX(8px);
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(-8px);
-    opacity: 0.3;
-  }
-}
-
-/* bloqueado: dots dim, lock glyph flashes red once */
-.dot-bloqueado circle {
-  opacity: 0.12;
-}
-.dot-bloqueado .agent-mark {
-  stroke: var(--color-rejected);
-  animation: dot-flash 300ms ease-in-out 1;
-}
-@keyframes dot-flash {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-/* pausado: dots off, flat line, nothing animates */
-.dot-pausado circle {
-  opacity: 0.08;
-}
-.dot-pausado .agent-mark {
-  fill: var(--color-paused);
-  stroke: none;
 }
 
 .agent-status-label {
@@ -556,29 +484,29 @@ input {
 }
 
 .agent-status-name {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-ink);
 }
 
 .agent-status-state {
   font-size: var(--text-xs);
-  color: var(--color-ink-dim);
+  font-weight: 600;
 }
 
-.agent-status-state.is-bloqueado {
-  color: var(--color-rejected);
+.agent-status-state.is-blink {
+  animation: status-blink 1s steps(2) infinite;
 }
-.agent-status-state.is-pausado {
-  color: var(--color-paused);
-}
-.agent-status-state.is-pagando {
-  color: var(--color-copper);
+
+@keyframes status-blink {
+  50% {
+    opacity: 0.4;
+  }
 }
 
 /* --- Chat --- */
 
 .chat-column {
-  display: flex;
+  flex: 1 1 520px;
 }
 
 .chat-log {
@@ -586,6 +514,8 @@ input {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  min-height: 220px;
+  justify-content: flex-end;
 }
 
 .chat-input {
@@ -594,15 +524,24 @@ input {
 }
 
 .chat-message {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
+  max-width: 85%;
+}
+
+.chat-message-user {
+  align-self: flex-end;
+  max-width: 70%;
 }
 
 .chat-message-user .chat-text {
   font-weight: 500;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-sm);
 }
 
 .chat-tool-call {
-  border-left: 2px solid var(--color-copper);
+  border-left: 2px solid var(--color-accent);
   padding-left: var(--space-2);
   margin: 6px 0;
 }
@@ -616,7 +555,7 @@ input {
 
 .chat-clause-citation {
   font-size: var(--text-xs);
-  color: var(--color-ink-dim);
+  color: var(--color-accepted-ink);
   margin-top: 4px;
 }
 
@@ -629,7 +568,7 @@ input {
 }
 
 .message-ticks .tick-active {
-  color: var(--color-accepted);
+  color: var(--color-accepted-ink);
 }
 
 .typing-indicator {
@@ -669,16 +608,17 @@ input {
 
 .suggestion-chip {
   font-size: var(--text-xs);
-  padding: 4px 10px;
-  border-radius: var(--radius);
-  border: var(--border-width) solid var(--color-copper-border);
-  background: transparent;
-  color: var(--color-copper);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: var(--border-width) solid var(--color-line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--color-ink-dim);
   cursor: pointer;
 }
 
 .suggestion-chip:hover {
-  background: var(--color-copper-bg);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-ink);
 }
 
 /* --- Operaciones (history table) --- */
@@ -698,7 +638,7 @@ input {
 
 .operations-row {
   height: var(--row-height);
-  border-bottom: var(--border-width) solid var(--color-line);
+  border-top: var(--border-width) solid var(--color-line);
 }
 
 .operations-row.row-enter {
@@ -727,25 +667,29 @@ input {
 }
 
 .operations-status {
+  display: inline-block;
   font-weight: 700;
-  font-size: var(--text-xs);
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
 }
 
-.status-accepted {
-  color: var(--color-accepted);
-}
-
+.status-accepted,
 .status-confirmed {
-  color: var(--color-accepted);
+  color: var(--color-accepted-ink);
+  background: rgba(61, 220, 151, 0.12);
 }
 
 .status-sent,
 .status-unconfirmed {
-  color: var(--color-paused);
+  color: var(--color-paused-ink);
+  background: rgba(255, 194, 74, 0.12);
 }
 
 .status-rejected {
-  color: var(--color-rejected);
+  color: var(--color-rejected-ink);
+  background: rgba(255, 90, 79, 0.12);
 }
 
 .history-receipt {
@@ -758,45 +702,65 @@ input {
   color: var(--color-ink-dim);
 }
 
-/* --- Hold-to-pause --- */
+/* --- Pause: a toggle switch with a small popover confirm --- */
 
-.hold-pause-btn {
+.pause-toggle-wrap {
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
 }
 
-.hold-pause-fill {
+.pause-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 4px 4px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--color-well);
+  color: var(--color-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pause-track {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  transition: background var(--motion-base);
+}
+
+.pause-knob {
   position: absolute;
-  inset: 0;
-  transform-origin: left;
-  background: var(--color-paused);
-  opacity: 0.35;
-  z-index: -1;
-  transition: transform var(--motion-fast) linear;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff, #d9d4cc);
+  transition: left var(--motion-base);
 }
 
-/* --- Rejection line overlay --- */
-
-.rejection-line-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 40;
-}
-
-.rejection-line-overlay path {
-  fill: none;
-  stroke: var(--color-rejected);
-  stroke-width: 2;
+.pause-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 280px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-line);
+  box-shadow: 0 16px 32px -8px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  z-index: 20;
 }
 
 /* --- Skeletons --- */
 
 .skeleton-row {
   height: var(--row-height);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
   opacity: 0.6;
   animation: skeleton-pulse 1.3s ease-in-out infinite;
 }
@@ -807,12 +771,12 @@ input {
   }
 }
 
-/* --- Settings modal (the one element allowed to float) --- */
+/* --- Settings modal (the one element allowed to float, per the reference) --- */
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(4, 3, 2, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -824,9 +788,9 @@ input {
   background: var(--color-surface);
   border-radius: var(--radius);
   border: var(--border-width) solid var(--color-line);
-  box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.75);
   width: 100%;
-  max-width: 480px;
+  max-width: 520px;
   max-height: 85vh;
   overflow-y: auto;
   padding: var(--space-4);
@@ -843,7 +807,11 @@ input {
 
 .modal-tabs {
   display: flex;
-  gap: var(--space-2);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-well);
+  align-self: flex-start;
 }
 
 .modal-body {

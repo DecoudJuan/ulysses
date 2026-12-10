@@ -1,40 +1,29 @@
 import type { UlyssesFailure, WalletState } from "ulysses-off-chain";
-import type { DeploymentRecord } from "../ulysses/deployment";
 import { CLAUSES } from "../lib/clauses";
 import { shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
-import { AllowanceCard } from "./AllowanceCard";
 import { CloseWalletControl } from "./CloseWalletControl";
 import { AttackerPanel, type AttackKind } from "./AttackerPanel";
 
-const CARDANOSCAN_PREPROD_ADDRESS = "https://preprod.cardanoscan.io/address/";
-
 export function ContractColumn({
-  record,
   wallet,
   activeClause,
   shake,
-  jam,
   canAdminister,
   onOpenSettings,
   onClose,
   onAttack,
   attackBusy,
 }: {
-  record: DeploymentRecord;
   wallet: WalletState | null;
   activeClause: UlyssesFailure | null;
   shake: boolean;
-  jam: boolean;
   canAdminister: boolean;
   onOpenSettings: () => void;
   onClose: () => void | Promise<void>;
   onAttack: (kind: AttackKind) => void;
   attackBusy?: boolean;
 }) {
-  const scriptHash = typeof record.scripts.walletPolicy === "string" ? record.scripts.walletPolicy : null;
-  const scriptAddress = typeof record.scripts.walletAddress === "string" ? record.scripts.walletAddress : null;
-
   return (
     <section className="column contract-column" data-column="contrato">
       <header className="column-header">
@@ -43,14 +32,6 @@ export function ContractColumn({
           Ajustes
         </button>
       </header>
-
-      {scriptHash && scriptAddress && (
-        <a className="muted small mono" href={`${CARDANOSCAN_PREPROD_ADDRESS}${scriptAddress}`} target="_blank" rel="noreferrer">
-          script {shortAddress(scriptHash)} ↗
-        </a>
-      )}
-
-      <AllowanceCard wallet={wallet} jam={jam} />
 
       <ul className="clause-list">
         {CLAUSES.map((c) => {

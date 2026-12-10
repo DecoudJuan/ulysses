@@ -1,35 +1,61 @@
-import { HoldToPauseButton } from "./HoldToPauseButton";
+import { useState } from "react";
 
-// Pausing is a real tx Lace has to sign, so it needs the 1.2s hold
-// (diseno-ui.md §2) — resuming has no equivalent risk story (the amber
-// banner already explains why it's paused), so it stays a plain click.
+// A toggle switch with a small popover confirm (Sí/No) — matches the
+// approved design reference, which doesn't gate pausing behind a hold
+// gesture, just a lightweight "are you sure" since it's a real tx.
 export function FreezeToggle({
   frozen,
   canToggle,
   onToggle,
-  onHoldStart,
-  onHoldCancel,
 }: {
   frozen: boolean;
   canToggle: boolean;
   onToggle: () => void;
-  onHoldStart?: () => void;
-  onHoldCancel?: () => void;
 }) {
-  if (frozen) {
-    return (
-      <button
-        className="btn btn-small btn-warn"
-        disabled={!canToggle}
-        title={canToggle ? undefined : "Conectá con Lace como dueño para reanudar al agente."}
-        onClick={onToggle}
-      >
-        Reanudar
-      </button>
-    );
-  }
+  const [confirming, setConfirming] = useState(false);
 
   return (
-    <HoldToPauseButton disabled={!canToggle} onComplete={onToggle} onHoldStart={onHoldStart} onHoldCancel={onHoldCancel} />
+    <div className="pause-toggle-wrap">
+      <button
+        type="button"
+        className="pause-toggle"
+        disabled={!canToggle}
+        title={canToggle ? undefined : "Conectá con Lace como dueño para pausar o reanudar al agente."}
+        aria-label="Pausar agente"
+        role="switch"
+        aria-checked={!frozen}
+        onClick={() => setConfirming((c) => !c)}
+      >
+        <span>{frozen ? "Congelado" : "Activo"}</span>
+        <span className="pause-track" style={{ background: frozen ? "rgba(255,194,74,.35)" : "rgba(61,220,151,.5)" }}>
+          <span className="pause-knob" style={{ left: frozen ? "3px" : "19px" }} />
+        </span>
+      </button>
+
+      {confirming && (
+        <div className="pause-popover" role="alertdialog" aria-label={frozen ? "¿Descongelar la wallet?" : "¿Congelar la wallet?"}>
+          <strong>{frozen ? "¿Descongelar la wallet?" : "¿Congelar la wallet?"}</strong>
+          <span className="small muted">
+            {frozen
+              ? "El agente vuelve a poder pagar, siempre dentro de las reglas."
+              : "Se aplica al instante: el agente no puede pagarle a nadie hasta que la descongeles."}
+          </span>
+          <div className="row-between">
+            <button className="btn btn-small" onClick={() => setConfirming(false)}>
+              No
+            </button>
+            <button
+              className="btn btn-small btn-primary"
+              onClick={() => {
+                setConfirming(false);
+                onToggle();
+              }}
+            >
+              {frozen ? "Descongelar" : "Congelar ya"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
