@@ -1,0 +1,52 @@
+name: Deploy web app
+
+# Publishes the web app to Cloudflare Pages (project ulysses-wallet) on every
+# push to main that touches it, so https://ulysses-wallet.pages.dev always
+# serves main. The access gate (functions/_middleware.ts) and its ACCESS_CODES
+# secret live in the Pages project, not here.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "off-chain/src/**"
+      - "off-chain/package.json"
+      - "deployments/**"
+      - "on-chain/validators/**"
+      - "on-chain/lib/**"
+      - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: extractions/setup-just@v2
+
+      - name: Build the validators and the off-chain package the app imports
+        run: just build-on-chain build-off-chain
+
+      - name: Build and publish to Cloudflare Pages
+        run: just frontend-deploy
+        env:
+          # The demo agent key goes into the bundle on purpose (the hosted demo
+          # pays with it); the site is behind the access gate for that reason.
+          AGENT_MNEMONIC: ${{ secrets.DEMO_AGENT_MNEMONIC }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

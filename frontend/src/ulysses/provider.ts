@@ -5,8 +5,8 @@ import type { UlyssesProvider } from "ulysses-off-chain";
 // request (verified 2026-12-10), so a direct `new KoiosProvider("preprod")`
 // from the browser gets blocked by the browser's own CORS check. Routing
 // through /api/chain (same origin — see src/server/chainProxy.ts) sidesteps
-// that, and is also where a Demeter fallback would plug in server-side
-// later, since DEMETER_API_KEY must never reach the browser bundle.
+// that, and is where an operator's KOIOS_API_KEY is added server side, so
+// the key never reaches the browser bundle.
 let instance: UlyssesProvider | null = null;
 
 export function getChainProvider(): UlyssesProvider {

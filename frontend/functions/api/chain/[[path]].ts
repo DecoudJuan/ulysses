@@ -3,13 +3,13 @@
 import { handleChainProxy } from "../../../src/server/chainProxy";
 
 interface Env {
-  DEMETER_API_KEY?: string;
+  KOIOS_API_KEY?: string;
 }
 
 export const onRequest: PagesFunction<Env> = async (context) => {
   const url = new URL(context.request.url);
   const pathSuffix = url.pathname.replace(/^\/api\/chain/, "");
   return handleChainProxy(context.request, pathSuffix, {
-    DEMETER_API_KEY: context.env.DEMETER_API_KEY,
+    KOIOS_API_KEY: context.env.KOIOS_API_KEY,
   });
 };

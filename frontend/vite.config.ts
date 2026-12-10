@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
     },
     // Vite only exposes VITE_-prefixed env vars to client code by default.
     // AGENT_MNEMONIC is the one deliberate exception (demo-only convenience,
-    // see src/wallet/useAgentKey.ts) — LLM_API_KEY and DEMETER_API_KEY stay
+    // see src/wallet/useAgentKey.ts) — LLM_API_KEY and KOIOS_API_KEY stay
     // server-side because they aren't listed here.
     envPrefix: ['VITE_', 'AGENT_MNEMONIC'],
     plugins: [
@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
         globals: { Buffer: true, global: true, process: true },
       }),
       ulyssesAgentDevPlugin({ LLM_API_KEY: env.LLM_API_KEY ?? '', LLM_MODEL: env.LLM_MODEL ?? '' }),
-      ulyssesChainProxyDevPlugin(),
+      ulyssesChainProxyDevPlugin({ KOIOS_API_KEY: env.KOIOS_API_KEY ?? '' }),
     ],
     test: {
       environment: 'jsdom',

@@ -427,7 +427,7 @@ function App() {
             <div className="ops-row">
               <HistoryColumn entries={loadHistory()} loading={loadingWallet} onSuggest={onSuggest} />
               <section className="column" data-column="operaciones" style={{ flex: "1 1 340px" }}>
-                <AllowanceCard wallet={wallet} />
+                <AllowanceCard wallet={wallet} agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null} />
               </section>
             </div>
           </main>

@@ -1,8 +1,8 @@
 import type { Plugin } from "vite";
-import { handleChainProxy } from "./src/server/chainProxy.js";
+import { handleChainProxy, type ChainProxyEnv } from "./src/server/chainProxy.js";
 
 // Dev-time counterpart of functions/api/chain/[[path]].ts.
-export function ulyssesChainProxyDevPlugin(): Plugin {
+export function ulyssesChainProxyDevPlugin(env: ChainProxyEnv = {}): Plugin {
   return {
     name: "ulysses-chain-proxy-dev",
     configureServer(server) {
@@ -25,7 +25,7 @@ export function ulyssesChainProxyDevPlugin(): Plugin {
           });
 
           const pathSuffix = url.pathname;
-          const response = await handleChainProxy(request, pathSuffix, {});
+          const response = await handleChainProxy(request, pathSuffix, env);
           res.statusCode = response.status;
           response.headers.forEach((value: string, key: string) => res.setHeader(key, value));
           res.end(Buffer.from(await response.arrayBuffer()));
