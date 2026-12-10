@@ -43,14 +43,14 @@ Then add the server to your client, with the version pinned:
 ```json
 {
   "mcpServers": {
-    "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.2.0"] }
+    "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.2.1"] }
   }
 }
 ```
 
-On Windows, if the client cannot start `npx` directly, use `"command": "cmd", "args": ["/c", "npx", "-y", "ulysses-wallet@0.2.0"]`.
+On Windows, if the client cannot start `npx` directly, use `"command": "cmd", "args": ["/c", "npx", "-y", "ulysses-wallet@0.2.1"]`.
 
-**Claude Code**: `claude mcp add ulysses -- npx -y ulysses-wallet@0.2.0`
+**Claude Code**: `claude mcp add ulysses -- npx -y ulysses-wallet@0.2.1`
 
 ## Config file
 
@@ -90,9 +90,10 @@ On Windows, if the client cannot start `npx` directly, use `"command": "cmd", "a
 
 - The agent key file is the one secret. Treat the agent key as something that will leak: the wallet's rules are
   there for that day. If it does, freeze first (`ulysses_freeze`, or the app), then rotate the agent from the app.
-- Pin the version in your client config. Releases made by the repository's workflow carry
-  [npm provenance](https://docs.npmjs.com/generating-provenance-statements), which `npm audit signatures`
-  checks; 0.2.0, the first one, was published by hand and has none.
+- Pin the version in your client config. Releases are published by the repository itself (a GitHub Actions
+  workflow, with no stored token) and carry [npm provenance](https://docs.npmjs.com/generating-provenance-statements):
+  `npm audit signatures` checks which commit and workflow built what you installed. Only 0.2.0, the first one,
+  was published by hand and has none.
 - Full threat model and the list of attacks with their tests: [SECURITY.md](https://github.com/DecoudJuan/ulysses/blob/main/SECURITY.md)
   and [spec/ulysses.md](https://github.com/DecoudJuan/ulysses/blob/main/spec/ulysses.md).
 
