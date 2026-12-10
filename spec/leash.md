@@ -147,6 +147,7 @@ ledger-level case on a Yaci devnet
 | A3 | Drain slowly | I1 | e2e (over the cap) |
 | A5 | Double satisfaction with a second wallet | I2 | `rejects_second_wallet_input` |
 | A7 | Leak tokens while covering ADA | I2 per asset | `rejects_token_leak` |
+| A10 | A revoked or rotated agent key keeps paying | I5 | e2e (rotate, then the old key is refused) |
 | A11 | Non-owner changes rules | I6 | `non_owner_cannot_update` |
 | A12 | The agent changes its own rules | I6 | `agent_cannot_update_permissions`, e2e |
 | A13 | Stolen owner key removes every cap | I7 | `cannot_remove_every_cap`, e2e |

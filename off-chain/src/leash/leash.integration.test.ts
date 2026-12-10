@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import { resolveNetwork, waitForTx } from "../node.js";
+import { buildApplyAgent, buildProposeAgent, readAgentKey } from "./agent-key.js";
 import { deployLeash, deployProtocol } from "./deploy.js";
 import type { LeashConfig, Rule } from "./scripts.js";
 import { buildClose, buildPay, buildUpdateRules, type LeashContext, readWallet } from "./wallet.js";
@@ -194,6 +195,24 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     await waitForTx(provider, bigHash);
     // Small payments still go through with the agent's key alone.
     await send(await pay(merchant.address, 1n));
+
+    // A10: rotate the agent key; the old key can no longer pay.
+    const newAgent = await newWallet(provider, "50");
+    const proposal = await buildProposeAgent(ctx, { owner: owner.wallet, members: [newAgent.keyHash] });
+    await send(proposal.built);
+    while (Date.now() < proposal.applyAfter + 3_000) await wait(2_000);
+    await send(await buildApplyAgent(ctx, { owner: owner.wallet }));
+    expect((await readAgentKey(ctx)).current.members).toEqual([newAgent.keyHash]);
+    await expect(pay(merchant.address, 1n)).rejects.toThrow();
+    await send(
+      await buildPay(ctx, {
+        agent: newAgent.wallet,
+        agentKeyHash: newAgent.keyHash,
+        rules,
+        to: merchant.address,
+        lovelace: 1n * ADA,
+      }),
+    );
 
     // A14: close and take everything elsewhere.
     await expect(buildClose(ctx, { owner: owner.wallet, rules, to: attacker.address })).rejects.toThrow();
