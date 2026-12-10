@@ -13,8 +13,6 @@
  * off-chain/.env.local. The agent key can only pay within the rules; the
  * owner key changes rules within the factory limits.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-
 import { deserializeAddress } from "@meshsdk/core";
 
 import {
@@ -40,32 +38,10 @@ import {
   waitForTx,
   walletFromMnemonic,
 } from "./node.js";
+import { loadPending, requestApproval, savePending } from "./pending.js";
 
 const ADA = 1_000_000n;
 
-/** Big payments the agent asked for, waiting for an owner (no secrets: signed transactions only). */
-const PENDING_FILE = "pending-approvals.json";
-/** How long an approval request stays valid: enough for a human to look at it. */
-const APPROVAL_WINDOW_MS = 30 * 60_000;
-
-interface PendingApproval {
-  id: string;
-  to: string;
-  lovelace: string;
-  txHash: string;
-  /** The transaction with the agent's signature, missing the owner's. */
-  partialTx: string;
-  requestedAt: string;
-  approver: string;
-}
-
-function loadPending(): PendingApproval[] {
-  return existsSync(PENDING_FILE) ? (JSON.parse(readFileSync(PENDING_FILE, "utf8")) as PendingApproval[]) : [];
-}
-
-function savePending(list: PendingApproval[]): void {
-  writeFileSync(PENDING_FILE, JSON.stringify(list, null, 2) + "\n");
-}
 
 function words(name: string): string[] {
   const value = (process.env[name] ?? "").trim();
@@ -158,30 +134,14 @@ async function main() {
       const state = await readWallet(ctx, record.rules);
       const clause = precheckPayment(state, { to, lovelace, agentAddress: agent.address, ownerSigned: true });
       if (clause) throw new LeashError(clause, `This payment would be refused even with an owner: "${clause}" clause.`);
-      // The approving owner: the server owner key by default (owners[0]).
-      const approver = record.deployment.owners[0]!;
-      const built = await buildPay(ctx, {
+      const request = await requestApproval(ctx, {
         agent: agent.wallet,
         agentKeyHash: agent.keyHash,
         rules: record.rules,
         to,
         lovelace,
-        extraSigners: [approver],
-        validForMs: APPROVAL_WINDOW_MS,
       });
-      await built.sign();
-      const pending = loadPending();
-      const id = built.txHash.slice(0, 8);
-      pending.push({
-        id,
-        to,
-        lovelace: lovelace.toString(),
-        txHash: built.txHash,
-        partialTx: built.partialTx,
-        requestedAt: new Date().toISOString(),
-        approver,
-      });
-      savePending(pending);
+      const id = request.id;
       console.log(`Approval requested: ${id} (${ada(lovelace)} tADA to ${target}). Valid for 30 minutes.`);
       console.log(`The owner runs: just -f off-chain/Justfile approve ${id}`);
       return;

@@ -71,6 +71,7 @@ points to the test proving each attack fails.
 | Shared helpers and test fixtures | [`on-chain/lib/leash/`](on-chain/lib/leash/) |
 | Transaction builders | [`off-chain/src/leash/`](off-chain/src/leash/) |
 | Terminal CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
+| MCP server for any agent | [`off-chain/src/mcp.ts`](off-chain/src/mcp.ts) |
 | Security model | [`SECURITY.md`](SECURITY.md) |
 | Cost per number of clauses | [`docs/costs.md`](docs/costs.md) |
 | End-to-end test | [`off-chain/src/leash/leash.integration.test.ts`](off-chain/src/leash/leash.integration.test.ts) |
@@ -149,6 +150,30 @@ just -f off-chain/Justfile approve <id>         # owner co-signs and submits
 # Rules recovered from the chain alone, and agent key rotation (library code)
 just -f off-chain/Justfile rules
 ```
+
+### From your own agent (MCP)
+
+`off-chain/src/mcp.ts` is an MCP server with four tools: `leash_status`,
+`leash_rules`, `leash_pay` and `leash_request_approval`. Any MCP client
+(Claude Desktop, Cursor, your own agent) pays from the Leash wallet with its
+own model; the chain refuses whatever is outside the rules. It needs only the
+agent key (`AGENT_MNEMONIC` in `off-chain/.env.local`); owner actions are not
+exposed.
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "leash": { "command": "npx", "args": ["tsx", "/path/to/leash/off-chain/src/mcp.ts"] }
+  }
+}
+```
+
+On Windows with the repository in WSL, use
+`"command": "wsl", "args": ["-d", "Ubuntu", "--", "bash", "-lc", "cd ~/leash/off-chain && npx tsx src/mcp.ts"]`.
+Check it without a client: `just -f off-chain/Justfile mcp-smoke` (pays clima-api
+1 tADA and shows an unlisted address being refused).
 
 ## License
 

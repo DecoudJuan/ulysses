@@ -66,9 +66,14 @@ export interface LeashContext {
 
 /** How far back a transaction's validity starts, so the node accepts it now. */
 const VALIDITY_BACKDATE_MS = 60_000;
-/** How long a payment stays valid by default. Keep it short: a fresh devnet only
- * knows its slot times a few minutes ahead. */
-const VALIDITY_WINDOW_MS = 2 * 60_000;
+/**
+ * How long a payment stays valid by default. On public networks the slot clock
+ * is known hours ahead, so 10 minutes leaves room for an LLM round trip and a
+ * wallet prompt. A fresh devnet only knows a few minutes ahead (a custom
+ * network object), so there it stays short.
+ */
+const VALIDITY_WINDOW_MS = 10 * 60_000;
+const DEVNET_VALIDITY_WINDOW_MS = 2 * 60_000;
 
 // ------------------------------------------------------------------ reading
 
@@ -341,7 +346,8 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
 
   const from = slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS);
   const end = periodEnd(from, ctx.deployment.intervalMs);
-  const until = Math.min(from + (p.validForMs ?? VALIDITY_WINDOW_MS), end - 1_000);
+  const window = p.validForMs ?? (typeof ctx.network === "string" ? VALIDITY_WINDOW_MS : DEVNET_VALIDITY_WINDOW_MS);
+  const until = Math.min(from + window, end - 1_000);
 
   const datum = datumFor(s, p.rules, onChain);
   datum.spenders = datum.spenders.map((entry) => {
