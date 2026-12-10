@@ -167,8 +167,8 @@ The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three mercha
 Live, all on preprod:
 
 - **Web app:** <https://ulysses-wallet.pages.dev>, behind an access code. The demo build carries the demo agent key so
-  the in-browser agent can pay with no setup, and that key is not for everybody: the browser asks for a user and a
-  password (any user name, the code as the password). Judges get the code with the submission; to run it yourself
+  the in-browser agent can pay with no setup, and that key is not for everybody: the site shows one field and asks for the
+  code. Judges get the code with the submission; to run it yourself
   with no code, `just frontend`.
 - **Paid services (x402) and request queue:** <https://ulysses-services.decoudjuanmanuel1.workers.dev>
 - **MCP server:** `npx -y ulysses-wallet@0.2.1` ([npm](https://www.npmjs.com/package/ulysses-wallet))
