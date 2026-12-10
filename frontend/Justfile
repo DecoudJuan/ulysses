@@ -9,7 +9,7 @@ _install:
 
 build: _install
     @npm run --silent build
-    @./scripts/check-no-secrets-in-dist.sh
+    @bash scripts/check-no-secrets-in-dist.sh
 
 test: _install
     @npm run --silent test
