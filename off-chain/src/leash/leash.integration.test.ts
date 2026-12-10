@@ -46,8 +46,19 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
   await wallet.init();
   const address = await wallet.getChangeAddress();
   if (topupAda) {
-    await provider.addressTopup(address, "10");
-    await provider.addressTopup(address, topupAda);
+    // The faucet of a fresh devnet can refuse the first calls; retry.
+    const topup = async (ada: string) => {
+      for (let i = 0; ; i++) {
+        try {
+          return await provider.addressTopup(address, ada);
+        } catch (err) {
+          if (i >= 10) throw err;
+          await wait(3000);
+        }
+      }
+    };
+    await topup("10");
+    await topup(topupAda);
     for (let i = 0; i < 60 && (await provider.fetchAddressUTxOs(address)).length < 2; i++) await wait(1000);
   }
   return { wallet, address, keyHash: deserializeAddress(address).pubKeyHash, words };
