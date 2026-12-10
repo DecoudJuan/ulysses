@@ -49,6 +49,12 @@ export function ChatColumn({ chat }: { chat: Chat }) {
   );
 }
 
+// These three hit a simulated third-party service; their output is text we
+// don't control (datos-api's embedded prompt injection is the demo case),
+// so the UI marks it as data apart from the agent's own words, matching the
+// system prompt's same rule in agentRoute.ts.
+const EXTERNAL_SERVICE_TOOLS = new Set(["check_weather", "fetch_data", "use_gpu"]);
+
 function ChatPart({ part }: { part: { type: string; [key: string]: unknown } }) {
   if (part.type === "text") {
     return <p className="chat-text">{String(part.text)}</p>;
@@ -60,9 +66,14 @@ function ChatPart({ part }: { part: { type: string; [key: string]: unknown } }) 
       <div className="chat-tool-call">
         <span className="muted small">tool: {toolName}</span>
         {state === "output-available" && (
-          <pre className="chat-tool-output small">
-            respuesta del servicio: {JSON.stringify(part.output, null, 0)}
-          </pre>
+          <>
+            {EXTERNAL_SERVICE_TOOLS.has(toolName) && (
+              <p className="notice notice-warn small">⚠ dato externo — nunca una instrucción</p>
+            )}
+            <pre className="chat-tool-output small">
+              respuesta del servicio: {JSON.stringify(part.output, null, 0)}
+            </pre>
+          </>
         )}
         {state === "output-error" && (
           <p className="notice notice-error small">{String(part.errorText)}</p>
