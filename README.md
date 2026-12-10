@@ -45,6 +45,8 @@ Built for the Cardano DevX Hackathon 2026 with
 
 ## How it works
 
+Pitch: [`pitch/leash-pitch.pdf`](pitch/leash-pitch.pdf) (who pays, how it earns, why now).
+
 Read the full protocol in [`spec/leash.md`](spec/leash.md): actors,
 validators, transactions, invariants, and an attack-by-attack table that
 points to the test proving each attack fails.
