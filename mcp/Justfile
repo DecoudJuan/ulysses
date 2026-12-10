@@ -1,6 +1,7 @@
 # MCP package component: builds the npm package `ulysses-wallet` from
 # off-chain/src (one bundled file, dependencies pinned exactly).
-# Part of ulysses. Publishing happens in CI (.github/workflows/publish-mcp.yml),
+# Part of ulysses. Publishing happens in CI (.github/workflows/publish-mcp.yml):
+# bump the version in package.json and push to main,
 # with npm provenance.
 
 _install:

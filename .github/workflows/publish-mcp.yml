@@ -1,19 +1,27 @@
 name: Publish the MCP package
 
-# Publishes mcp/ to npm when a tag like mcp-v0.2.0 is pushed. The package is
-# published with provenance: npm records which commit and which workflow built
-# it, and `npm audit signatures` lets anyone check.
+# Publishes mcp/ to npm as `ulysses-wallet` whenever the version in
+# mcp/package.json is one npm does not have yet: bump the version, push to main,
+# and the package is out. It can also be run by hand from the Actions tab.
 #
-# Set up once on npmjs.com: add this repository and this workflow file as a
-# trusted publisher of the package (no token needed), or store an automation
-# token as the NPM_TOKEN secret.
+# No token is stored anywhere. npm trusts this workflow directly ("trusted
+# publishing", over OIDC): on npmjs.com, in the package's settings, this
+# repository and this file (publish-mcp.yml) are set as its trusted publisher.
+# Every release carries provenance: npm records which commit and which workflow
+# built it, and `npm audit signatures` lets anyone check.
 on:
   push:
-    tags: ["mcp-v*"]
+    branches: [main]
+    paths: ["mcp/package.json"]
+  workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
+
+concurrency:
+  group: publish-mcp
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -22,27 +30,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: aiken-lang/setup-aiken@v1
-        with:
-          version: v1.1.24
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      - uses: extractions/setup-just@v2
+      - name: Is this version on npm already?
+        id: version
+        run: |
+          version=$(node -p "require('./mcp/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "ulysses-wallet@$version" version >/dev/null 2>&1; then
+            echo "ulysses-wallet@$version is already published: nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: The tag matches the package version
-        run: test "mcp-v$(node -p "require('./mcp/package.json').version")" = "$GITHUB_REF_NAME"
+      - uses: aiken-lang/setup-aiken@v1
+        if: steps.version.outputs.publish == 'true'
+        with:
+          version: v1.1.24
+
+      - uses: extractions/setup-just@v2
+        if: steps.version.outputs.publish == 'true'
 
       - name: Build the validators and the package
+        if: steps.version.outputs.publish == 'true'
         run: |
           just build-on-chain
           just -f mcp/Justfile build
 
+      - name: The installed package answers as an MCP server
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          cd mcp
+          npm pack
+          mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/home"
+          cd "$RUNNER_TEMP/app"
+          npm init -y >/dev/null
+          npm install --no-fund --no-audit "$GITHUB_WORKSPACE/mcp/ulysses-wallet-${{ steps.version.outputs.version }}.tgz"
+          HOME="$RUNNER_TEMP/home" npx ulysses-wallet init >/dev/null
+          cd "$GITHUB_WORKSPACE/mcp"
+          node smoke.mjs "$RUNNER_TEMP/app/node_modules/ulysses-wallet/dist/bin.js" "$RUNNER_TEMP/home"
+
       - name: Publish
+        if: steps.version.outputs.publish == 'true'
         working-directory: mcp
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

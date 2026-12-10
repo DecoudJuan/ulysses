@@ -54,7 +54,7 @@ Built for the Cardano DevX Hackathon 2026 with
 | x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
 | Request queue between agent and owner (Worker + KV) | done, same Worker |
 | Layered answer to prompt injection, end to end on a devnet with no model in the loop | passing |
-| Frontend with the agent | live at <https://ulysses-7qg.pages.dev> |
+| Frontend with the agent | live at <https://ulysses-wallet.pages.dev> |
 
 ## Judging criteria and what we did for each
 
@@ -164,7 +164,7 @@ The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three mercha
 
 Live, all on preprod:
 
-- **Web app:** <https://ulysses-7qg.pages.dev>
+- **Web app:** <https://ulysses-wallet.pages.dev>
 - **Paid services (x402) and request queue:** <https://ulysses-services.decoudjuanmanuel1.workers.dev>
 - **MCP server:** `npx -y ulysses-wallet@0.2.0` ([npm](https://www.npmjs.com/package/ulysses-wallet))
 
