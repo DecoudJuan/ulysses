@@ -20,6 +20,7 @@
     "@meshsdk/core": "2.0.1",
     "ai": "^7.1.4",
     "bech32": "^2.0.0",
+    "leash-off-chain": "file:../off-chain",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

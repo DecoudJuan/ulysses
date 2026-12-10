@@ -1,33 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BrowserWallet } from "@meshsdk/core";
-import { leash } from "../leash";
-import type { LeashDeployment, WalletState } from "../leash/types";
-import { getChainProvider } from "../leash/provider";
-import { signAndSubmitAsOwner } from "../wallet/ownerSign";
+import { activeRules, buildUpdateRules, LeashError, readWallet, type LeashContext, type Rule, type WalletState } from "leash-off-chain";
+import type { DeploymentRecord } from "../leash/deployment";
+import { withAddedMerchant, withCap } from "../leash/rules";
 import { validateMerchantAddress, validateDisplayName, escapeForDisplay } from "../lib/address";
 import { setMerchantMeta } from "../lib/merchantMeta";
 import { formatAda, shortAddress } from "../lib/format";
 import { CLAUSES } from "../lib/clauses";
 
-const CAP_MENU_ADA = [5n, 10n, 20n, 40n, 80n];
-
 type Tab = "cap" | "clauses";
 
 export function SettingsModal({
-  deployment,
+  leashCtx,
+  record,
   wallet,
+  ownerKeyHash,
   laceWallet,
   onWalletChange,
   onClose,
 }: {
-  deployment: LeashDeployment;
+  leashCtx: LeashContext;
+  record: DeploymentRecord;
   wallet: WalletState | null;
+  ownerKeyHash: string | null;
   laceWallet: BrowserWallet | null;
   onWalletChange: (wallet: WalletState) => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("cap");
-  const [pendingCap, setPendingCap] = useState<bigint | null>(null);
+  const [currentRules, setCurrentRules] = useState<Rule[] | null>(null);
+  const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
   const [pendingMerchants, setPendingMerchants] = useState<{ address: string; name: string }[]>([]);
   const [addrDraft, setAddrDraft] = useState("");
   const [nameDraft, setNameDraft] = useState("");
@@ -35,18 +37,26 @@ export function SettingsModal({
   const [reviewing, setReviewing] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    activeRules(leashCtx)
+      .then(setCurrentRules)
+      .catch((err) => setLoadError(err instanceof Error ? err.message : "No se pudieron leer las reglas activas."));
+  }, [leashCtx]);
 
   if (!wallet) return null;
 
-  const hasPending = pendingCap !== null || pendingMerchants.length > 0;
+  const hasPending = pendingCapAda !== null || pendingMerchants.length > 0;
+  const currentCapAda = wallet.cap ? Number(wallet.cap.lovelace / 1_000_000n) : null;
 
   function addMerchant() {
     const result = validateMerchantAddress(addrDraft, {
-      // The agent's own address isn't in LeashDeployment (only its key
-      // hash is) — buildPayTx's own self-pay check (§3) still blocks it on
-      // the real path if someone adds it here anyway.
-      excludedAddresses: [deployment.walletAddress, deployment.recoveryAddress],
-      existingMerchants: [...wallet!.merchants, ...pendingMerchants.map((m) => m.address)],
+      // The agent's own address isn't in the deployment record (only its
+      // key hash is) — buildPay's own self-pay check (§3) still blocks it
+      // on the real path if someone adds it here anyway.
+      excludedAddresses: [record.scripts.walletAddress as string, record.roles.recoveryAddress ?? ""],
+      existingMerchants: [...(wallet?.merchants ?? []), ...pendingMerchants.map((m) => m.address)],
     });
     if (!result.ok) {
       setAddrError(result.reason);
@@ -64,29 +74,34 @@ export function SettingsModal({
   }
 
   async function confirmAndSign() {
-    if (!laceWallet) return;
+    if (!laceWallet || !ownerKeyHash || !currentRules) return;
     setSigning(true);
     setSignError(null);
     try {
-      const ownerAddress = (await laceWallet.getUsedAddresses())[0] ?? "";
-      const unsignedTx = await leash.buildUpdateRulesTx(getChainProvider(), deployment, {
-        ownerAddress,
-        cap: pendingCap ?? undefined,
-        merchants:
-          pendingMerchants.length > 0
-            ? [...wallet!.merchants, ...pendingMerchants.map((m) => m.address)]
-            : undefined,
+      let to = currentRules;
+      if (pendingCapAda !== null) to = withCap(to, pendingCapAda);
+      for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
+
+      const built = await buildUpdateRules(leashCtx, {
+        owner: laceWallet,
+        ownerKeyHash,
+        from: currentRules,
+        to,
       });
-      await signAndSubmitAsOwner(laceWallet, unsignedTx);
+      await built.sign();
+      await built.submit();
+
       for (const m of pendingMerchants) setMerchantMeta(m.address, { name: m.name, category: "otro" });
-      const fresh = await leash.readWallet(getChainProvider(), deployment, deployment.walletAddress);
-      onWalletChange(fresh);
-      setPendingCap(null);
+      onWalletChange(await readWallet(leashCtx, to));
+      setCurrentRules(to);
+      setPendingCapAda(null);
       setPendingMerchants([]);
       setReviewing(false);
       onClose();
     } catch (err) {
-      setSignError(err instanceof Error ? err.message : "No se pudo firmar con Lace.");
+      setSignError(
+        err instanceof LeashError ? err.message : err instanceof Error ? err.message : "No se pudo firmar con Lace.",
+      );
     } finally {
       setSigning(false);
     }
@@ -111,23 +126,23 @@ export function SettingsModal({
           </button>
         </div>
 
-        {tab === "cap" && !reviewing && (
+        {loadError && <p className="notice notice-error">{loadError}</p>}
+
+        {tab === "cap" && !reviewing && currentRules && (
           <div className="modal-body">
             <section>
               <h3>Tope diario</h3>
               <div className="cap-menu">
-                {CAP_MENU_ADA.map((ada) => {
-                  const lovelace = ada * 1_000_000n;
-                  const current = wallet.cap?.lovelace ?? 0n;
-                  const selected = (pendingCap ?? current) === lovelace;
-                  const harder = lovelace > current;
+                {record.deployment.capMenuAda.map((ada) => {
+                  const selected = (pendingCapAda ?? currentCapAda) === ada;
+                  const harder = currentCapAda !== null && ada > currentCapAda;
                   return (
                     <button
-                      key={ada.toString()}
+                      key={ada}
                       className={`btn btn-small ${selected ? "btn-active" : ""}`}
-                      onClick={() => setPendingCap(lovelace)}
+                      onClick={() => setPendingCapAda(ada)}
                     >
-                      {ada.toString()} tADA {lovelace !== current && (harder ? "(afloja)" : "(endurece)")}
+                      {ada} tADA {currentCapAda !== null && ada !== currentCapAda && (harder ? "(afloja)" : "(endurece)")}
                     </button>
                   );
                 })}
@@ -178,7 +193,7 @@ export function SettingsModal({
           <div className="modal-body">
             <h3>Revisá antes de firmar</h3>
             <ul>
-              {pendingCap !== null && <li>Nuevo tope: {formatAda(pendingCap)}</li>}
+              {pendingCapAda !== null && <li>Nuevo tope: {formatAda(BigInt(pendingCapAda) * 1_000_000n)}</li>}
               {pendingMerchants.map((m) => (
                 <li key={m.address}>
                   Agregar comercio: {escapeForDisplay(m.name)} ({shortAddress(m.address)})

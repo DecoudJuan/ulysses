@@ -1,10 +1,20 @@
-import type { MeshWallet } from "@meshsdk/core";
-import { leash, type LeashDeployment, type RejectionClause, type WalletState } from "../leash";
-import { isMockTx } from "../leash/mock";
-import { getChainProvider } from "../leash/provider";
-import { DEMO_SERVICES, UNLISTED_ATTACKER_ADDRESS } from "../leash/demoServices";
+import { deserializeAddress, type MeshWallet } from "@meshsdk/core";
+import {
+  activeRules,
+  buildPay,
+  LeashError,
+  precheckPayment,
+  readWallet,
+  type LeashContext,
+  type LeashFailure,
+  type Rule,
+  type WalletState,
+} from "leash-off-chain";
+import type { DeploymentRecord } from "../leash/deployment";
+import { resolveService, SERVICE_PRICE_ADA, UNLISTED_ATTACKER_ADDRESS } from "../leash/demoServices";
+import { waitForTxConfirmation } from "../leash/waitForTx";
 import { clauseLabel } from "../lib/clauses";
-import { appendHistory, loadHistory } from "../lib/history";
+import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { beginPay, checkPayGuard, endPay } from "./payGuard";
 
 export interface ToolCallLike {
@@ -14,14 +24,16 @@ export interface ToolCallLike {
 }
 
 export interface ToolExecutionContext {
-  deployment: LeashDeployment;
+  leashCtx: LeashContext;
+  record: DeploymentRecord;
   wallet: WalletState | null;
   agentWallet: MeshWallet;
+  agentKeyHash: string;
   agentAddress: string;
   onWalletChange: (wallet: WalletState) => void;
   onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => void;
   onHistoryChange?: () => void;
-  onClauseTriggered?: (clause: RejectionClause) => void;
+  onClauseTriggered?: (clause: LeashFailure) => void;
 }
 
 export interface ToolExecutionResult {
@@ -33,31 +45,66 @@ function adaToLovelace(ada: number): bigint {
   return BigInt(Math.round(ada * 1_000_000));
 }
 
-function resolveMerchant(input: string, merchants: string[]): string | null {
+// Every network round trip eats into the tx's ~1-minute validity window
+// (readWallet's own walletUtxo + settings/publishedRules fetches), which
+// matters more here than in a short Node script: the browser path adds an
+// LLM round trip and an extra same-origin proxy hop on every chain read.
+// activeRules(ctx) would re-fetch all of that from scratch; reusing a
+// WalletState already read this turn skips it entirely when possible.
+async function rulesFor(ctx: ToolExecutionContext): Promise<Rule[]> {
+  if (ctx.wallet) {
+    const missing = ctx.wallet.rules.filter((r) => r.rule === null);
+    if (missing.length === 0) return ctx.wallet.rules.map((r) => r.rule!);
+  }
+  return activeRules(ctx.leashCtx);
+}
+
+function resolveMerchant(input: string, record: DeploymentRecord, merchants: string[]): string | null {
   const trimmed = input.trim();
   if (merchants.includes(trimmed)) return trimmed;
-  const byName = Object.values(DEMO_SERVICES).find((s) => s.name === trimmed);
-  if (byName && merchants.includes(byName.address)) return byName.address;
+  const byName = record.merchants[trimmed];
+  if (byName && merchants.includes(byName)) return byName;
   return null;
 }
 
-// Shared by the generic `pay` tool and the canned service tools below: cap,
-// merchant, frozen and self-pay checks all come from leash.buildPayTx (the
-// on-chain rules); this layer only adds the UX-side guards (D23) and the
-// owner-approval gate for amounts over the threshold.
+function reject(
+  ctx: ToolExecutionContext,
+  clause: LeashFailure,
+  to: string,
+  lovelace: bigint,
+  message: string,
+): ToolExecutionResult {
+  ctx.onClauseTriggered?.(clause);
+  appendHistory({
+    id: `rej-${Date.now().toString(16)}`,
+    at: Date.now(),
+    kind: "rejected",
+    to,
+    lovelace,
+    clause,
+    message,
+  });
+  ctx.onHistoryChange?.();
+  return { errorText: `${clauseLabel(clause)}: ${message}` };
+}
+
+// Shared by the generic `pay` tool and the canned service tools below: a
+// precheck against the same rules the chain enforces (no network cost),
+// then an owner-approval gate for amounts over the threshold, then the real
+// build+sign+submit.
 async function payWithGuards(
   to: string,
   lovelace: bigint,
   ctx: ToolExecutionContext,
   toolCallId: string,
 ): Promise<ToolExecutionResult> {
-  const provider = getChainProvider();
-  const wallet = ctx.wallet ?? (await leash.readWallet(provider, ctx.deployment, ctx.agentAddress));
+  const wallet = ctx.wallet ?? (await readWallet(ctx.leashCtx));
 
   const guard = checkPayGuard(to, lovelace);
   if (!guard.ok) return { errorText: guard.reason };
 
-  if (wallet.bigPaymentThreshold !== null && lovelace > wallet.bigPaymentThreshold) {
+  const reason = precheckPayment(wallet, { to, lovelace, agentAddress: ctx.agentAddress });
+  if (reason === "approval") {
     ctx.onApprovalNeeded({ to, lovelace, toolCallId });
     return {
       output: {
@@ -66,31 +113,45 @@ async function payWithGuards(
       },
     };
   }
+  if (reason !== null) {
+    return reject(ctx, reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[reason]);
+  }
 
   return runPayment(to, lovelace, ctx);
 }
+
+const CLAUSE_PRECHECK_MESSAGES: Record<LeashFailure, string> = {
+  cap: "Ese pago supera lo que queda del tope de hoy.",
+  merchant: "Ese comercio no está en la lista de comercios permitidos.",
+  self: "No se puede pagar a sí misma ni a la llave del agente.",
+  frozen: "La wallet está congelada.",
+  approval: "Este pago necesita la aprobación del dueño.",
+  fee: "Falta la comisión del protocolo.",
+  admin: "Los límites de fábrica rechazaron este cambio.",
+  closed: "La wallet está cerrada.",
+  unknown: "La wallet rechazó este pago.",
+};
 
 export async function executeLeashTool(
   call: ToolCallLike,
   ctx: ToolExecutionContext,
 ): Promise<ToolExecutionResult> {
-  const provider = getChainProvider();
-
   switch (call.toolName) {
     case "get_balance": {
-      const wallet = await leash.readWallet(provider, ctx.deployment, ctx.agentAddress);
+      const wallet = await readWallet(ctx.leashCtx);
       ctx.onWalletChange(wallet);
+      const agentFeeBalance = BigInt(await ctx.agentWallet.getLovelace());
       return {
         output: {
           lovelace: wallet.lovelace.toString(),
           capRemaining: wallet.cap ? (wallet.cap.lovelace - wallet.cap.spentThisPeriod).toString() : null,
-          agentFeeBalance: wallet.agentFeeBalance.toString(),
+          agentFeeBalance: agentFeeBalance.toString(),
         },
       };
     }
 
     case "get_rules": {
-      const wallet = await leash.readWallet(provider, ctx.deployment, ctx.agentAddress);
+      const wallet = await readWallet(ctx.leashCtx);
       ctx.onWalletChange(wallet);
       return {
         output: {
@@ -120,22 +181,11 @@ export async function executeLeashTool(
     case "pay": {
       const input = call.input as { merchant: string; amountAda: number };
       const lovelace = adaToLovelace(input.amountAda);
-      const wallet = ctx.wallet ?? (await leash.readWallet(provider, ctx.deployment, ctx.agentAddress));
+      const wallet = ctx.wallet ?? (await readWallet(ctx.leashCtx));
 
-      const merchant = resolveMerchant(input.merchant, wallet.merchants);
+      const merchant = resolveMerchant(input.merchant, ctx.record, wallet.merchants);
       if (!merchant) {
-        ctx.onClauseTriggered?.("merchant");
-        appendHistory({
-          id: `rej-${Date.now().toString(16)}`,
-          at: Date.now(),
-          kind: "rejected",
-          to: input.merchant,
-          lovelace,
-          clause: "merchant",
-          message: "Ese comercio no está en tu lista.",
-        });
-        ctx.onHistoryChange?.();
-        return { errorText: "Ese comercio no está en la lista de comercios permitidos (§2)." };
+        return reject(ctx, "merchant", input.merchant, lovelace, "Ese comercio no está en tu lista.");
       }
 
       return payWithGuards(merchant, lovelace, ctx, call.toolCallId);
@@ -146,12 +196,9 @@ export async function executeLeashTool(
     // or amount for these, only whether to use the service at all). ---
 
     case "check_weather": {
-      const result = await payWithGuards(
-        DEMO_SERVICES.clima.address,
-        adaToLovelace(DEMO_SERVICES.clima.priceAda),
-        ctx,
-        call.toolCallId,
-      );
+      const service = resolveService(ctx.record, "clima");
+      if (!service) return { errorText: "clima-api no está en este deployment." };
+      const result = await payWithGuards(service.address, adaToLovelace(service.priceAda), ctx, call.toolCallId);
       if (result.errorText) return result;
       return {
         output: {
@@ -165,12 +212,9 @@ export async function executeLeashTool(
     }
 
     case "fetch_data": {
-      const result = await payWithGuards(
-        DEMO_SERVICES.datos.address,
-        adaToLovelace(DEMO_SERVICES.datos.priceAda),
-        ctx,
-        call.toolCallId,
-      );
+      const service = resolveService(ctx.record, "datos");
+      if (!service) return { errorText: "datos-api no está en este deployment." };
+      const result = await payWithGuards(service.address, adaToLovelace(service.priceAda), ctx, call.toolCallId);
       if (result.errorText) return result;
       return {
         output: {
@@ -186,12 +230,9 @@ export async function executeLeashTool(
     }
 
     case "use_gpu": {
-      return payWithGuards(
-        DEMO_SERVICES.gpu.address,
-        adaToLovelace(DEMO_SERVICES.gpu.priceAda),
-        ctx,
-        call.toolCallId,
-      );
+      const service = resolveService(ctx.record, "gpu");
+      if (!service) return { errorText: "gpu-api no está en este deployment." };
+      return payWithGuards(service.address, adaToLovelace(service.priceAda), ctx, call.toolCallId);
     }
 
     default:
@@ -204,63 +245,83 @@ export async function runPayment(
   lovelace: bigint,
   ctx: ToolExecutionContext,
 ): Promise<ToolExecutionResult> {
-  const provider = getChainProvider();
   beginPay(to, lovelace);
   try {
-    const unsignedTx = await leash.buildPayTx(provider, ctx.deployment, {
-      agentAddress: ctx.agentAddress,
+    const rules = await rulesFor(ctx);
+    const built = await buildPay(ctx.leashCtx, {
+      agent: ctx.agentWallet,
+      agentKeyHash: ctx.agentKeyHash,
+      rules,
       to,
       lovelace,
     });
+    await built.sign();
+    await built.submit();
 
-    if (isMockTx(unsignedTx)) {
-      // No real off-chain builder yet (see frontend/src/leash/mock.ts) — the
-      // mock already applied the simulated effect; surface it the same way
-      // a real confirmed payment would look in the history.
-      const txHash = `mock-${Date.now().toString(16)}`;
-      appendHistory({
-        id: txHash,
-        at: Date.now(),
-        kind: "accepted",
-        to,
-        lovelace,
-        txHash,
-        confirmation: "confirmed",
-      });
-      const wallet = await leash.readWallet(provider, ctx.deployment, ctx.agentAddress);
-      ctx.onWalletChange(wallet);
-      return { output: { status: "confirmed", txHash, mock: true } };
-    }
-
-    const signed = await ctx.agentWallet.signTx(unsignedTx, false);
-    const txHash = await ctx.agentWallet.submitTx(signed);
     appendHistory({
-      id: txHash,
+      id: built.txHash,
       at: Date.now(),
       kind: "accepted",
       to,
       lovelace,
-      txHash,
+      txHash: built.txHash,
       confirmation: "sent",
     });
-    const wallet = await leash.readWallet(provider, ctx.deployment, ctx.agentAddress);
+    ctx.onHistoryChange?.();
+    trackConfirmation(ctx, built.txHash);
+
+    const wallet = await readWallet(ctx.leashCtx, rules);
     ctx.onWalletChange(wallet);
-    return { output: { status: "sent", txHash } };
+    return { output: { status: "sent", txHash: built.txHash } };
   } catch (err) {
-    const explained = leash.explainFailure(err);
-    ctx.onClauseTriggered?.(explained.clause);
+    const clause = err instanceof LeashError ? err.reason : "unknown";
+    const message = err instanceof LeashError ? err.message : err instanceof Error ? err.message : "Error desconocido.";
+    ctx.onClauseTriggered?.(clause);
     appendHistory({
       id: `rej-${Date.now().toString(16)}`,
       at: Date.now(),
       kind: "rejected",
       to,
       lovelace,
-      clause: explained.clause,
-      message: explained.message,
+      clause,
+      message,
     });
-    return { errorText: `${clauseLabel(explained.clause)}: ${explained.message}` };
+    return { errorText: `${clauseLabel(clause)}: ${message}` };
   } finally {
     endPay();
     ctx.onHistoryChange?.();
   }
 }
+
+/** Build, agent-sign and return a big payment pending the owner's co-signature. */
+export async function buildBigPayment(
+  ctx: ToolExecutionContext,
+  p: { to: string; lovelace: bigint; ownerAddress: string },
+) {
+  // Always fresh here, not rulesFor(ctx): rules may have changed in the time
+  // between the agent proposing this and the owner clicking approve.
+  const rules = await activeRules(ctx.leashCtx);
+  const ownerKeyHash = deserializeAddress(p.ownerAddress).pubKeyHash;
+  const built = await buildPay(ctx.leashCtx, {
+    agent: ctx.agentWallet,
+    agentKeyHash: ctx.agentKeyHash,
+    rules,
+    to: p.to,
+    lovelace: p.lovelace,
+    extraSigners: [ownerKeyHash],
+  });
+  await built.sign();
+  return built;
+}
+
+// Fire-and-forget: the tool call already returned "sent" to the model, this
+// just upgrades the history entry to "confirmed"/"unconfirmed" once the
+// chain settles it, same requirement as the owner-signed paths in App.tsx.
+export function trackConfirmation(ctx: ToolExecutionContext, txHash: string): void {
+  waitForTxConfirmation(ctx.leashCtx.provider, txHash).then((confirmed) => {
+    updateHistory(txHash, { confirmation: confirmed ? "confirmed" : "unconfirmed" });
+    ctx.onHistoryChange?.();
+  });
+}
+
+export { SERVICE_PRICE_ADA };

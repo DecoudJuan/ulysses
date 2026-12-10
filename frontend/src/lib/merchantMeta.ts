@@ -1,5 +1,3 @@
-import { DEMO_SERVICES } from "../leash/demoServices";
-
 export interface MerchantMeta {
   name: string;
   category: string;
@@ -7,16 +5,23 @@ export interface MerchantMeta {
 
 const STORAGE_KEY = "leash.merchantMeta.v1";
 
-const SEED: Record<string, MerchantMeta> = Object.fromEntries(
-  Object.values(DEMO_SERVICES).map((s) => [s.address, { name: s.name, category: s.category }]),
-);
+// Seeded once from the loaded deployment's named `merchants` map (clima-api,
+// datos-api, gpu-api) — see src/leash/deployment.ts. Starts empty so the app
+// never shows stale names before a deployment has loaded.
+let seed: Record<string, MerchantMeta> = {};
+
+export function seedMerchantMetaFromRecord(merchants: Record<string, string>): void {
+  seed = Object.fromEntries(
+    Object.entries(merchants).map(([name, address]) => [address, { name, category: name }]),
+  );
+}
 
 function load(): Record<string, MerchantMeta> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...SEED, ...JSON.parse(raw) } : { ...SEED };
+    return raw ? { ...seed, ...JSON.parse(raw) } : { ...seed };
   } catch {
-    return { ...SEED };
+    return { ...seed };
   }
 }
 

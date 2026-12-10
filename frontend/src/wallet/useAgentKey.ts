@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { MeshWallet } from "@meshsdk/core";
+import { deserializeAddress, MeshWallet } from "@meshsdk/core";
 import { getChainProvider } from "../leash/provider";
 
 const STORAGE_KEY = "leash.agentMnemonic";
@@ -11,12 +11,15 @@ export type AgentKeyState =
       status: "ready";
       wallet: MeshWallet;
       address: string;
+      keyHash: string;
       lovelace: bigint;
       seededFromEnv: boolean;
     }
   | { status: "error"; message: string };
 
-async function loadWallet(mnemonic: string): Promise<{ wallet: MeshWallet; address: string; lovelace: bigint }> {
+async function loadWallet(
+  mnemonic: string,
+): Promise<{ wallet: MeshWallet; address: string; keyHash: string; lovelace: bigint }> {
   const provider = getChainProvider();
   const wallet = new MeshWallet({
     networkId: 0,
@@ -25,9 +28,10 @@ async function loadWallet(mnemonic: string): Promise<{ wallet: MeshWallet; addre
     key: { type: "mnemonic", words: mnemonic.trim().split(/\s+/) },
   });
   await wallet.init();
-  const [address] = await wallet.getUsedAddresses();
+  const address = await wallet.getChangeAddress();
+  const keyHash = deserializeAddress(address).pubKeyHash;
   const lovelace = BigInt(await wallet.getLovelace());
-  return { wallet, address, lovelace };
+  return { wallet, address, keyHash, lovelace };
 }
 
 export function useAgentKey() {
@@ -41,11 +45,12 @@ export function useAgentKey() {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return;
     try {
-      const { wallet, address, lovelace } = await loadWallet(stored);
+      const { wallet, address, keyHash, lovelace } = await loadWallet(stored);
       setState((prev) => ({
         status: "ready",
         wallet,
         address,
+        keyHash,
         lovelace,
         seededFromEnv: prev.status === "ready" ? prev.seededFromEnv : false,
       }));
@@ -82,8 +87,8 @@ export function useAgentKey() {
       }
 
       try {
-        const { wallet, address, lovelace } = await loadWallet(stored);
-        if (!cancelled) setState({ status: "ready", wallet, address, lovelace, seededFromEnv });
+        const { wallet, address, keyHash, lovelace } = await loadWallet(stored);
+        if (!cancelled) setState({ status: "ready", wallet, address, keyHash, lovelace, seededFromEnv });
       } catch (err) {
         if (!cancelled) {
           setState({
@@ -107,9 +112,9 @@ export function useAgentKey() {
   const importMnemonic = useCallback(async (mnemonic: string) => {
     setState({ status: "loading" });
     try {
-      const { wallet, address, lovelace } = await loadWallet(mnemonic);
+      const { wallet, address, keyHash, lovelace } = await loadWallet(mnemonic);
       localStorage.setItem(STORAGE_KEY, mnemonic.trim());
-      setState({ status: "ready", wallet, address, lovelace, seededFromEnv: false });
+      setState({ status: "ready", wallet, address, keyHash, lovelace, seededFromEnv: false });
     } catch (err) {
       setState({
         status: "error",

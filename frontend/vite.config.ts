@@ -12,6 +12,14 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
+    // leash-off-chain is a symlinked local package (file:../off-chain) with
+    // its own node_modules; without this, Vite resolves some of its deps
+    // (e.g. buffer, pulled in by @meshsdk/core-cst) against *that* tree
+    // instead of frontend's, and ends up with two inconsistent resolutions
+    // of the same bare specifier, which breaks the production build.
+    resolve: {
+      preserveSymlinks: true,
+    },
     // Vite only exposes VITE_-prefixed env vars to client code by default.
     // AGENT_MNEMONIC is the one deliberate exception (demo-only convenience,
     // see src/wallet/useAgentKey.ts) — LLM_API_KEY and DEMETER_API_KEY stay

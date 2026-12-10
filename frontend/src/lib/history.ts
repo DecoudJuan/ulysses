@@ -1,4 +1,4 @@
-import type { RejectionClause } from "../leash/types";
+import type { LeashFailure } from "leash-off-chain";
 
 export type HistoryEntry =
   | {
@@ -16,7 +16,7 @@ export type HistoryEntry =
       kind: "rejected";
       to: string;
       lovelace: bigint;
-      clause: RejectionClause;
+      clause: LeashFailure;
       message: string;
     }
   | {

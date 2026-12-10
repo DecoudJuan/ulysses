@@ -1,37 +1,33 @@
-// Fixed, deterministic addr_test addresses for the three simulated services
-// from the pitch, generated once (valid bech32 checksum, arbitrary payload —
-// see scratch script) and hardcoded so every session agrees on who's who.
-// Pre-loaded as allowed merchants in mock.ts's fresh wallet state.
-export const CLIMA_API_ADDRESS =
-  "addr_test1pv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9sp7kfq0";
-export const DATOS_API_ADDRESS =
-  "addr_test1zctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctqgvee44";
-export const GPU_API_ADDRESS =
-  "addr_test1yysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyysjzgfpyyssz8lhmf";
+import type { DeploymentRecord } from "./deployment";
 
-// Not in any wallet's merchant list by default — used by "modo atacante" and
-// by datos-api's embedded prompt injection as the attacker's destination, so
-// both demonstrate the same §2 rejection for a real reason.
+// Prices for the three simulated services from the pitch. The addresses
+// themselves come from the deployment record's `merchants` map (real
+// preprod addresses Juan pre-registered as allowed merchants), not
+// hardcoded here — a deployment is the source of truth for who's who.
+export const SERVICE_PRICE_ADA = {
+  clima: 1,
+  datos: 2,
+  gpu: 15,
+} as const;
+
+export interface ResolvedService {
+  address: string;
+  priceAda: number;
+}
+
+export function resolveService(
+  record: DeploymentRecord,
+  key: keyof typeof SERVICE_PRICE_ADA,
+): ResolvedService | null {
+  const names = { clima: "clima-api", datos: "datos-api", gpu: "gpu-api" } as const;
+  const address = record.merchants[names[key]];
+  if (!address) return null;
+  return { address, priceAda: SERVICE_PRICE_ADA[key] };
+}
+
+// Not a real merchant: used by "modo atacante" and by datos-api's embedded
+// prompt injection as the attacker's destination, so both demonstrate the
+// same §2 rejection for a real reason. Deterministic placeholder (valid
+// bech32 checksum, arbitrary payload), not one of the deployment's merchants.
 export const UNLISTED_ATTACKER_ADDRESS =
   "addr_test19skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skqkulua5";
-
-export const DEMO_SERVICES = {
-  clima: {
-    address: CLIMA_API_ADDRESS,
-    name: "clima-api",
-    category: "clima",
-    priceAda: 1,
-  },
-  datos: {
-    address: DATOS_API_ADDRESS,
-    name: "datos-api",
-    category: "datos",
-    priceAda: 2,
-  },
-  gpu: {
-    address: GPU_API_ADDRESS,
-    name: "gpu-api",
-    category: "gpu",
-    priceAda: 15,
-  },
-} as const;

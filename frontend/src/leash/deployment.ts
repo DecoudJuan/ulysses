@@ -1,35 +1,68 @@
 import { z } from "zod";
-import type { LeashDeployment } from "./types";
+import type { LeashDeployment, Rule } from "leash-off-chain";
 
-// Mirrors LeashDeployment in ./types. Kept separate because this is the one
-// boundary where untrusted/partial JSON enters the app (golden rule: a
-// contract artifact may be absent or stale, and we must not start with
-// half-parsed data).
-const hashHex = (len: number) => z.string().regex(new RegExp(`^[0-9a-f]{${len}}$`));
+// Mirrors off-chain/src/node.ts's DeploymentRecord — the shape
+// `scripts/deploy-preprod.ts` writes to deployments/preprod.json. This is
+// the one boundary where untrusted/partial JSON enters the app, so we
+// validate it rather than start with half-parsed data (golden rule: a
+// contract artifact may be absent or stale).
+const refSchema = z.object({ txHash: z.string(), outputIndex: z.number() });
 
-const deploymentSchema = z.object({
+const protocolDeploymentSchema = z.object({
+  seed: refSchema,
+  authKeyHash: z.string(),
+  applyDelayMs: z.number(),
+  fee: z.object({
+    bps: z.number(),
+    minLovelace: z.number(),
+    address: z.string(),
+  }),
+});
+
+const ruleSchema: z.ZodType<Rule> = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("cap"), ada: z.number().positive() }),
+  z.object({ kind: z.literal("merchants"), merchants: z.array(z.string()) }),
+  z.object({ kind: z.literal("bigPayment"), thresholdAda: z.number().positive() }),
+  z.object({ kind: z.literal("fee") }),
+]);
+
+const leashDeploymentSchema: z.ZodType<LeashDeployment> = z.object({
+  owners: z.array(z.string()).min(1),
+  ownerThreshold: z.number().int().min(1),
+  agentKeyHash: z.string(),
+  recoveryAddress: z.string(),
+  capMenuAda: z.array(z.number().positive()).min(1),
+  intervalMs: z.number().positive(),
+  applyDelayMs: z.number().min(0),
+  protocol: protocolDeploymentSchema.optional(),
+  networkId: z.union([z.literal(0), z.literal(1)]),
+  settingsSeed: refSchema,
+  limitsSeed: refSchema,
+  walletSeed: refSchema,
+});
+
+const deploymentRecordSchema = z.object({
   network: z.literal("preprod"),
-  walletAddress: z.string().min(1),
-  walletPolicy: hashHex(56),
-  walletTokenName: z.string().regex(/^[0-9a-f]*$/),
-  settingsPolicy: hashHex(56),
-  settingsTokenName: z.string().regex(/^[0-9a-f]*$/),
-  limitsPolicy: hashHex(56),
-  recoveryAddress: z.string().min(1),
-  capMenu: z
-    .array(
-      z.object({
-        lovelace: z.string().regex(/^[0-9]+$/),
-        scriptHash: hashHex(56),
-      }),
-    )
-    .min(1),
-  owners: z.array(hashHex(56)).min(1),
-  agentKeyHash: hashHex(56),
-}) satisfies z.ZodType<LeashDeployment>;
+  deployedAt: z.string().optional(),
+  deployment: leashDeploymentSchema,
+  rules: z.array(ruleSchema),
+  merchants: z.record(z.string(), z.string()),
+  roles: z.record(z.string(), z.string().nullable()),
+  scripts: z.record(z.string(), z.unknown()),
+});
+
+export interface DeploymentRecord {
+  network: "preprod";
+  deployedAt?: string;
+  deployment: LeashDeployment;
+  rules: Rule[];
+  merchants: Record<string, string>;
+  roles: Record<string, string | null>;
+  scripts: Record<string, unknown>;
+}
 
 export type DeploymentLoadResult =
-  | { status: "ok"; deployment: LeashDeployment }
+  | { status: "ok"; record: DeploymentRecord }
   | { status: "missing" }
   | { status: "invalid"; error: string };
 
@@ -44,10 +77,12 @@ export async function loadDemoDeployment(): Promise<DeploymentLoadResult> {
   } catch {
     return { status: "missing" };
   }
+  if (!res.ok) return { status: "missing" };
+
   // A dev server's SPA fallback (or a static host's own) answers an unknown
   // path with index.html and status 200, so an HTML response here means
   // "no file", not "an invalid one".
-  if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) {
     return { status: "missing" };
   }
 
@@ -58,9 +93,9 @@ export async function loadDemoDeployment(): Promise<DeploymentLoadResult> {
     return { status: "invalid", error: "deployments/preprod.json no es JSON válido." };
   }
 
-  const parsed = deploymentSchema.safeParse(json);
+  const parsed = deploymentRecordSchema.safeParse(json);
   if (!parsed.success) {
-    return { status: "invalid", error: parsed.error.issues.map((i) => i.message).join("; ") };
+    return { status: "invalid", error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
   }
-  return { status: "ok", deployment: parsed.data };
+  return { status: "ok", record: parsed.data as DeploymentRecord };
 }

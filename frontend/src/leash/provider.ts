@@ -1,5 +1,5 @@
 import { KoiosProvider } from "@meshsdk/core";
-import type { LeashProvider } from "./types";
+import type { LeashProvider } from "leash-off-chain";
 
 // Koios's public preprod API answers CORS preflights but not the actual
 // request (verified 2026-12-10), so a direct `new KoiosProvider("preprod")`

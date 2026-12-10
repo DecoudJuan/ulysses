@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { WalletState } from "../leash/types";
+import type { WalletState } from "leash-off-chain";
 import { formatAda, formatCountdown, formatUsdExample } from "../lib/format";
 
 export function AllowanceCard({ wallet }: { wallet: WalletState | null }) {

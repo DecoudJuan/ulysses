@@ -1,32 +1,53 @@
-# React + TypeScript + Vite
+# Leash — frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Vite + React + TypeScript. The owner's UI, the LLM agent, and the chat that
+drives payments against the real Leash smart wallet on Cardano preprod.
 
-Currently, two official plugins are available:
+## Running it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From the repo root:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+just frontend
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+This copies `deployments/preprod.json` (if Juan has published one) into
+`frontend/public/`, installs dependencies if needed, and starts the dev
+server. Without a published deployment the app still loads, showing a
+"sin wallet de demo" notice instead of crashing.
+
+**`off-chain/` must be built first** (`just build-off-chain`, or just
+`just build` from the root): this frontend imports its transaction builders
+as a local package (`leash-off-chain`, `file:../off-chain` in
+`package.json`), which needs its own build (bundling the on-chain blueprint)
+before anything here can import it.
+
+Copy `.env.example` to `.env.local` for local secrets (an OpenRouter key for
+the agent's LLM, and — demo only — a mnemonic to seed the agent's key in
+`localStorage`). Neither ever reaches the client bundle; see
+`src/server/agentRoute.ts` and `vite.config.ts`'s `envPrefix`.
+
+## Architecture notes
+
+- **The LLM call is proxied, not direct.** The browser calls `/api/chat`
+  (same origin); a Vite dev middleware (`vite.agentPlugin.ts`) or a
+  Cloudflare Pages Function (`functions/api/chat.ts`) attaches the real
+  OpenRouter key server-side and forwards it. The agent's tool-calling loop
+  itself (deciding when to call `pay`, etc.) runs client-side, in
+  `src/agent/`.
+- **Chain reads are proxied too** (`/api/chain`, `src/server/chainProxy.ts`):
+  Koios's public preprod API answers CORS preflights but not the actual
+  response, so a direct browser call gets blocked; this also strips a bogus
+  `Authorization: Bearer undefined` header that `KoiosProvider`'s
+  single-argument constructor sends, which Koios 403s on.
+- **The agent's own signing key** is a `MeshWallet` from a mnemonic, held in
+  the browser's `localStorage` — demo-only, acknowledged in the UI, with a
+  "borrar llave" button. The owner's key is Lace (CIP-30), connected
+  separately.
+- **`src/leash/`** wraps `leash-off-chain`'s real builders: `context.ts`
+  builds the `LeashContext`, `deployment.ts` validates
+  `deployments/preprod.json` against its real schema (owners/threshold,
+  rule-based datum, protocol fee), `rules.ts` has the pure helpers for
+  freeze/cap/merchant changes (a wallet's rule list, not a flag), and
+  `waitForTx.ts` polls for confirmation (browser-safe counterpart of
+  `off-chain/src/node.ts`'s `waitForTx`).
