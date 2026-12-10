@@ -31,6 +31,13 @@ export const LEASH_LIMITS_TOKEN_NAME = stringToHex("leash-limits");
 export const LEASH_WALLET_TOKEN_NAME = stringToHex("leash-wallet");
 export const LOVELACE_PER_ADA = 1_000_000;
 
+/**
+ * Most clauses a wallet may carry. Every payment runs every rule; measured on a
+ * devnet (docs/costs.md), 15 fit under the 14 M memory limit of mainnet and
+ * preprod. 12 keeps about 30 % headroom.
+ */
+export const MAX_CLAUSES = 12;
+
 /** A UTxO reference. */
 export type Ref = { txHash: string; outputIndex: number };
 

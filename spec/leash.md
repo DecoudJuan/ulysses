@@ -159,6 +159,7 @@ ledger-level case on a Yaci devnet
 | A27 | Pay without the protocol fee | I13 | `missing_fee_rejected` |
 | A28 | Tamper with a rule's data on a spend | library + rule | `rejects_rewritten_rule_data` |
 | A22 | Big payment without the owner, or split to dodge the threshold | I12, I1 (the cap still bounds split payments) | `big_payment_without_owner_rejected`, `big_payment_with_owner_ok`, e2e |
+| A21 | So many clauses that no payment fits in a transaction | builders refuse more than MAX_CLAUSES (12); 15 fit on mainnet | [docs/costs.md](../docs/costs.md), off-chain check |
 | A29 | Fake factory limits | `leash_admin` reads them only at the limits script with its NFT | `rejects_missing_limits`, `rejects_limits_at_wrong_address` |
 
 Property test: `prop_accepts_iff_merchant_covers_loss` checks, for random
@@ -180,5 +181,8 @@ receives everything the wallet lost.
   can remove them with a spend or by closing.
 - Reference scripts are stored at the `leash_limits` address and can never be
   removed; their min-UTxO ADA stays locked.
-- In the demo the agent key lives in the browser. In production it lives
+- In the demo the agent key lives in the browser.
+- Rule descriptors are stored next to their reference scripts so any client can
+  rebuild the active rules from the chain; a descriptor is trusted only if it
+  hashes to that script. In production it lives
   where the agent runs (server, CLI, MCP).

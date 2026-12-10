@@ -72,6 +72,7 @@ points to the test proving each attack fails.
 | Transaction builders | [`off-chain/src/leash/`](off-chain/src/leash/) |
 | Terminal CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
 | Security model | [`SECURITY.md`](SECURITY.md) |
+| Cost per number of clauses | [`docs/costs.md`](docs/costs.md) |
 | End-to-end test | [`off-chain/src/leash/leash.integration.test.ts`](off-chain/src/leash/leash.integration.test.ts) |
 
 ### What we reuse (not judged) and what is new
@@ -104,8 +105,10 @@ tears it down (about 7 minutes). For a persistent devnet while developing:
 ## Network
 
 Everything targets **preprod** (`CARDANO_NETWORK=preprod` in [`.env`](.env)).
-Public networks read chain data from Koios (no key needed) or from Demeter
-when `DEMETER_API_KEY` is set (see `off-chain/.env.example`).
+Public networks read chain data from your own provider key, Blockfrost
+(`BLOCKFROST_PROJECT_ID`) or Koios (`KOIOS_API_KEY`), or Demeter
+(`DEMETER_API_KEY`); with none set, Koios without a key. See
+[`off-chain/.env.example`](off-chain/.env.example).
 
 ## Preprod deployment
 
@@ -142,6 +145,9 @@ just -f off-chain/Justfile cap 10
 just -f off-chain/Justfile request gpu-api 15   # agent signs, payment waits
 just -f off-chain/Justfile pending
 just -f off-chain/Justfile approve <id>         # owner co-signs and submits
+
+# Rules recovered from the chain alone, and agent key rotation (library code)
+just -f off-chain/Justfile rules
 ```
 
 ## License

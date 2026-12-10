@@ -18,7 +18,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { deserializeAddress } from "@meshsdk/core";
 
 import {
+  activeRules,
   buildClose,
+  leashScripts,
+  publishReferenceScripts,
   buildPay,
   buildUpdateRules,
   type LeashContext,
@@ -90,8 +93,19 @@ async function main() {
     console.log(`Confirmed: https://preprod.cardanoscan.io/transaction/${built.txHash}`);
   };
 
-  const updateRules = async (to: Rule[]) => {
+  const publishRules = async (rules: Rule[]) => {
     const owner = await walletFromMnemonic(words("OWNER_MNEMONIC"), provider, env.networkId);
+    const s = leashScripts(record.deployment);
+    const sent = await publishReferenceScripts(
+      { provider, network },
+      { payer: owner.wallet, address: s.limitsAddress, scripts: [], rules, scriptsOf: s, send: async (b) => { await send(b); return b.txHash; } },
+    );
+    return { owner, sent };
+  };
+
+  const updateRules = async (to: Rule[]) => {
+    // Publish the new rules first, with their descriptors, so any client can read them back.
+    const { owner } = await publishRules(to);
     await send(await buildUpdateRules(ctx, { owner: owner.wallet, ownerKeyHash: owner.keyHash, from: record.rules, to }));
     record.rules = to;
     saveDeploymentRecord(record);
@@ -202,6 +216,16 @@ async function main() {
       if (!pending.some((x) => x.id === args[0])) throw new Error(`No pending approval ${args[0] ?? ""}`);
       savePending(pending.filter((x) => x.id !== args[0]));
       console.log(`Rejected ${args[0]}. Without the owner's signature that transaction can never be submitted.`);
+      return;
+    }
+    case "publish-rules": {
+      const { sent } = await publishRules(record.rules);
+      console.log(sent.length ? `Published ${sent.length} transaction(s) with rule descriptors.` : "Every rule is already published.");
+      return;
+    }
+    case "rules": {
+      const rules = await activeRules(ctx);
+      for (const r of rules) console.log(JSON.stringify(r));
       return;
     }
     case "freeze":

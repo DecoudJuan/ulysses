@@ -60,3 +60,11 @@ approve id: _install
 
 reject id: _install
     @npx tsx src/cli.ts reject {{id}}
+
+# Rules, recovered from the chain alone.
+rules: _install
+    @npx tsx src/cli.ts rules
+
+# Publish the descriptors of the current rules next to their reference scripts (owner pays).
+publish-rules: _install
+    @npx tsx src/cli.ts publish-rules

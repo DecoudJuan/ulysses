@@ -14,7 +14,7 @@ import { resolveNetwork, waitForTx } from "../node.js";
 import { buildApplyAgent, buildProposeAgent, readAgentKey } from "./agent-key.js";
 import { deployLeash, deployProtocol } from "./deploy.js";
 import type { LeashConfig, Rule } from "./scripts.js";
-import { buildClose, buildPay, buildUpdateRules, type LeashContext, readWallet } from "./wallet.js";
+import { activeRules, buildClose, buildPay, buildUpdateRules, type LeashContext, readWallet } from "./wallet.js";
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -130,6 +130,8 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     // Honest payment within the rules.
     await send(await pay(merchant.address, 5n));
     let state = await readWallet(ctx, rules);
+    // Any client can rebuild the rules from the chain alone (issue #15).
+    expect((await activeRules(ctx)).map((r) => JSON.stringify(r)).sort()).toEqual(rules.map((r) => JSON.stringify(r)).sort());
     expect(state.cap?.spentThisPeriod).toBe(5n * ADA);
     expect(state.merchants).toEqual([merchant.address]);
     // The protocol fee (minimum 1 tADA) reached the treasury.

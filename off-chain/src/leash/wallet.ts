@@ -50,10 +50,11 @@ import {
   type LeashScripts,
   leashScripts,
   LOVELACE_PER_ADA,
+  MAX_CLAUSES,
   type Rule,
   scriptHash,
 } from "./scripts.js";
-import { referenceScripts, type ScriptSource, source } from "./refs.js";
+import { publishedRules, referenceScripts, type ScriptSource, source } from "./refs.js";
 
 export type LeashProvider = IFetcher & ISubmitter;
 
@@ -161,13 +162,16 @@ export interface WalletState {
  */
 export async function readWallet(
   ctx: LeashContext,
-  rules: Rule[],
+  rules?: Rule[],
   now = Date.now(),
 ): Promise<WalletState> {
   const s = leashScripts(ctx.deployment);
   const utxo = await walletUtxo(ctx, s);
   const onChain = decodeWalletDatum(utxo.output.plutusData!);
-  const matched = onChain.map((r) => ({ ...r, rule: rules.find((x) => s.ruleHash(x) === r.hash) ?? null }));
+  const known = rules
+    ? new Map(rules.map((r) => [s.ruleHash(r), r]))
+    : await publishedRules(ctx.provider, s);
+  const matched = onChain.map((r) => ({ ...r, rule: known.get(r.hash) ?? null }));
 
   const current = periodEnd(now, ctx.deployment.intervalMs);
   const caps = matched
@@ -445,7 +449,7 @@ async function adminParts(ctx: LeashContext, s: LeashScripts, ownerKeyHash: stri
 /** Replace the wallet's rules with `to`, in one `UpdatePermissions`. */
 export async function buildUpdateRules(
   ctx: LeashContext,
-  p: AdminInput & { from: Rule[]; to: Rule[] },
+  p: AdminInput & { from: Rule[]; to: Rule[]; /** Measurements only: skip the MAX_CLAUSES check. */ overClauseLimit?: boolean },
 ): Promise<BuiltTx> {
   const s = leashScripts(ctx.deployment);
   const builder = builderFor(ctx);
@@ -454,6 +458,9 @@ export async function buildUpdateRules(
   const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
   const refs = await referenceScripts(ctx.provider, s.limitsAddress);
 
+  if (p.to.length > MAX_CLAUSES && !p.overClauseLimit) {
+    throw new LeashError("admin", `At most ${MAX_CLAUSES} clauses: every payment runs all of them.`);
+  }
   const fromHashes = new Set(p.from.map((r) => s.ruleHash(r)));
   const toHashes = new Set(p.to.map((r) => s.ruleHash(r)));
   const added = p.to.filter((r) => !fromHashes.has(s.ruleHash(r)));
@@ -554,4 +561,14 @@ export async function buildDeposit(
     ],
     { payer: p.payer },
   );
+}
+
+/** The wallet's active rules, recovered from the chain (see `publishedRules`). */
+export async function activeRules(ctx: LeashContext): Promise<Rule[]> {
+  const state = await readWallet(ctx);
+  const missing = state.rules.filter((r) => r.rule === null);
+  if (missing.length) {
+    throw new LeashError("unknown", `${missing.length} rule(s) of this wallet have no published descriptor.`);
+  }
+  return state.rules.map((r) => r.rule!);
 }

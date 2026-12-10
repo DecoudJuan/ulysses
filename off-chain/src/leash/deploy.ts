@@ -145,7 +145,9 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
     {
       payer: owner,
       address: s.limitsAddress,
-      scripts: [s.wallet, s.admin, ...input.rules.map((r) => s.ruleScript(r))],
+      scripts: [s.wallet, s.admin],
+      rules: input.rules,
+      scriptsOf: s,
       send: input.send,
     },
   );

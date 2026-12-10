@@ -5,8 +5,9 @@
  *
  * Where the chain is read from, in order:
  *   1. INDEXER_URL set (a local devnet from `just -f devnet/Justfile dev`): Yaci.
- *   2. DEMETER_API_KEY set: Demeter's Blockfrost-compatible API.
- *   3. Otherwise: Koios, which needs no key.
+ *   2. BLOCKFROST_PROJECT_ID set: Blockfrost.
+ *   3. DEMETER_API_KEY set: Demeter's Blockfrost-compatible API.
+ *   4. Otherwise Koios, with KOIOS_API_KEY if set (higher limits) or without a key.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -34,7 +35,8 @@ export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string }
-  | { kind: "koios"; network: Network };
+  | { kind: "blockfrost-project"; projectId: string }
+  | { kind: "koios"; network: Network; token?: string };
 
 export interface LeashEnv {
   network: Network;
@@ -51,11 +53,15 @@ export function loadEnv(envFiles = ["../.env", ".env.local", ".env"]): LeashEnv 
   if (!(network in NETWORK_IDS)) throw new Error("CARDANO_NETWORK must be preview, preprod or mainnet");
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
   const demeterKey = (process.env.DEMETER_API_KEY ?? "").trim();
+  const blockfrostId = (process.env.BLOCKFROST_PROJECT_ID ?? "").trim();
+  const koiosToken = (process.env.KOIOS_API_KEY ?? "").trim();
   const provider: ProviderConfig = indexerUrl
     ? { kind: "yaci", url: indexerUrl, adminUrl: (process.env.YACI_ADMIN_URL ?? "").trim() || undefined }
-    : demeterKey
-      ? { kind: "blockfrost", url: demeterUrl(network, demeterKey) }
-      : { kind: "koios", network };
+    : blockfrostId
+      ? { kind: "blockfrost-project", projectId: blockfrostId }
+      : demeterKey
+        ? { kind: "blockfrost", url: demeterUrl(network, demeterKey) }
+        : { kind: "koios", network, token: koiosToken || undefined };
   return { network, networkId: NETWORK_IDS[network], provider };
 }
 
@@ -65,8 +71,12 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       return config.adminUrl ? new YaciProvider(config.url, config.adminUrl) : new YaciProvider(config.url);
     case "blockfrost":
       return new BlockfrostProvider(config.url);
-    case "koios":
-      return new KoiosProvider(config.network === "mainnet" ? "api" : config.network);
+    case "blockfrost-project":
+      return new BlockfrostProvider(config.projectId);
+    case "koios": {
+      const net = config.network === "mainnet" ? "api" : config.network;
+      return config.token ? new KoiosProvider(net, config.token) : new KoiosProvider(net);
+    }
   }
 }
 
