@@ -1,48 +1,42 @@
-/* Schibsted Grotesk ships from Google as one variable file covering the
-   whole weight axis; two @font-face blocks (400/800) pointing at the same
-   file mirrors exactly what Google's own served CSS does. Self-hosted
-   (not a Google Fonts <link>) so a flaky venue network can't blank the UI. */
 @font-face {
-  font-family: 'Schibsted Grotesk';
+  font-family: 'Instrument Sans';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 700;
   font-display: swap;
-  src: url('/fonts/SchibstedGrotesk-Variable.woff2') format('woff2');
+  src: url('/fonts/InstrumentSans-Variable.woff2') format('woff2');
 }
 @font-face {
-  font-family: 'Schibsted Grotesk';
+  font-family: 'JetBrains Mono';
   font-style: normal;
-  font-weight: 800;
+  font-weight: 400 500;
   font-display: swap;
-  src: url('/fonts/SchibstedGrotesk-Variable.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Martian Mono';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('/fonts/MartianMono-Regular.woff2') format('woff2');
+  src: url('/fonts/JetBrainsMono-Variable.woff2') format('woff2');
 }
 
 :root {
-  /* papel oscuro + sello de cobre (diseno-ui.md §4) — single dark theme,
-     no light variant: the palette is calibrated against this surface. */
-  --color-bg: #111113;
-  --color-surface: #1a1a1d;
-  --color-ink: #ece6dc;
-  --color-ink-dim: #a9a39a;
-  --color-line: #2e2c2a;
+  /* Matches the approved design reference's exact colors and type, minus
+     the glossy glass panels and the heaviest button glows — those two are
+     the only deliberate departures from it. */
+  --color-bg: #0a0807;
+  --color-ink: #f4efe8;
+  --color-ink-dim: rgba(244, 239, 232, 0.62);
+  --color-ink-faint: rgba(244, 239, 232, 0.4);
+  --color-line: rgba(255, 255, 255, 0.14);
+  --color-well: rgba(0, 0, 0, 0.32);
+  --color-surface: rgba(14, 11, 9, 0.9);
 
-  --color-copper: #c9834a;
-  --color-copper-bg: rgba(201, 131, 74, 0.12);
-  --color-copper-border: rgba(201, 131, 74, 0.5);
+  --color-accent: #4d7cff;
+  --color-accent-bg: rgba(77, 124, 255, 0.14);
 
-  --color-accepted: #7cc47a;
-  --color-rejected: #f0483e;
-  --color-paused: #e2b03a;
+  --color-accepted: #3ddc97;
+  --color-accepted-ink: #7cf0bd;
+  --color-rejected: #ff5a4f;
+  --color-rejected-ink: #ffa39b;
+  --color-paused: #ffc24a;
+  --color-paused-ink: #ffd98a;
 
-  --font-ui: 'Schibsted Grotesk', system-ui, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Martian Mono', ui-monospace, Consolas, monospace;
+  --font-ui: 'Instrument Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
 
   --text-xs: 13px;
   --text-sm: 15px;
@@ -56,18 +50,24 @@
   --space-4: 16px;
   --space-5: 24px;
 
-  --radius: 4px;
+  --radius: 14px;
+  --radius-sm: 10px;
   --border-width: 1px;
-  --row-height: 32px;
+  --row-height: 44px;
 
   --motion-fast: 150ms;
   --motion-base: 200ms;
   --motion-ease: ease-out;
 
-  font: var(--text-sm)/150% var(--font-ui);
+  font: 15px/150% var(--font-ui);
   color-scheme: dark;
   color: var(--color-ink-dim);
-  background: var(--color-bg);
+  background-color: var(--color-bg);
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(255, 184, 110, 0.18), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 62% 38%, rgba(77, 124, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 12% 85%, rgba(255, 150, 80, 0.08), transparent 70%);
+  background-attachment: fixed;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -78,10 +78,6 @@
   }
 }
 
-/* "Con prefers-reduced-motion: cambios de estado instantáneos y sin
-   animaciones" (diseno-ui.md §4). Covers CSS-driven motion; anything
-   driven by WAAPI/requestAnimationFrame (split-flap, hold-to-pause fill)
-   additionally checks matchMedia in JS, since this alone can't stop a JS loop. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -107,29 +103,34 @@ body {
   margin: 0;
 }
 
+a {
+  color: var(--color-ink);
+}
+a:hover {
+  color: var(--color-accent);
+}
+
 h1,
 h2,
 h3 {
   font-family: var(--font-ui);
-  font-weight: 500;
+  font-weight: 700;
   color: var(--color-ink);
 }
 
 h1 {
-  font-size: var(--text-lg);
-  letter-spacing: -0.4px;
+  font-size: 20px;
+  letter-spacing: -0.02em;
   margin: 0;
 }
 h2 {
-  font-size: var(--text-md);
-  line-height: 118%;
+  font-size: 16px;
   letter-spacing: -0.1px;
   margin: 0;
 }
 h3 {
-  /* Sentence case, no decorative uppercase (diseno-ui.md anti-slop #3) */
-  font-size: var(--text-xs);
-  letter-spacing: 0.01em;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--color-ink-dim);
   margin: 0 0 8px;
 }
@@ -138,7 +139,7 @@ p {
 }
 
 code,
-.counter,
+.num,
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -147,13 +148,19 @@ code,
 code,
 .mono {
   display: inline-flex;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   color: var(--color-ink);
 }
 
 code {
-  font-size: var(--text-sm);
-  line-height: 135%;
+  font-size: 14px;
   padding: 4px 8px;
-  background: var(--color-surface);
+  background: var(--color-well);
+}
+
+/* A plain, un-blurred "well": a recessed dark panel. Stands in for the
+   reference's .glass without the backdrop-filter blur/shine. */
+.well {
+  background: var(--color-well);
+  border: 1px solid var(--color-line);
 }

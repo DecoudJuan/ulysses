@@ -15,11 +15,9 @@ export function useUlyssesChat(ctx: {
   agentAddress: string;
   onWalletChange: (wallet: WalletState) => void;
   onHistoryChange?: () => void;
-  onClauseTriggered?: (
-    clause: UlyssesFailure,
-    detail: { to: string; lovelace: bigint; message: string; historyId: string },
-  ) => void;
+  onClauseTriggered?: (clause: UlyssesFailure) => void;
   onPaymentPhaseChange?: (inFlight: boolean) => void;
+  onPaymentSucceeded?: () => void;
   approvals: ReturnType<typeof useApprovalQueue>;
 }) {
   const chat = useChat({
@@ -44,6 +42,7 @@ export function useUlyssesChat(ctx: {
           onHistoryChange: ctx.onHistoryChange,
           onClauseTriggered: ctx.onClauseTriggered,
           onPaymentPhaseChange: ctx.onPaymentPhaseChange,
+          onPaymentSucceeded: ctx.onPaymentSucceeded,
         },
       );
       if (result.errorText !== undefined) {

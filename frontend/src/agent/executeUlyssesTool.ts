@@ -46,16 +46,15 @@ export interface ToolExecutionContext {
   onWalletChange: (wallet: WalletState) => void;
   onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => void;
   onHistoryChange?: () => void;
-  // historyId lets the rejection choreography find the row it just appended
-  // (data-history-row={historyId}) without a second lookup.
-  onClauseTriggered?: (
-    clause: UlyssesFailure,
-    detail: { to: string; lovelace: bigint; message: string; historyId: string },
-  ) => void;
+  onClauseTriggered?: (clause: UlyssesFailure) => void;
   // Drives the agent dot-matrix's "pagando" state — true for the span of a
   // real build+sign+submit, never set for a precheck-only rejection (no
   // payment was ever in flight for those).
   onPaymentPhaseChange?: (inFlight: boolean) => void;
+  // Drives the dot-matrix's brief "feliz" state after a payment actually
+  // goes through — called only on success, never on rejection (that's
+  // onClauseTriggered's job).
+  onPaymentSucceeded?: () => void;
 }
 
 export interface ToolExecutionResult {
@@ -96,9 +95,8 @@ function reject(
   lovelace: bigint,
   message: string,
 ): ToolExecutionResult {
-  const historyId = `rej-${Date.now().toString(16)}`;
   appendHistory({
-    id: historyId,
+    id: `rej-${Date.now().toString(16)}`,
     at: Date.now(),
     kind: "rejected",
     to,
@@ -107,7 +105,7 @@ function reject(
     message,
   });
   ctx.onHistoryChange?.();
-  ctx.onClauseTriggered?.(clause, { to, lovelace, message, historyId });
+  ctx.onClauseTriggered?.(clause);
   return { errorText: `${clauseLabel(clause)}: ${message}` };
 }
 
@@ -211,6 +209,7 @@ async function payServiceViaX402(
     ctx.onHistoryChange?.();
     trackConfirmation(ctx, result.txHash);
     ctx.onWalletChange(await readWallet(ctx.ulyssesCtx));
+    if (result.outcome === "paid") ctx.onPaymentSucceeded?.();
   }
 
   if (result.outcome === "unsettled") {
@@ -367,13 +366,13 @@ export async function runPayment(
 
     const wallet = await readWallet(ctx.ulyssesCtx, rules);
     ctx.onWalletChange(wallet);
+    ctx.onPaymentSucceeded?.();
     return { output: { status: "sent", txHash: built.txHash } };
   } catch (err) {
     const clause = err instanceof UlyssesError ? err.reason : "unknown";
     const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error desconocido.";
-    const historyId = `rej-${Date.now().toString(16)}`;
     appendHistory({
-      id: historyId,
+      id: `rej-${Date.now().toString(16)}`,
       at: Date.now(),
       kind: "rejected",
       to,
@@ -381,7 +380,7 @@ export async function runPayment(
       clause,
       message,
     });
-    ctx.onClauseTriggered?.(clause, { to, lovelace, message, historyId });
+    ctx.onClauseTriggered?.(clause);
     return { errorText: `${clauseLabel(clause)}: ${message}` };
   } finally {
     endPay();
