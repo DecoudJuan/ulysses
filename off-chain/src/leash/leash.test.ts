@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+
+import { hasBundledBlueprint } from "./blueprint.js";
+import { feeFor, type LeashDeployment, leashScripts } from "./scripts.js";
+import { periodEnd, precheckPayment, type WalletState } from "./wallet.js";
+
+const addr = (n: number) =>
+  // Any valid preprod key address works for hashing; these only differ in the key.
+  [
+    "addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24",
+    "addr_test1qzkssgdmmp9n63tp2f8mrs9kwzmw0q2fwg90xrhxacpurc3ghs4nt57y3r23kwx8hkkwlhumhucls5vw8hahxvmq0w5sgu2q9k",
+  ][n]!;
+
+const deployment: LeashDeployment = {
+  owners: ["33".repeat(28)],
+  ownerThreshold: 1,
+  agentKeyHash: "44".repeat(28),
+  recoveryAddress: addr(0),
+  capMenuAda: [5, 10, 20],
+  intervalMs: 3_600_000,
+  applyDelayMs: 60_000,
+  networkId: 0,
+  settingsSeed: { txHash: "aa".repeat(32), outputIndex: 0 },
+  limitsSeed: { txHash: "bb".repeat(32), outputIndex: 0 },
+  walletSeed: { txHash: "cc".repeat(32), outputIndex: 1 },
+};
+
+const state = (over: Partial<WalletState> = {}): WalletState => ({
+  lovelace: 100_000_000n,
+  cap: { lovelace: 20_000_000n, spentThisPeriod: 5_000_000n, periodEnd: 0 },
+  merchants: [addr(1)],
+  frozen: false,
+  bigPaymentThreshold: 10_000_000n,
+  rules: [],
+  ...over,
+});
+
+describe("leash scripts", () => {
+  it.runIf(hasBundledBlueprint())("derives the same hashes from the same deployment", () => {
+    const a = leashScripts(deployment);
+    const b = leashScripts(deployment);
+    expect(a.walletHash).toBe(b.walletHash);
+    expect(a.capMenu.map((c) => c.hash)).toEqual(b.capMenu.map((c) => c.hash));
+    expect(new Set(a.capMenu.map((c) => c.hash)).size).toBe(3);
+  });
+
+  it.runIf(hasBundledBlueprint())("gives each merchant list its own rule hash", () => {
+    const s = leashScripts(deployment);
+    const one = s.ruleHash({ kind: "merchants", merchants: [addr(1)] });
+    const frozen = s.ruleHash({ kind: "merchants", merchants: [] });
+    expect(one).not.toBe(frozen);
+  });
+
+  it.runIf(hasBundledBlueprint())("changes the wallet when the seed changes", () => {
+    const other = { ...deployment, walletSeed: { ...deployment.walletSeed, outputIndex: 2 } };
+    expect(leashScripts(other).walletHash).not.toBe(leashScripts(deployment).walletHash);
+  });
+});
+
+describe("protocol fee", () => {
+  const fee = { bps: 30, minLovelace: 1_000_000, address: addr(0) };
+  it("charges the minimum on small payments", () => {
+    expect(feeFor(5_000_000n, fee)).toBe(1_000_000n);
+  });
+  it("charges 0.3 % on large payments", () => {
+    expect(feeFor(1_000_000_000n, fee)).toBe(3_000_000n);
+  });
+});
+
+describe("periods", () => {
+  it("ends on the next multiple of the interval", () => {
+    expect(periodEnd(3_600_000, 3_600_000)).toBe(7_200_000);
+    expect(periodEnd(3_599_999, 3_600_000)).toBe(3_600_000);
+  });
+});
+
+describe("precheckPayment names the clause that will stop a payment", () => {
+  const agentAddress = addr(0);
+  it("accepts a payment within the rules", () => {
+    expect(precheckPayment(state(), { to: addr(1), lovelace: 5_000_000n, agentAddress })).toBeNull();
+  });
+  it("frozen", () => {
+    expect(precheckPayment(state({ frozen: true }), { to: addr(1), lovelace: 1_000_000n, agentAddress })).toBe("frozen");
+  });
+  it("self payment", () => {
+    expect(precheckPayment(state({ merchants: [addr(0)] }), { to: addr(0), lovelace: 1_000_000n, agentAddress })).toBe("self");
+  });
+  it("unlisted merchant", () => {
+    expect(precheckPayment(state({ merchants: [] }), { to: addr(1), lovelace: 1_000_000n, agentAddress })).toBe("merchant");
+  });
+  it("over the cap", () => {
+    expect(precheckPayment(state(), { to: addr(1), lovelace: 16_000_000n, agentAddress })).toBe("cap");
+  });
+  it("big payment without approval", () => {
+    expect(precheckPayment(state({ cap: null }), { to: addr(1), lovelace: 15_000_000n, agentAddress })).toBe("approval");
+    expect(
+      precheckPayment(state({ cap: null }), { to: addr(1), lovelace: 15_000_000n, agentAddress, ownerSigned: true }),
+    ).toBeNull();
+  });
+});

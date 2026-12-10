@@ -1,0 +1,145 @@
+{
+  "network": "preprod",
+  "deployedAt": "2026-12-10T14:26:31.425Z",
+  "deployment": {
+    "owners": [
+      "b655533883d4f0b931c415434572281efe33d7d01e12a74121c5e043",
+      "ad0821bbd84b3d4561524fb1c0b670b6e78149720af30ee6ee03c1e2"
+    ],
+    "ownerThreshold": 1,
+    "agentKeyHash": "7625451eca38c852044a06af1282f7775beadcbf8a0dd1d53b35b566",
+    "recoveryAddress": "addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24",
+    "capMenuAda": [
+      5,
+      10,
+      20,
+      40,
+      80
+    ],
+    "intervalMs": 3600000,
+    "applyDelayMs": 60000,
+    "protocol": {
+      "seed": {
+        "txHash": "49abd663fd22c5c737a82e5b4e08855aa17ad03a20c10efe307cece8bcd76be1",
+        "outputIndex": 2
+      },
+      "authKeyHash": "152d708f7b3060fa5a0d6f56e7a0a89a5334c535428d44ba739a6dce",
+      "applyDelayMs": 3600000,
+      "fee": {
+        "bps": 30,
+        "minLovelace": 1000000,
+        "address": "addr_test1qq2j6uy00vcxp7j6p4h4deaq4zd9xdx9x4pg6396wwdxmnkwxd8ccjj4ucwv5m83xvgelldr48zkpgdf94g6nz03qhvq3jdqus"
+      }
+    },
+    "networkId": 0,
+    "settingsSeed": {
+      "txHash": "49abd663fd22c5c737a82e5b4e08855aa17ad03a20c10efe307cece8bcd76be1",
+      "outputIndex": 0
+    },
+    "limitsSeed": {
+      "txHash": "5a78f8872ae45842696c1db6035cce210f466fb545664ad5e0a41a33eb6aa921",
+      "outputIndex": 1
+    },
+    "walletSeed": {
+      "txHash": "5a78f8872ae45842696c1db6035cce210f466fb545664ad5e0a41a33eb6aa921",
+      "outputIndex": 2
+    }
+  },
+  "rules": [
+    {
+      "kind": "cap",
+      "ada": 20
+    },
+    {
+      "kind": "merchants",
+      "merchants": [
+        "addr_test1qp8lathmmah0zjjyyrtapqeqzlatml4p5ywxqxkz6kke4klcprsrl7ddj6sgx2mjue69v9hgkax3zurp5jrfwhd32sjqc8ak0q",
+        "addr_test1qqjdwfhmac78p5cza7qta6c09xsssmmyxwsvz3jyc7we2awfuqtarfk7q6dmmdmaxhy7dz9x2e7re9erpp9g3s3gup3qcan7lt",
+        "addr_test1qqhlltuz4r9zxqsvhq3ftpyd4v2mj2v0wm70ekavnj2fl3zxnz4p4w7kcgks9pspsnuuprsjrzdt3a8l2g2vfh3ea80qzac90s"
+      ]
+    },
+    {
+      "kind": "bigPayment",
+      "thresholdAda": 10
+    },
+    {
+      "kind": "fee"
+    }
+  ],
+  "merchants": {
+    "clima-api": "addr_test1qp8lathmmah0zjjyyrtapqeqzlatml4p5ywxqxkz6kke4klcprsrl7ddj6sgx2mjue69v9hgkax3zurp5jrfwhd32sjqc8ak0q",
+    "datos-api": "addr_test1qqjdwfhmac78p5cza7qta6c09xsssmmyxwsvz3jyc7we2awfuqtarfk7q6dmmdmaxhy7dz9x2e7re9erpp9g3s3gup3qcan7lt",
+    "gpu-api": "addr_test1qqhlltuz4r9zxqsvhq3ftpyd4v2mj2v0wm70ekavnj2fl3zxnz4p4w7kcgks9pspsnuuprsjrzdt3a8l2g2vfh3ea80qzac90s"
+  },
+  "roles": {
+    "ownerAddress": "addr_test1qzm925ecs020pwf3cs25x3tj9q00uv7h6q0p9f6py8z7qsm82p983553ptsdthgu0t28shmlssuykjqe6xqx68z0526qrlgs9h",
+    "laceOwnerAddress": "addr_test1qzkssgdmmp9n63tp2f8mrs9kwzmw0q2fwg90xrhxacpurc3ghs4nt57y3r23kwx8hkkwlhumhucls5vw8hahxvmq0w5sgu2q9k",
+    "agentAddress": "addr_test1qpmz23g7eguvs5syfgr27y5z7am4h6kuh79qm5w48v6m2eng952fr36mzd3pmm8xyyevlvujh03jz842y68lu308dvsqy5x60y",
+    "treasuryAddress": "addr_test1qq2j6uy00vcxp7j6p4h4deaq4zd9xdx9x4pg6396wwdxmnkwxd8ccjj4ucwv5m83xvgelldr48zkpgdf94g6nz03qhvq3jdqus",
+    "recoveryAddress": "addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24"
+  },
+  "scripts": {
+    "walletAddress": "addr_test1wpped3aqurzq0aqlymegqxjjrd7vk9a2g3et90k2u5wg73cqck99a",
+    "walletPolicy": "4396c7a0e0c407f41f26f2801a521b7ccb17aa4472b2becae51c8f47",
+    "settingsPolicy": "3ddfb4e2b13e278a159d225769c55307638e83c7b92c9ad6cc9821d4",
+    "settingsAddress": "addr_test1wq7ald8zkylz0zs4n539w6w92vrk8r5rc7ujexkkejvzr4qmrp2pa",
+    "limitsPolicy": "f2effca6814c8fa1c2ef55a4ea07aa4d1a3e4042990abbe329b8953d",
+    "limitsAddress": "addr_test1wrewll9xs9xglgwzaa26f6s84fx350jqg2vs4wlr9xuf20gqmstpa",
+    "leashAdmin": "e224712b2d45c8d72123455323ca786943d11452b2086db1591655a2",
+    "capMenu": [
+      {
+        "ada": 5,
+        "hash": "b0953bf21b9556ac9c278a1c711885255feecceda637a8dd419e3aa2"
+      },
+      {
+        "ada": 10,
+        "hash": "cf897580b9f6c5975475c3d2b80d35d8749861c5df44a6c68257de1b"
+      },
+      {
+        "ada": 20,
+        "hash": "7c5e67aac86110567ce77602aee2646a96cbb4e52806ff3d47e3463a"
+      },
+      {
+        "ada": 40,
+        "hash": "457dca3990084b50b1c18050b2077e0cb77439d55d99f874b3d8cf4e"
+      },
+      {
+        "ada": 80,
+        "hash": "5a1b32914bf3357bfdc0c64f336f4924181c30a34fac8211c8caffb1"
+      }
+    ],
+    "rules": [
+      {
+        "rule": {
+          "kind": "cap",
+          "ada": 20
+        },
+        "hash": "7c5e67aac86110567ce77602aee2646a96cbb4e52806ff3d47e3463a"
+      },
+      {
+        "rule": {
+          "kind": "merchants",
+          "merchants": [
+            "addr_test1qp8lathmmah0zjjyyrtapqeqzlatml4p5ywxqxkz6kke4klcprsrl7ddj6sgx2mjue69v9hgkax3zurp5jrfwhd32sjqc8ak0q",
+            "addr_test1qqjdwfhmac78p5cza7qta6c09xsssmmyxwsvz3jyc7we2awfuqtarfk7q6dmmdmaxhy7dz9x2e7re9erpp9g3s3gup3qcan7lt",
+            "addr_test1qqhlltuz4r9zxqsvhq3ftpyd4v2mj2v0wm70ekavnj2fl3zxnz4p4w7kcgks9pspsnuuprsjrzdt3a8l2g2vfh3ea80qzac90s"
+          ]
+        },
+        "hash": "58f20e066df1547318ed4d6340b6e309eb65a902a094daa0edcdf50f"
+      },
+      {
+        "rule": {
+          "kind": "bigPayment",
+          "thresholdAda": 10
+        },
+        "hash": "9201eb91bf085e9d22bb128007a65ef9ab4e4aaafd43031c499bc4d1"
+      },
+      {
+        "rule": {
+          "kind": "fee"
+        },
+        "hash": "5e8c2c6771bc278682839cdfd6bb0386b47870c916cefee04b044402"
+      }
+    ]
+  }
+}

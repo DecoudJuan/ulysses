@@ -40,7 +40,7 @@ Built for the Cardano DevX Hackathon 2026 with
 | Validators (`merchant_only`, `leash_admin`, `leash_limits`, `protocol_fee`, `big_payment_approval`) | done, unit and property tests |
 | Off-chain builders (create, pay, change rules, freeze, close, deposit) | done |
 | End-to-end test on a Yaci devnet (every attack in the spec) | passing |
-| Deploy on preprod | in progress |
+| Deploy on preprod | done (below) |
 | Frontend with the agent | in progress |
 
 ## How it works
@@ -54,6 +54,8 @@ points to the test proving each attack fails.
 | Leash validators | [`on-chain/validators/`](on-chain/validators/) (`merchant_only.ak`, `leash_admin.ak`, `leash_limits.ak`, `protocol_fee.ak`, `big_payment_approval.ak`) |
 | Shared helpers and test fixtures | [`on-chain/lib/leash/`](on-chain/lib/leash/) |
 | Transaction builders | [`off-chain/src/leash/`](off-chain/src/leash/) |
+| Terminal CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
+| Security model | [`SECURITY.md`](SECURITY.md) |
 | End-to-end test | [`off-chain/src/leash/leash.integration.test.ts`](off-chain/src/leash/leash.integration.test.ts) |
 
 ### What we reuse (not judged) and what is new
@@ -62,7 +64,7 @@ points to the test proving each attack fails.
 |---|---|
 | contracts-library smart wallet, Settings and `lovelace_spending_period_limit` (Aiken `v0.1.0`, `@contracts-library/meshjs` `0.2.0`) | Apache-2.0 |
 | `no_hidden_outflows` guard and the withdraw-0 helpers of the library | Apache-2.0 |
-| cardano-init scaffold (Justfiles, devnet harness, gift card example) | Apache-2.0 |
+| cardano-init scaffold (Justfiles, devnet harness) | Apache-2.0 |
 | MeshJS `@meshsdk/core` 2.0.1 | Apache-2.0 |
 | Aiken stdlib v4 and `aiken-lang/fuzz` v3 | Apache-2.0 |
 
@@ -70,8 +72,7 @@ New in this hackathon: the five Leash validators and their tests, the
 `off-chain/src/leash/` builders, the end-to-end test, the frontend and the
 agent.
 
-The cardano-init gift card example (`giftcard.ak`, `contract.ts`, `cli.ts`)
-is still in the tree as the scaffold left it.
+The cardano-init gift card example was removed: Leash replaces it.
 
 ## Quick start
 
@@ -92,7 +93,35 @@ when `DEMETER_API_KEY` is set (see `off-chain/.env.example`).
 
 ## Preprod deployment
 
-Script addresses and policy ids go here after the preprod deploy.
+Deployed on 2026-12-10 with `just -f off-chain/Justfile deploy-preprod`. Full record: [`deployments/preprod.json`](deployments/preprod.json).
+
+| Component | Address | Script hash / policy id |
+|---|---|---|
+| Leash wallet (smart wallet) | [addr_test1wpped3aqur…qck99a](https://preprod.cardanoscan.io/address/addr_test1wpped3aqurzq0aqlymegqxjjrd7vk9a2g3et90k2u5wg73cqck99a) | `4396c7a0e0c407f41f26f2801a521b7ccb17aa4472b2becae51c8f47` |
+| Wallet config (Settings) | [addr_test1wq7ald8zky…mrp2pa](https://preprod.cardanoscan.io/address/addr_test1wq7ald8zkylz0zs4n539w6w92vrk8r5rc7ujexkkejvzr4qmrp2pa) | `3ddfb4e2b13e278a159d225769c55307638e83c7b92c9ad6cc9821d4` |
+| Factory limits + reference scripts (`leash_limits`) | [addr_test1wrewll9xs9…qmstpa](https://preprod.cardanoscan.io/address/addr_test1wrewll9xs9xglgwzaa26f6s84fx350jqg2vs4wlr9xuf20gqmstpa) | `f2effca6814c8fa1c2ef55a4ea07aa4d1a3e4042990abbe329b8953d` |
+| `leash_admin` |  | `e224712b2d45c8d72123455323ca786943d11452b2086db1591655a2` |
+| Cap 5 tADA per hour (library `lovelace_spending_period_limit`) |  | `b0953bf21b9556ac9c278a1c711885255feecceda637a8dd419e3aa2` |
+| Cap 10 tADA per hour (library `lovelace_spending_period_limit`) |  | `cf897580b9f6c5975475c3d2b80d35d8749861c5df44a6c68257de1b` |
+| Cap 20 tADA per hour (library `lovelace_spending_period_limit`) |  | `7c5e67aac86110567ce77602aee2646a96cbb4e52806ff3d47e3463a` |
+| Cap 40 tADA per hour (library `lovelace_spending_period_limit`) |  | `457dca3990084b50b1c18050b2077e0cb77439d55d99f874b3d8cf4e` |
+| Cap 80 tADA per hour (library `lovelace_spending_period_limit`) |  | `5a1b32914bf3357bfdc0c64f336f4924181c30a34fac8211c8caffb1` |
+| Rule: merchants (clima-api, datos-api, gpu-api) |  | `58f20e066df1547318ed4d6340b6e309eb65a902a094daa0edcdf50f` |
+| Rule: bigPayment (above 10 tADA) |  | `9201eb91bf085e9d22bb128007a65ef9ab4e4aaafd43031c499bc4d1` |
+| Rule: fee (0.3 %, min 1 tADA) |  | `5e8c2c6771bc278682839cdfd6bb0386b47870c916cefee04b044402` |
+
+The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three merchants, approval above 10 tADA and the protocol fee. Recovery address: [addr_test1qzt8my4jz5…mckl24](https://preprod.cardanoscan.io/address/addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24).
+
+First payment on preprod: [7a53c9de…](https://preprod.cardanoscan.io/transaction/7a53c9dee38ddd9b8102870a9c65cf2b3c42772c8d9fdc753e84b85b289dc1a3) (1 tADA to clima-api plus the 1 tADA protocol fee).
+
+### From the terminal
+
+```bash
+just -f off-chain/Justfile status
+just -f off-chain/Justfile pay clima-api 1      # agent key (AGENT_MNEMONIC in off-chain/.env.local)
+just -f off-chain/Justfile freeze               # owner key (OWNER_MNEMONIC)
+just -f off-chain/Justfile cap 10
+```
 
 ## License
 

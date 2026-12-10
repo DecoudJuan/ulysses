@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: extractions/setup-just@v2
+
+      - name: Install Yaci DevKit (devnet for the end-to-end tests)
+        run: npm install -g @bloxbean/yaci-devkit
+
+      - name: Build
+        run: just build
+
+      - name: Test (Aiken, off-chain, devnet end to end)
+        run: just test
+        env:
+          CARDANO_INIT_REQUIRE_DEVNET: "1"

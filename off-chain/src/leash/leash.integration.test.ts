@@ -9,7 +9,7 @@ import { config as loadDotenv } from "dotenv";
 import { type BuiltTx, deserializeAddress, MeshWallet, YaciProvider } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { hasBundledBlueprint } from "../contract.js";
+import { hasBundledBlueprint } from "./blueprint.js";
 import { resolveNetwork, waitForTx } from "../node.js";
 import { deployLeash, deployProtocol } from "./deploy.js";
 import type { LeashConfig, Rule } from "./scripts.js";
@@ -67,7 +67,6 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
         network: "preprod",
         networkId: 0,
         provider: { kind: "yaci", url: indexerUrl, adminUrl },
-        mnemonic: owner.words,
       },
       provider,
     );

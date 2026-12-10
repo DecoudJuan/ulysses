@@ -1,21 +1,12 @@
-# Off-chain component (MeshJS + contracts-library, beta) — GiftCard gated by
-# the Settings protocol's pause flag
+# Off-chain component (MeshJS + contracts-library, beta): Leash transaction
+# builders, the terminal CLI and the preprod deploy script.
 # Part of leash
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
-# range of @contracts-library/meshjs, whose Settings parts src/settings.ts
-# builds with a Mesh TxBuilder. Since 1.9.2, MeshWallet caches the wallet's
-# UTxOs for 10 s; a submit clears that cache as long as the wallet and the
-# contracts share one provider object (see src/node.ts). Otherwise a
-# transaction built right after another one spends UTxOs that one already
-# spent ("Unknown transaction input"). Re-run the devnet integration test
-# before bumping either package.
+# range of @contracts-library/meshjs. Re-run the devnet tests before bumping
+# either package.
 
-# Install dependencies only when needed — node_modules is missing, or
-# package.json changed since the last install. Keeps repeat runs fast and quiet
-# (no npm output at all when deps are already up to date).
-#`--no-fund --no-audit --loglevel=error` trims npm's noise when it does run.
-# Delete node_modules (or `just clean`) to force a fresh install.
+# Install dependencies only when node_modules is missing or package.json changed.
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
 
@@ -26,35 +17,33 @@ build: _install
 test: _install
     @npm run --silent test
 
-# Status: the loaded blueprint, env readiness and the current Settings value.
-dev: _install
-    npm run start
+# Wallet status: balance, cap left in this period, merchants, frozen.
+status: _install
+    @npx tsx src/cli.ts status
 
-# Launch the Settings instance (pause_protocol = false), owned by your wallet's
-# key, and save it to settings.json. Gift cards are bound to it. <delay> is the
-# minimum ms between proposing a change and applying it.
-settings-init delay="0": _install
-    npx tsx src/cli.ts settings-init {{delay}}
+# Pay a merchant (by name in deployments/<network>.json, or by address) as the
+# agent. Needs AGENT_MNEMONIC in .env.local. A payment that breaks a rule is
+# still sent to the builder, so you see the chain refuse it.
+pay merchant ada: _install
+    @npx tsx src/cli.ts pay {{merchant}} {{ada}}
 
-# Pause the protocol: propose pause_protocol = true, then apply it.
-pause: _install
-    npx tsx src/cli.ts pause
+# Owner actions (OWNER_MNEMONIC in .env.local), within the factory limits.
+freeze: _install
+    @npx tsx src/cli.ts freeze
 
-# Unpause the protocol: propose pause_protocol = false, then apply it.
-unpause: _install
-    npx tsx src/cli.ts unpause
+unfreeze: _install
+    @npx tsx src/cli.ts unfreeze
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
+cap ada: _install
+    @npx tsx src/cli.ts cap {{ada}}
 
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+close: _install
+    @npx tsx src/cli.ts close
+
+# Deploy the protocol fee and the demo wallet on preprod; writes
+# ../deployments/preprod.json. Keys stay in LEASH_KEYS_FILE (outside the repo).
+deploy-preprod: _install
+    @npx tsx scripts/deploy-preprod.ts
 
 clean:
     @rm -rf node_modules dist

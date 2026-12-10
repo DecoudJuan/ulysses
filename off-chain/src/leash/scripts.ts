@@ -25,8 +25,7 @@ import {
   spendingPeriodStateToData,
 } from "@contracts-library/meshjs";
 
-import { bundledBlueprint } from "../blueprint.generated.js";
-import { findValidator, type Blueprint } from "../contract.js";
+import { findValidator, getBlueprint } from "./blueprint.js";
 
 export const LEASH_LIMITS_TOKEN_NAME = stringToHex("leash-limits");
 export const LEASH_WALLET_TOKEN_NAME = stringToHex("leash-wallet");
@@ -107,13 +106,6 @@ export type Rule =
   | { kind: "bigPayment"; thresholdAda: number }
   | { kind: "fee" };
 
-function blueprint(): Blueprint {
-  if (bundledBlueprint === null) {
-    throw new Error("No blueprint bundled: run `just build` first.");
-  }
-  return bundledBlueprint as Blueprint;
-}
-
 function v3(code: string): PlutusScript {
   return { code, version: "V3" };
 }
@@ -132,7 +124,7 @@ function refToData(ref: Ref): Data {
 
 /** Every script of a deployment, plus helpers for rule scripts. */
 export function leashScripts(d: LeashDeployment) {
-  const bp = blueprint();
+  const bp = getBlueprint();
   const ownerAuth: Credential = { kind: "key", hash: d.owners[0]! };
 
   const settings = settingsScript({
