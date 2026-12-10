@@ -66,9 +66,11 @@ function App() {
   const ulyssesCtx = useMemo(() => (record ? makeUlyssesContext(record) : null), [record]);
   const agentAddress = agentKey.state.status === "ready" ? agentKey.state.address : null;
 
+  // Reading the wallet needs no key: an owner (or a visitor) sees its state
+  // even before an agent key is set up in this browser.
   useEffect(() => {
-    if (!ulyssesCtx || !agentAddress) return;
-    readWallet(ulyssesCtx).then(setWallet);
+    if (!ulyssesCtx) return;
+    readWallet(ulyssesCtx).then(setWallet).catch(() => undefined);
   }, [ulyssesCtx, agentAddress]);
 
   // A payment marked "sent" when the page last closed never got to resolve
