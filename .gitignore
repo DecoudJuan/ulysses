@@ -14,6 +14,12 @@ node_modules/
 # connection seam and is committed.
 off-chain/.env
 
+# Copied in at `just frontend` time from deployments/preprod.json
+frontend/public/deployments/
+
+# Playwright MCP test artifacts
+.playwright-mcp/
+
 # IDE
 .idea/
 .vscode/

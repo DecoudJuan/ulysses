@@ -1,0 +1,23 @@
+# Frontend component (Vite + React + MeshJS) — UI, LLM agent, and the owner
+# flows against the Leash smart wallet.
+# Part of leash. See AGENTS.md at the repo root for the interface contract.
+
+# Install dependencies only when needed — node_modules is missing, or
+# package.json changed since the last install.
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+build: _install
+    @npm run --silent build
+    @./scripts/check-no-secrets-in-dist.sh
+
+test: _install
+    @npm run --silent test
+
+# Dev server. Run `just -f ../Justfile frontend` from the repo root instead
+# if you want deployments/preprod.json copied in first.
+dev: _install
+    npm run dev
+
+clean:
+    @rm -rf node_modules dist

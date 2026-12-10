@@ -1,0 +1,74 @@
+import { useState } from "react";
+import type { useLeashChat } from "../agent/useLeashChat";
+
+type Chat = ReturnType<typeof useLeashChat>;
+
+export function ChatColumn({ chat }: { chat: Chat }) {
+  const [draft, setDraft] = useState("");
+  const busy = chat.status !== "ready";
+
+  return (
+    <section className="column chat-column">
+      <header className="column-header">
+        <h2>Agente</h2>
+      </header>
+      <div className="chat-log">
+        {chat.messages.length === 0 && (
+          <p className="muted small">Pedile algo al agente: por ejemplo "pagale 1 tADA a clima-api".</p>
+        )}
+        {chat.messages.map((message) => (
+          <div key={message.id} className={`chat-message chat-message-${message.role}`}>
+            {message.parts.map((part, i) => (
+              <ChatPart key={i} part={part} />
+            ))}
+          </div>
+        ))}
+        {chat.error && <p className="notice notice-error">{chat.error.message}</p>}
+      </div>
+      <form
+        className="chat-input"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!draft.trim()) return;
+          chat.sendMessage({ text: draft });
+          setDraft("");
+        }}
+      >
+        <input
+          type="text"
+          placeholder="Escribile al agente…"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          disabled={busy}
+        />
+        <button className="btn" type="submit" disabled={busy || !draft.trim()}>
+          {busy ? "Pagando…" : "Enviar"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function ChatPart({ part }: { part: { type: string; [key: string]: unknown } }) {
+  if (part.type === "text") {
+    return <p className="chat-text">{String(part.text)}</p>;
+  }
+  if (part.type.startsWith("tool-") || part.type === "dynamic-tool") {
+    const toolName = part.type === "dynamic-tool" ? String(part.toolName) : part.type.slice("tool-".length);
+    const state = String(part.state ?? "");
+    return (
+      <div className="chat-tool-call">
+        <span className="muted small">tool: {toolName}</span>
+        {state === "output-available" && (
+          <pre className="chat-tool-output small">
+            respuesta del servicio: {JSON.stringify(part.output, null, 0)}
+          </pre>
+        )}
+        {state === "output-error" && (
+          <p className="notice notice-error small">{String(part.errorText)}</p>
+        )}
+      </div>
+    );
+  }
+  return null;
+}
