@@ -113,10 +113,25 @@ fn has_menu_cap(datum: WalletDatum, menu: List<ScriptHash>) -> Bool {
   list.any(pairs.keys(datum.spenders), fn(hash) { list.has(menu, hash) })
 }
 
-/// Every required rule (e.g. the protocol fee) is still in the wallet.
+/// Every required rule is in the wallet (spenders or depositors), and every
+/// rule in the wallet comes from the factory menus.
 fn has_required(datum: WalletDatum, limits: LeashLimits) -> Bool {
-  let keys = pairs.keys(datum.spenders)
-  list.all(limits.required_rules, fn(hash) { list.has(keys, hash) })
+  let keys = list.concat(
+    pairs.keys(datum.spenders),
+    pairs.keys(datum.depositors),
+  )
+  and {
+    list.all(limits.required_rules, fn(hash) { list.has(keys, hash) }),
+    list.all(
+      keys,
+      fn(hash) {
+        list.has(limits.cap_menu, hash) || list.has(limits.rule_menu, hash) || list.has(
+          limits.required_rules,
+          hash,
+        )
+      },
+    ),
+  }
 }
 
 /// Every menu cap removed by this update has not spent anything in the current
@@ -416,6 +431,21 @@ test cannot_remove_required_rule() fail {
       reference_inputs: [limits_input(with_fee)],
     },
   )
+}
+
+test cannot_add_a_rule_outside_the_menu() fail {
+  // F2: a stolen owner key adds a rule that never lets anything through and
+  // refuses to be unregistered: the wallet would be locked forever.
+  let brick: ScriptHash = #"b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+  run(update_tx(base(), [Pair(brick, stateless()), ..base()], [owner_key], now))
+}
+
+test cannot_add_an_unknown_depositor() fail {
+  let brick: ScriptHash = #"b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+  let old = wallet_datum(base())
+  let new = WalletDatum { ..old, depositors: [Pair(brick, stateless())] }
+  let tx = update_tx(base(), base(), [owner_key], now)
+  run(Transaction { ..tx, outputs: [wallet_output(ada(100), new)] })
 }
 
 test create_with_menu_cap_ok() {

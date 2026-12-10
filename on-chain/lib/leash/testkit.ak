@@ -163,6 +163,7 @@ pub fn test_limits() -> LeashLimits {
     wallet_token_name,
     cap_menu: menu(),
     required_rules: [],
+    rule_menu: [merchant_rule],
     recovery: recovery(),
   }
 }

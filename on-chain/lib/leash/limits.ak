@@ -23,9 +23,14 @@ pub type LeashLimits {
   /// must always carry at least one of them, so the largest entry is the ceiling
   /// of what the wallet can lose per period.
   cap_menu: List<ScriptHash>,
-  /// Rules the wallet must always carry (e.g. the protocol fee). Nobody can
-  /// remove them.
+  /// Rules the wallet must always carry (the protocol fee, the deposit rule),
+  /// in either map. Nobody can remove them.
   required_rules: List<ScriptHash>,
+  /// Every other rule an owner may add: the merchant list slots, the approval
+  /// thresholds. Nothing outside the cap menu, this menu and the required rules
+  /// can ever enter the wallet, so a stolen owner key cannot add a rule that
+  /// refuses to be removed and lock the wallet for good.
+  rule_menu: List<ScriptHash>,
   /// Where the funds go when the wallet is closed.
   recovery: Address,
 }

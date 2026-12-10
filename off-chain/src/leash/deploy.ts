@@ -35,6 +35,7 @@ import {
 import { guard } from "@meshsdk/core";
 
 import {
+  assignSlots,
   feeConfigData,
   initialRuleData,
   type ProtocolDeployment,
@@ -114,6 +115,7 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
   if (!limitsSeed || !walletSeed) throw new Error("The owner wallet needs at least two UTxOs");
   const deployment: LeashDeployment = { ...partial, limitsSeed: ref(limitsSeed), walletSeed: ref(walletSeed) };
   const s = leashScripts(deployment);
+  const rules = assignSlots([], input.rules);
   const isWalletSeed = (u: { txHash?: string; outputIndex?: number; input?: Ref }) => {
     const r = u.input ?? (u as Ref);
     return r.txHash === walletSeed.input.txHash && r.outputIndex === walletSeed.input.outputIndex;
@@ -130,7 +132,7 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
         }),
         output({
           address: s.limitsAddress,
-          value: { lovelace: 3_000_000n, [s.limitsUnit]: 1n },
+          value: { lovelace: 6_000_000n, [s.limitsUnit]: 1n },
           datum: { type: "inline", data: s.limitsDatum },
         }),
         registerWithdrawalScript(s.admin),
@@ -145,9 +147,7 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
     {
       payer: owner,
       address: s.limitsAddress,
-      scripts: [s.wallet, s.admin],
-      rules: input.rules,
-      scriptsOf: s,
+      scripts: [s.wallet, s.admin, s.depositScript, ...rules.map((r) => s.ruleScript(r))],
       send: input.send,
     },
   );
@@ -166,7 +166,8 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
         // datum: its fixed 1.5 tADA is below the min-UTxO once a wallet has
         // three or more rules.
         invoke(source(s.admin, refs)),
-        input.rules.map((r) => register(s.ruleScript(r), refs)),
+        rules.map((r) => register(s.ruleScript(r), refs)),
+        register(s.depositScript, refs),
         mint.plutus({
           script: source(s.wallet, refs),
           redeemer: { data: (tx) => walletMintRedeemer(tx.output("wallet")) },
@@ -180,8 +181,8 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
           datum: {
             type: "inline",
             data: walletDatumToData({
-              spenders: input.rules.map((r) => ({ scriptHash: s.ruleHash(r), data: initialRuleData(r) })),
-              depositors: [],
+              spenders: rules.map((r) => ({ scriptHash: s.ruleHash(r), data: initialRuleData(r) })),
+              depositors: [{ scriptHash: s.depositHash, data: 0 }],
             }),
           },
         }),

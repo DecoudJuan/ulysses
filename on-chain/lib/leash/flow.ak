@@ -7,7 +7,7 @@
 use aiken/collection/list
 use cardano/address.{Address, Credential, VerificationKey}
 use cardano/assets.{AssetName, Assets}
-use cardano/transaction.{Output, Transaction}
+use cardano/transaction.{NoDatum, Output, Transaction}
 use contracts_library/smart_wallet/checks.{sum_at_credential}
 
 /// What the wallet loses in this transaction, per asset: the value of its
@@ -28,7 +28,9 @@ pub fn wallet_outflow(
 }
 
 /// Total value of the outputs sent to one of `addresses`. Outputs at the wallet's
-/// own payment credential never count, even if the wallet address is listed.
+/// own payment credential never count, even if the wallet address is listed,
+/// and neither do outputs carrying a datum or a reference script: a payment to
+/// a script merchant with a datum naming someone else could be claimed by them.
 pub fn paid_to(
   outputs: List<Output>,
   wallet: Credential,
@@ -38,10 +40,12 @@ pub fn paid_to(
     outputs,
     assets.zero,
     fn(output, acc) {
-      if output.address.payment_credential != wallet && list.has(
-        addresses,
-        output.address,
-      ) {
+      if and {
+        output.address.payment_credential != wallet,
+        output.datum == NoDatum,
+        output.reference_script == None,
+        list.has(addresses, output.address),
+      } {
         assets.merge(acc, output.value)
       } else {
         acc
@@ -73,6 +77,19 @@ pub fn only_key_inputs_besides(self: Transaction, wallet: Credential) -> Bool {
         VerificationKey(_) -> True
         _ -> False
       }
+    },
+  )
+}
+
+/// Only ADA leaves the wallet: no other asset has a positive outflow. Leash
+/// budgets are in ADA (the caps, the approval threshold and the fee measure
+/// lovelace), so tokens must not be able to leave around them.
+pub fn ada_only_outflow(outflow: Assets) -> Bool {
+  list.all(
+    assets.flatten(outflow),
+    fn(triple) {
+      let (policy, _, quantity) = triple
+      policy == assets.ada_policy_id || quantity <= 0
     },
   )
 }

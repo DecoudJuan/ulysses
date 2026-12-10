@@ -6,15 +6,22 @@
 //// agent's own change output does not need to be allowed and the agent still
 //// cannot pay itself. See `spec/leash.md` §4.
 ////
-//// Freezing a wallet is adding a second instance with an empty merchant list:
-//// rules compose with AND, so nothing can leave until it is removed.
+//// The merchant list lives in the rule's own data in the wallet datum, not in a
+//// parameter, so the script hash of each instance is known when the wallet is
+//// created and the factory limits can list it in their rule menu. A wallet has
+//// three instances (`slot` 0, 1, 2): one active, one to freeze (an empty
+//// list: rules compose with AND, so nothing can leave) and one to switch to a
+//// new merchant list in a single update.
 
+use aiken/collection/list
 use aiken/fuzz
 use cardano/address.{Address, Credential, Script, VerificationKey}
 use cardano/assets.{AssetName}
 use cardano/certificate.{Certificate, RegisterCredential, UnregisterCredential}
 use cardano/governance.{NicePoll, ProposalProcedure}
-use cardano/transaction.{NoDatum, Output, Transaction}
+use cardano/transaction.{
+  InlineDatum, Input, NoDatum, Output, Transaction, placeholder,
+}
 use contracts_library/smart_wallet/withdrawal
 use contracts_library/smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
   no_hidden_outflows,
@@ -29,7 +36,7 @@ use leash/testkit.{
 validator merchant_only(
   wallet: Credential,
   wallet_token_name: AssetName,
-  merchants: List<Address>,
+  slot: Int,
 ) {
   publish(_redeemer: Data, certificate: Certificate, self: Transaction) {
     withdrawal.reference_publish(
@@ -38,27 +45,41 @@ validator merchant_only(
       wallet,
       wallet_token_name,
       withdrawal.Spender,
-      withdrawal.stateless_data_valid,
+      fn(data) { slot >= 0 && merchants_valid(data) },
     )
   }
 
   withdraw(_redeemer: Data, account: Credential, self: Transaction) {
     expect Script(own_hash) = account
-    withdrawal.reference_withdraw(
+    let data_in = withdrawal.own_withdrawal_data_in(
       self,
       wallet,
       wallet_token_name,
       own_hash,
-      withdrawal.Spender,
-      fn(tx) {
-        merchants_cover_outflow(tx, wallet, wallet_token_name, merchants)
-      },
     )
+    let data_out = withdrawal.own_withdrawal_data(
+      self,
+      wallet,
+      wallet_token_name,
+      own_hash,
+    )
+    expect merchants: List<Address> = data_in
+    and {
+      // A spend never rewrites the list; only an owner's update can.
+      data_out == data_in,
+      merchants_cover_outflow(self, wallet, wallet_token_name, merchants),
+    }
   }
 
   else(_) {
     fail
   }
+}
+
+/// The rule's data is a list of addresses.
+pub fn merchants_valid(data: Data) -> Bool {
+  expect _merchants: List<Address> = data
+  True
 }
 
 /// The rule itself, exposed for tests and property tests.
@@ -87,14 +108,33 @@ pub fn merchants_cover_outflow(
 // --------------------------------- TESTS --------------------------------------
 // Attack numbers (A1, A2, ...) match the table in spec/leash.md §7.
 
+/// Run the rule with `merchants` as its data on both wallet legs.
 fn check(merchants: List<Address>, tx: Transaction) -> Bool {
+  let data: Data = merchants
+  let with_data = fn(output: Output) {
+    if output.address == wallet_address() {
+      Output {
+        ..output,
+        datum: InlineDatum(wallet_datum([Pair(rule_hash, data)])),
+      }
+    } else {
+      output
+    }
+  }
   merchant_only.withdraw(
     testkit.wallet(),
     testkit.wallet_token_name,
-    merchants,
+    0,
     stateless(),
     Script(rule_hash),
-    tx,
+    Transaction {
+      ..tx,
+      inputs: list.map(
+        tx.inputs,
+        fn(i) { Input { ..i, output: with_data(i.output) } },
+      ),
+      outputs: list.map(tx.outputs, with_data),
+    },
   )
 }
 
@@ -240,6 +280,26 @@ test rejects_cert_deposit_leak() fail {
   )
 }
 
+test payment_with_datum_does_not_count() fail {
+  // F4: a script merchant paid with a datum naming the attacker.
+  let attacker_datum: Data = attacker_key
+  check(
+    [merchant()],
+    spend_tx(
+      ada(100),
+      ada(90),
+      [
+        Output {
+          ..pay(merchant(), ada(10)),
+          datum: InlineDatum(attacker_datum),
+        },
+        pay(agent(), ada(4)),
+      ],
+      ada(5),
+    ),
+  )
+}
+
 test wallet_address_never_counts_as_merchant() fail {
   check(
     [wallet_address()],
@@ -251,42 +311,56 @@ test frozen_wallet_rejects_any_payment() fail {
   check([], honest_payment())
 }
 
-test rejects_rewritten_rule_data() fail {
+test rejects_rewritten_merchant_list() fail {
+  // The agent cannot add itself to the list during a spend.
   let tx = honest_payment()
-  let tampered: Data = 1
-  expect [wallet_in, ..rest_in] = tx.inputs
-  expect [_, ..rest_out] = tx.outputs
-  check(
-    [merchant()],
+  let before: Data = [merchant()]
+  let after: Data = [merchant(), agent()]
+  merchant_only.withdraw(
+    testkit.wallet(),
+    testkit.wallet_token_name,
+    0,
+    stateless(),
+    Script(rule_hash),
     Transaction {
       ..tx,
-      inputs: [wallet_in, ..rest_in],
+      inputs: [
+        input(
+          0,
+          wallet_output(ada(100), wallet_datum([Pair(rule_hash, before)])),
+        ),
+        ..list.drop(tx.inputs, 1)
+      ],
       outputs: [
-        wallet_output(ada(90), wallet_datum([Pair(rule_hash, tampered)])),
-        ..rest_out
+        wallet_output(ada(90), wallet_datum([Pair(rule_hash, after)])),
+        ..list.drop(tx.outputs, 1)
       ],
     },
   )
 }
 
-test publish_accepts_canonical_data() {
-  let tx = honest_payment()
+test publish_accepts_a_merchant_list() {
+  let list_data: Data = [merchant()]
   merchant_only.publish(
     testkit.wallet(),
     testkit.wallet_token_name,
-    [merchant()],
+    0,
     stateless(),
     RegisterCredential { credential: Script(rule_hash), deposit: Never },
-    Transaction { ..tx, inputs: [] },
+    Transaction {
+      ..placeholder,
+      outputs: [
+        wallet_output(ada(5), wallet_datum([Pair(rule_hash, list_data)])),
+      ],
+    },
   )
 }
 
 test publish_rejects_unregister_while_listed() fail {
-  // The rule stays in the wallet datum, so it cannot be unregistered.
   merchant_only.publish(
     testkit.wallet(),
     testkit.wallet_token_name,
-    [merchant()],
+    0,
     stateless(),
     UnregisterCredential { credential: Script(rule_hash), refund: Never },
     honest_payment(),

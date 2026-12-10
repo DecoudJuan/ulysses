@@ -14,7 +14,15 @@ import { resolveNetwork, waitForTx } from "../node.js";
 import { buildApplyAgent, buildProposeAgent, readAgentKey } from "./agent-key.js";
 import { deployLeash, deployProtocol } from "./deploy.js";
 import type { LeashConfig, Rule } from "./scripts.js";
-import { activeRules, buildClose, buildPay, buildUpdateRules, type LeashContext, readWallet } from "./wallet.js";
+import {
+  activeRules,
+  buildClose,
+  buildDeposit,
+  buildPay,
+  buildUpdateRules,
+  type LeashContext,
+  readWallet,
+} from "./wallet.js";
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -115,6 +123,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
       agentKeyHash: agent.keyHash,
       recoveryAddress: recovery.address,
       capMenuAda: [5, 10, 20, 40, 80],
+      bigPaymentMenuAda: [3, 10],
       intervalMs: 86_400_000,
       applyDelayMs: 0,
     };
@@ -142,7 +151,11 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     await send(await pay(merchant.address, 5n));
     let state = await readWallet(ctx, rules);
     // Any client can rebuild the rules from the chain alone (issue #15).
-    expect((await activeRules(ctx)).map((r) => JSON.stringify(r)).sort()).toEqual(rules.map((r) => JSON.stringify(r)).sort());
+    const strip = (r: Rule) => JSON.stringify(r.kind === "merchants" ? { kind: r.kind, merchants: r.merchants } : r);
+    expect((await activeRules(ctx)).map(strip).sort()).toEqual(rules.map(strip).sort());
+
+    // F3: only an owner can deposit (no-op or junk deposits would block the wallet).
+    await expect(buildDeposit(ctx, { payer: agent.wallet, lovelace: 2n * ADA })).rejects.toThrow();
     expect(state.cap?.spentThisPeriod).toBe(5n * ADA);
     expect(state.merchants).toEqual([merchant.address]);
     // The protocol fee (minimum 1 tADA) reached the treasury.

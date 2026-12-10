@@ -65,14 +65,3 @@ reject id: _install
 rules: _install
     @npx tsx src/cli.ts rules
 
-# Publish the descriptors of the current rules next to their reference scripts (owner pays).
-publish-rules: _install
-    @npx tsx src/cli.ts publish-rules
-
-# MCP server over stdio, for Claude Desktop or any MCP client (agent key only).
-mcp: _install
-    @npx tsx src/mcp.ts
-
-# Start the MCP server like a client would and pay clima-api 1 tADA through it.
-mcp-smoke: _install
-    @npx tsx scripts/mcp-smoke.ts

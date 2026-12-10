@@ -96,7 +96,13 @@ export interface LeashConfig {
   applyDelayMs: number;
   /** The protocol fee, required by the factory limits when present. */
   protocol?: ProtocolDeployment;
+  /** The approval thresholds the owner may pick, in whole ADA (default 5, 10, 20, 50). */
+  bigPaymentMenuAda?: number[];
 }
+
+/** Merchant list instances per wallet: active, freeze, and one to switch lists. */
+export const MERCHANT_SLOTS = [0, 1, 2] as const;
+export const DEFAULT_BIG_PAYMENT_MENU_ADA = [5, 10, 20, 50];
 
 /** A deployed wallet: its config plus the one-shot seeds that fix its hashes. */
 export interface LeashDeployment extends LeashConfig {
@@ -109,7 +115,8 @@ export interface LeashDeployment extends LeashConfig {
 /** One clause of the wallet, as the app describes it. */
 export type Rule =
   | { kind: "cap"; ada: number }
-  | { kind: "merchants"; merchants: string[] }
+  /** `slot` is the instance (0, 1 or 2); the builders assign it when missing. */
+  | { kind: "merchants"; merchants: string[]; slot?: number }
   | { kind: "bigPayment"; thresholdAda: number }
   | { kind: "fee" };
 
@@ -171,18 +178,24 @@ export function leashScripts(d: LeashDeployment) {
       maxSpend: ada * LOVELACE_PER_ADA,
     });
 
-  const merchantScript = (merchants: string[]) =>
+  const merchantScript = (slot: number) =>
     v3(
       applyParamsToScript(
         findValidator(bp, "merchant_only.withdraw"),
-        [
-          credentialToData(walletCredential),
-          LEASH_WALLET_TOKEN_NAME,
-          merchants.map((m) => addressToData(m)),
-        ],
+        [credentialToData(walletCredential), LEASH_WALLET_TOKEN_NAME, slot],
         "Mesh",
       ),
     );
+
+  /** Deposits need an owner (the wallet's only depositor rule). */
+  const depositScript = v3(
+    applyParamsToScript(
+      findValidator(bp, "owner_deposit.withdraw"),
+      [credentialToData(walletCredential), LEASH_WALLET_TOKEN_NAME, d.owners, d.ownerThreshold],
+      "Mesh",
+    ),
+  );
+  const depositHash = scriptHash(depositScript);
 
   const bigPaymentScript = (thresholdAda: number) =>
     v3(
@@ -216,7 +229,8 @@ export function leashScripts(d: LeashDeployment) {
       case "cap":
         return capScript(rule.ada);
       case "merchants":
-        return merchantScript(rule.merchants);
+        if (rule.slot === undefined) throw new Error("Merchant rule without a slot: use assignSlots");
+        return merchantScript(rule.slot);
       case "bigPayment":
         return bigPaymentScript(rule.thresholdAda);
       case "fee":
@@ -225,6 +239,12 @@ export function leashScripts(d: LeashDeployment) {
   };
 
   const capMenu = d.capMenuAda.map((ada) => ({ ada, hash: scriptHash(capScript(ada)) }));
+  const bigPaymentMenu = (d.bigPaymentMenuAda ?? DEFAULT_BIG_PAYMENT_MENU_ADA).map((ada) => ({
+    ada,
+    hash: scriptHash(bigPaymentScript(ada)),
+  }));
+  const merchantSlots = MERCHANT_SLOTS.map((slot) => ({ slot, hash: scriptHash(merchantScript(slot)) }));
+  const feeHash = feePolicy ? scriptHash(feeScript()) : null;
 
   /** The `LeashLimits` datum stored by `leash_limits`. */
   const limitsDatum: Data = mConStr0([
@@ -233,7 +253,8 @@ export function leashScripts(d: LeashDeployment) {
     walletHash,
     LEASH_WALLET_TOKEN_NAME,
     capMenu.map((c) => c.hash),
-    feePolicy ? [scriptHash(feeScript())] : [],
+    [...(feeHash ? [feeHash] : []), depositHash],
+    [...merchantSlots.map((m) => m.hash), ...bigPaymentMenu.map((b) => b.hash)],
     addressToData(d.recoveryAddress),
   ]);
 
@@ -253,6 +274,11 @@ export function leashScripts(d: LeashDeployment) {
     walletAddress: scriptAddress(wallet, d.networkId),
     walletUnit: walletHash + LEASH_WALLET_TOKEN_NAME,
     capMenu,
+    bigPaymentMenu,
+    merchantSlots,
+    feeHash,
+    depositScript,
+    depositHash,
     ruleScript,
     ruleHash: (rule: Rule) => scriptHash(ruleScript(rule)),
     /** Rules every wallet of this deployment must keep. */
@@ -264,5 +290,36 @@ export type LeashScripts = ReturnType<typeof leashScripts>;
 
 /** The initial `Data` a rule stores in the wallet datum when it is added. */
 export function initialRuleData(rule: Rule): Data {
-  return rule.kind === "cap" ? spendingPeriodStateToData({ period: 0, accSpend: 0 }) : 0;
+  if (rule.kind === "cap") return spendingPeriodStateToData({ period: 0, accSpend: 0 });
+  if (rule.kind === "merchants") return rule.merchants.map((m) => addressToData(m));
+  return 0;
+}
+
+/**
+ * Give every merchant rule in `to` a slot: the slot of an identical list in
+ * `from` (kept), else a slot no other rule uses. Changing the list of a slot in
+ * place is not possible (the library keeps a kept rule's data unchanged), so a
+ * new list goes to another slot and the old one is removed in the same update.
+ */
+export function assignSlots(from: Rule[], to: Rule[]): Rule[] {
+  const key = (r: Rule) => (r.kind === "merchants" ? JSON.stringify(r.merchants) : "");
+  const used = new Set<number>();
+  const kept = new Map<string, number>();
+  for (const r of from) if (r.kind === "merchants" && r.slot !== undefined) kept.set(key(r), r.slot);
+  const out = to.map((r) => {
+    if (r.kind !== "merchants") return r;
+    const slot = r.slot ?? kept.get(key(r));
+    if (slot !== undefined) used.add(slot);
+    return slot === undefined ? r : { ...r, slot };
+  });
+  // Slots still held by rules of `from` that leave in this update are free only
+  // after it, so avoid them too: a removed and a new rule never share a hash.
+  for (const r of from) if (r.kind === "merchants" && r.slot !== undefined) used.add(r.slot);
+  return out.map((r) => {
+    if (r.kind !== "merchants" || r.slot !== undefined) return r;
+    const free = MERCHANT_SLOTS.find((s) => !used.has(s));
+    if (free === undefined) throw new Error("No free merchant slot: remove a merchant rule first");
+    used.add(free);
+    return { ...r, slot: free };
+  });
 }

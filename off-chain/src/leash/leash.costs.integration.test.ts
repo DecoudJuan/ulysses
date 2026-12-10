@@ -104,9 +104,13 @@ function units(built: BuiltTx): { mem: number; steps: number } {
     // Extra clauses that never block a 1 tADA payment to `merchant`.
     const extra: Rule[] = [
       { kind: "cap", ada: 800 },
-      { kind: "bigPayment", thresholdAda: 100 },
+      { kind: "bigPayment", thresholdAda: 10 },
       { kind: "cap", ada: 400 },
-      ...others.map((o): Rule => ({ kind: "merchants", merchants: [merchant.address, o.address] })),
+      { kind: "bigPayment", thresholdAda: 50 },
+      { kind: "bigPayment", thresholdAda: 20 },
+      { kind: "cap", ada: 200 },
+      { kind: "cap", ada: 100 },
+      { kind: "merchants", merchants: [merchant.address, others[0]!.address] },
     ];
 
     const rows: string[] = ["| clauses | memory | cpu steps | % of max memory | % of max cpu | tx size (bytes) | fee (tADA) |", "|---|---|---|---|---|---|---|"];

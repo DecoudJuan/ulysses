@@ -14,7 +14,7 @@ every attack and the test that shows it fails, is in
 |---|---|
 | The agent key | Pay allowed merchants up to the cap of the current period |
 | The agent key and a prompt | Same: instructions in data cannot change on-chain rules |
-| An owner key | Loosen rules up to the ceiling (largest cap in the menu) and pay any address up to it per period, until the owner closes the wallet towards the recovery address |
+| An owner key | Loosen rules within the factory menus up to the ceiling (largest cap) and pay any address up to it per period, until the owner closes the wallet towards the recovery address. It cannot add rules outside the menus, so it cannot lock the wallet |
 | The agent key and an owner key | Same as an owner key |
 | The recovery key | Nothing, unless the wallet is closed |
 
@@ -27,9 +27,21 @@ every attack and the test that shows it fails, is in
 - The contracts-library smart wallet and Settings behave as specified
   (`docs/smart-wallet/spec.md` in that repository).
 
+## Independent review
+
+On 2026-12-10 an adversarial review by a separate agent, who had not seen the
+design, tried to break the validators. It found six issues, all fixed with
+tests (spec attacks A30 to A35): tokens leaving around the ADA caps, a
+permanent lock through a rule that refuses removal, open deposits, payments to
+script merchants with a foreign datum, a fee shared by two wallets, and an
+unbounded minimum fee. It confirmed the cap-swap fix, validity ranges, double
+satisfaction, hidden outflows and spoofed reference inputs as safe.
+
 ## Known limits
 
-- Anyone can deposit into a wallet, including junk tokens (library behaviour).
+- Deposits need an owner signature; ADA sent to the wallet address without a
+  deposit does not carry the wallet NFT and stays locked.
+- Budgets are in ADA: tokens cannot leave through payments, only on close.
 - Replacing a cap starts the new cap's counter at zero. To prevent abuse,
   `leash_admin` only lets a cap be removed when it has not spent anything in
   the current period.

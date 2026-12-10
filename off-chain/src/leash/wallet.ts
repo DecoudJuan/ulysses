@@ -12,6 +12,7 @@ import {
   type Data,
   deserializeAddress,
   deserializeDatum,
+  serializeAddressObj,
   certificate,
   guard,
   mConStr0,
@@ -43,6 +44,7 @@ import {
 
 import {
   feeFor,
+  assignSlots,
   initialRuleData,
   LEASH_WALLET_TOKEN_NAME,
   protocolFeeSettings,
@@ -54,7 +56,7 @@ import {
   type Rule,
   scriptHash,
 } from "./scripts.js";
-import { publishedRules, referenceScripts, type ScriptSource, source } from "./refs.js";
+import { referenceScripts, type ScriptSource, source } from "./refs.js";
 
 export type LeashProvider = IFetcher & ISubmitter;
 
@@ -86,24 +88,49 @@ type PlutusJson = {
   list?: PlutusJson[];
 };
 
-/** A rule as it sits in the wallet datum: its hash and, for caps, its state. */
+/** A rule as it sits in the wallet datum: its hash and its data, decoded. */
 export interface ChainRule {
   hash: string;
   cap?: { period: number; accSpend: number };
+  /** A merchant rule's list, as bech32 addresses. */
+  merchants?: string[];
 }
 
-function decodeWalletDatum(cbor: string): ChainRule[] {
+function decodeWalletDatum(cbor: string, networkId: 0 | 1): ChainRule[] {
   const json = deserializeDatum<PlutusJson>(cbor);
   const spenders = json.fields?.[0]?.map ?? [];
   return spenders.map(({ k, v }) => {
     const hash = k.bytes ?? "";
+    if (v.list) {
+      return { hash, merchants: v.list.map((a) => serializeAddressObj(a as never, networkId)) };
+    }
     const isCap = Number(v.constructor) === 0 && v.fields?.length === 2;
     return isCap
-      ? {
-          hash,
-          cap: { period: Number(v.fields![0]!.int), accSpend: Number(v.fields![1]!.int) },
-        }
+      ? { hash, cap: { period: Number(v.fields![0]!.int), accSpend: Number(v.fields![1]!.int) } }
       : { hash };
+  });
+}
+
+/**
+ * The wallet's rules, recovered from the chain alone: every hash must be one of
+ * the factory menus (the contract enforces it), and a merchant list is the
+ * rule's own data.
+ */
+function rulesFromChain(s: LeashScripts, onChain: ChainRule[]): (ChainRule & { rule: Rule | null })[] {
+  return onChain.map((r) => {
+    const cap = s.capMenu.find((c) => c.hash === r.hash);
+    const big = s.bigPaymentMenu.find((b) => b.hash === r.hash);
+    const slot = s.merchantSlots.find((m) => m.hash === r.hash);
+    const rule: Rule | null = cap
+      ? { kind: "cap", ada: cap.ada }
+      : big
+        ? { kind: "bigPayment", thresholdAda: big.ada }
+        : slot
+          ? { kind: "merchants", merchants: r.merchants ?? [], slot: slot.slot }
+          : r.hash === s.feeHash
+            ? { kind: "fee" }
+            : null;
+    return { ...r, rule };
   });
 }
 
@@ -161,22 +188,17 @@ export interface WalletState {
 }
 
 /**
- * Read the wallet. `rules` are the descriptors the app believes are active; each
- * on-chain hash is matched against them. A hash with no descriptor means the
- * app's copy is out of date.
+ * Read the wallet and its rules from the chain. The second argument is kept for
+ * compatibility and ignored: the chain is the only source of the rules.
  */
 export async function readWallet(
   ctx: LeashContext,
-  rules?: Rule[],
+  _rules?: Rule[],
   now = Date.now(),
 ): Promise<WalletState> {
   const s = leashScripts(ctx.deployment);
   const utxo = await walletUtxo(ctx, s);
-  const onChain = decodeWalletDatum(utxo.output.plutusData!);
-  const known = rules
-    ? new Map(rules.map((r) => [s.ruleHash(r), r]))
-    : await publishedRules(ctx.provider, s);
-  const matched = onChain.map((r) => ({ ...r, rule: known.get(r.hash) ?? null }));
+  const matched = rulesFromChain(s, decodeWalletDatum(utxo.output.plutusData!, ctx.deployment.networkId));
 
   const current = periodEnd(now, ctx.deployment.intervalMs);
   const caps = matched
@@ -188,12 +210,13 @@ export async function readWallet(
     })
     .sort((a, b) => (a.left < b.left ? -1 : 1));
   const merchantRules = matched.flatMap((r) => (r.rule?.kind === "merchants" ? [r.rule.merchants] : []));
+  const allowed = merchantRules.find((m) => m.length > 0) ?? [];
   const big = matched.flatMap((r) => (r.rule?.kind === "bigPayment" ? [r.rule.thresholdAda] : []));
 
   return {
     lovelace: lovelaceOf(utxo.output.amount),
     cap: caps[0] ? { lovelace: caps[0].lovelace, spentThisPeriod: caps[0].spentThisPeriod, periodEnd: current } : null,
-    merchants: merchantRules[0] ?? [],
+    merchants: allowed,
     frozen: merchantRules.some((m) => m.length === 0),
     bigPaymentThreshold: big.length ? BigInt(Math.min(...big) * LOVELACE_PER_ADA) : null,
     rules: matched,
@@ -306,28 +329,35 @@ function builderFor(ctx: LeashContext): TxBuilder {
   return new TxBuilder({ network: ctx.network, provider: ctx.provider });
 }
 
-/** Rebuild the wallet datum for `rules`, keeping on-chain data of kept rules. */
+/** Rebuild the wallet datum for `rules` (with slots), keeping the state of kept caps. */
 function datumFor(s: LeashScripts, rules: Rule[], onChain: ChainRule[]): WalletDatum {
   return {
     spenders: rules.map((rule) => {
       const hash = s.ruleHash(rule);
       const kept = onChain.find((r) => r.hash === hash);
-      const data: Data = kept?.cap
-        ? spendingPeriodStateToData(kept.cap)
-        : kept
-          ? 0
-          : initialRuleData(rule);
+      const data: Data = kept?.cap ? spendingPeriodStateToData(kept.cap) : initialRuleData(rule);
       return { scriptHash: hash, data };
     }),
-    depositors: [],
+    depositors: [{ scriptHash: s.depositHash, data: 0 }],
   };
+}
+
+async function chainState(ctx: LeashContext, s: LeashScripts) {
+  const wallet = await walletUtxo(ctx, s);
+  const onChain = decodeWalletDatum(wallet.output.plutusData!, ctx.deployment.networkId);
+  const rules = rulesFromChain(s, onChain).map((r) => {
+    if (!r.rule) throw new LeashError("unknown", `Rule ${r.hash} is not in the factory menus.`);
+    return r.rule;
+  });
+  return { wallet, onChain, rules };
 }
 
 export interface PayInput {
   /** The agent's wallet: signs, pays the fee and gets the change. */
   agent: TxWallet;
   agentKeyHash: string;
-  rules: Rule[];
+  /** Ignored: the rules are read from the chain. Kept for compatibility. */
+  rules?: Rule[];
   to: string;
   lovelace: bigint;
   /** How long the transaction stays valid (ms). */
@@ -341,15 +371,15 @@ export interface PayInput {
 export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx> {
   const s = leashScripts(ctx.deployment);
   const builder = builderFor(ctx);
-  const [wallet, settings] = await Promise.all([walletUtxo(ctx, s), settingsUtxo(ctx, s)]);
-  const onChain = decodeWalletDatum(wallet.output.plutusData!);
+  // The rules come from the chain: what the wallet enforces is what we invoke.
+  const [{ wallet, onChain, rules }, settings] = await Promise.all([chainState(ctx, s), settingsUtxo(ctx, s)]);
 
   const from = slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS);
   const end = periodEnd(from, ctx.deployment.intervalMs);
   const window = p.validForMs ?? (typeof ctx.network === "string" ? VALIDITY_WINDOW_MS : DEVNET_VALIDITY_WINDOW_MS);
   const until = Math.min(from + window, end - 1_000);
 
-  const datum = datumFor(s, p.rules, onChain);
+  const datum = datumFor(s, rules, onChain);
   datum.spenders = datum.spenders.map((entry) => {
     const chain = onChain.find((r) => r.hash === entry.scriptHash);
     if (!chain?.cap) return entry;
@@ -367,7 +397,7 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
 
   // The protocol fee: paid by the agent, sized from the outflow.
   const feeParts = [];
-  if (p.rules.some((r) => r.kind === "fee")) {
+  if (rules.some((r) => r.kind === "fee")) {
     const protocol = ctx.deployment.protocol;
     if (!protocol) throw new LeashError("unknown", "Fee rule without a protocol deployment.");
     const fee = protocolFeeSettings(protocol, ctx.deployment.networkId);
@@ -389,7 +419,7 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
       [
         ...feeParts,
         [p.agentKeyHash, ...(p.extraSigners ?? [])].map((keyHash) => guard.pubKey({ keyHash })),
-        p.rules.map((r) => invoke(source(s.ruleScript(r), refs))),
+        rules.map((r) => invoke(source(s.ruleScript(r), refs))),
         validity({ from, until }),
         spend.plutus({
           utxo: wallet,
@@ -405,7 +435,7 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
   } catch (err) {
     const reason = clauseFromFailure(
       causeMessage(err),
-      p.rules.map((rule) => ({ hash: s.ruleHash(rule), rule })),
+      rules.map((rule) => ({ hash: s.ruleHash(rule), rule })),
       { to: p.to, agentAddress: await p.agent.getChangeAddress().catch(() => undefined) },
     );
     throw new LeashError(reason, CLAUSE_MESSAGES[reason], err);
@@ -455,22 +485,28 @@ async function adminParts(ctx: LeashContext, s: LeashScripts, ownerKeyHash: stri
 /** Replace the wallet's rules with `to`, in one `UpdatePermissions`. */
 export async function buildUpdateRules(
   ctx: LeashContext,
-  p: AdminInput & { from: Rule[]; to: Rule[]; /** Measurements only: skip the MAX_CLAUSES check. */ overClauseLimit?: boolean },
+  p: AdminInput & {
+    /** Ignored: the current rules are read from the chain. Kept for compatibility. */
+    from?: Rule[];
+    to: Rule[];
+    /** Measurements only: skip the MAX_CLAUSES check. */
+    overClauseLimit?: boolean;
+  },
 ): Promise<BuiltTx> {
   const s = leashScripts(ctx.deployment);
   const builder = builderFor(ctx);
-  const wallet = await walletUtxo(ctx, s);
-  const onChain = decodeWalletDatum(wallet.output.plutusData!);
+  const { wallet, onChain, rules: from } = await chainState(ctx, s);
+  const to = assignSlots(from, p.to);
   const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
   const refs = await referenceScripts(ctx.provider, s.limitsAddress);
 
-  if (p.to.length > MAX_CLAUSES && !p.overClauseLimit) {
+  if (to.length > MAX_CLAUSES && !p.overClauseLimit) {
     throw new LeashError("admin", `At most ${MAX_CLAUSES} clauses: every payment runs all of them.`);
   }
-  const fromHashes = new Set(p.from.map((r) => s.ruleHash(r)));
-  const toHashes = new Set(p.to.map((r) => s.ruleHash(r)));
-  const added = p.to.filter((r) => !fromHashes.has(s.ruleHash(r)));
-  const removed = p.from.filter((r) => !toHashes.has(s.ruleHash(r)));
+  const fromHashes = new Set(from.map((r) => s.ruleHash(r)));
+  const toHashes = new Set(to.map((r) => s.ruleHash(r)));
+  const added = to.filter((r) => !fromHashes.has(s.ruleHash(r)));
+  const removed = from.filter((r) => !toHashes.has(s.ruleHash(r)));
 
   try {
     return await builder.build(
@@ -488,7 +524,7 @@ export async function buildUpdateRules(
           label: "wallet",
           address: wallet.output.address,
           value: wallet.output.amount,
-          datum: { type: "inline", data: walletDatumToData(datumFor(s, p.to, onChain)) },
+          datum: { type: "inline", data: walletDatumToData(datumFor(s, to, onChain)) },
         }),
       ],
       { payer: p.owner },
@@ -501,11 +537,11 @@ export async function buildUpdateRules(
 /** Close the wallet: everything goes to `to` (only the recovery address passes). */
 export async function buildClose(
   ctx: LeashContext,
-  p: AdminInput & { rules: Rule[]; to?: string },
+  p: AdminInput & { /** Ignored: read from the chain. */ rules?: Rule[]; to?: string },
 ): Promise<BuiltTx> {
   const s = leashScripts(ctx.deployment);
   const builder = builderFor(ctx);
-  const wallet = await walletUtxo(ctx, s);
+  const { wallet, rules } = await chainState(ctx, s);
   const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
   const refs = await referenceScripts(ctx.provider, s.limitsAddress);
   const funds = wallet.output.amount.filter((a) => a.unit !== s.walletUnit);
@@ -514,7 +550,8 @@ export async function buildClose(
     return await builder.build(
       [
         ...(await adminParts(ctx, s, owner, refs)),
-        p.rules.map((r) => deregister(s.ruleScript(r), refs)),
+        rules.map((r) => deregister(s.ruleScript(r), refs)),
+        deregister(s.depositScript, refs),
         spend.plutus({
           utxo: wallet,
           script: source(s.wallet, refs),
@@ -534,25 +571,21 @@ export async function buildClose(
   }
 }
 
-/** Add funds to the wallet. Anyone can deposit. */
+/** Add funds to the wallet. Deposits need an owner's signature (`owner_deposit`). */
 export async function buildDeposit(
   ctx: LeashContext,
-  p: { payer: TxWallet; lovelace: bigint },
+  p: { payer: TxWallet; ownerKeyHash?: string; lovelace: bigint },
 ): Promise<BuiltTx> {
   const s = leashScripts(ctx.deployment);
-  const wallet = await walletUtxo(ctx, s);
+  const { wallet, onChain, rules } = await chainState(ctx, s);
   const refs = await referenceScripts(ctx.provider, s.limitsAddress);
-  const onChain = decodeWalletDatum(wallet.output.plutusData!);
-  const datum: WalletDatum = {
-    spenders: onChain.map((r) => ({
-      scriptHash: r.hash,
-      data: r.cap ? spendingPeriodStateToData(r.cap) : 0,
-    })),
-    depositors: [],
-  };
+  const owner = p.ownerKeyHash ?? keyHashOf(await p.payer.getChangeAddress());
+  const datum = datumFor(s, rules, onChain);
   const lovelace = lovelaceOf(wallet.output.amount) + p.lovelace;
   return builderFor(ctx).build(
     [
+      guard.pubKey({ keyHash: owner }),
+      invoke(source(s.depositScript, refs)),
       spend.plutus({
         utxo: wallet,
         script: source(s.wallet, refs),
@@ -569,12 +602,7 @@ export async function buildDeposit(
   );
 }
 
-/** The wallet's active rules, recovered from the chain (see `publishedRules`). */
+/** The wallet's active rules, recovered from the chain alone. */
 export async function activeRules(ctx: LeashContext): Promise<Rule[]> {
-  const state = await readWallet(ctx);
-  const missing = state.rules.filter((r) => r.rule === null);
-  if (missing.length) {
-    throw new LeashError("unknown", `${missing.length} rule(s) of this wallet have no published descriptor.`);
-  }
-  return state.rules.map((r) => r.rule!);
+  return (await chainState(ctx, leashScripts(ctx.deployment))).rules;
 }

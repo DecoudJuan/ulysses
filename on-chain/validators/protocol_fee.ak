@@ -14,11 +14,17 @@
 use cardano/address.{Address, Credential, Script}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/certificate.{Certificate}
-use cardano/transaction.{Transaction}
+use cardano/transaction.{NoDatum, Output, Transaction}
 use contracts_library/settings/utils.{get_settings_datum}
 use contracts_library/smart_wallet/withdrawal
+use contracts_library/smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
+  no_hidden_outflows,
+}
 use leash/flow
-use leash/testkit.{ada, agent, key_address, merchant, pay, spend_tx}
+use leash/testkit.{
+  ada, agent, input, key_address, merchant, other_wallet_hash, pay, spend_tx,
+  test_token_policy,
+}
 
 /// The protocol fee, stored as the Settings `current` value.
 pub type FeeConfig {
@@ -72,6 +78,9 @@ validator protocol_fee(
   }
 }
 
+/// The largest minimum fee the protocol may set: 5 ADA.
+pub const max_min_fee = 5_000_000
+
 /// The fee owed for a given lovelace outflow.
 pub fn fee_for(outflow: Int, config: FeeConfig) -> Int {
   let pct = outflow * config.bps / 10_000
@@ -89,9 +98,8 @@ pub fn fee_paid(
   wallet_token_name: AssetName,
   config: FeeConfig,
 ) -> Bool {
-  let outflow = assets.lovelace_of(
-    flow.wallet_outflow(self, wallet, wallet_token_name),
-  )
+  let lost = flow.wallet_outflow(self, wallet, wallet_token_name)
+  let outflow = assets.lovelace_of(lost)
   let paid = assets.lovelace_of(
     flow.paid_to(self.outputs, wallet, [config.address]),
   )
@@ -99,6 +107,13 @@ pub fn fee_paid(
     config.bps >= 0,
     config.bps <= 1_000,
     config.min_fee >= 0,
+    config.min_fee <= max_min_fee,
+    // This rule is required in every wallet, so it also carries two guards
+    // that must hold for all payments: only ADA leaves (the budgets are in ADA)
+    // and no other script input shares the fee output.
+    flow.ada_only_outflow(lost),
+    flow.only_key_inputs_besides(self, wallet),
+    no_hidden_outflows(self),
     outflow <= 0 || paid >= fee_for(outflow, config),
   }
 }
@@ -153,6 +168,47 @@ test missing_fee_rejected() fail {
 test no_outflow_no_fee() {
   let tx = spend_tx(ada(100), ada(100), [pay(agent(), ada(4))], ada(5))
   fee_paid(tx, testkit.wallet(), testkit.wallet_token_name, config())
+}
+
+test token_outflow_rejected() fail {
+  // F1: tokens leaving the wallet would bypass the caps, the approval and the fee.
+  let usdm = assets.from_asset(test_token_policy, "USDM", 50_000)
+  let tx = spend_tx(
+    assets.merge(ada(100), usdm),
+    ada(100),
+    [pay(merchant(), assets.merge(ada(2), usdm))],
+    ada(5),
+  )
+  fee_paid(tx, testkit.wallet(), testkit.wallet_token_name, config())
+}
+
+test excessive_min_fee_rejected() fail {
+  fee_paid(
+    payment(10_000_000),
+    testkit.wallet(),
+    testkit.wallet_token_name,
+    FeeConfig { ..config(), min_fee: 10_000_000 },
+  )
+}
+
+test second_script_input_rejected() fail {
+  // F5: a second wallet in the same tx could share the fee output.
+  let tx = payment(1_500_000)
+  let other = input(
+    2,
+    Output {
+      address: address.from_script(other_wallet_hash),
+      value: ada(50),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  )
+  fee_paid(
+    Transaction { ..tx, inputs: [other, ..tx.inputs] },
+    testkit.wallet(),
+    testkit.wallet_token_name,
+    config(),
+  )
 }
 
 test excessive_rate_rejected() fail {

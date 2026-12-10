@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
-import { feeFor, type LeashDeployment, leashScripts } from "./scripts.js";
+import { assignSlots, feeFor, type LeashDeployment, leashScripts } from "./scripts.js";
 import { clauseFromFailure, periodEnd, precheckPayment, type WalletState } from "./wallet.js";
 
 const addr = (n: number) =>
@@ -44,11 +44,26 @@ describe("leash scripts", () => {
     expect(new Set(a.capMenu.map((c) => c.hash)).size).toBe(3);
   });
 
-  it.runIf(hasBundledBlueprint())("gives each merchant list its own rule hash", () => {
+  it.runIf(hasBundledBlueprint())("gives each merchant slot its own hash, whatever the list", () => {
     const s = leashScripts(deployment);
-    const one = s.ruleHash({ kind: "merchants", merchants: [addr(1)] });
-    const frozen = s.ruleHash({ kind: "merchants", merchants: [] });
-    expect(one).not.toBe(frozen);
+    const a = s.ruleHash({ kind: "merchants", merchants: [addr(1)], slot: 0 });
+    const b = s.ruleHash({ kind: "merchants", merchants: [], slot: 0 });
+    const c = s.ruleHash({ kind: "merchants", merchants: [], slot: 1 });
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+  });
+
+  it("assigns merchant slots: keeps an identical list, moves a new list to a free slot", () => {
+    const from = [
+      { kind: "cap", ada: 20 } as const,
+      { kind: "merchants", merchants: [addr(1)], slot: 0 } as const,
+    ];
+    const freeze = assignSlots(from, [...from, { kind: "merchants", merchants: [] }]);
+    expect(freeze[2]).toMatchObject({ slot: 1 });
+    const change = assignSlots(from, [from[0], { kind: "merchants", merchants: [addr(0)] }]);
+    expect(change[1]).toMatchObject({ slot: 1 });
+    const same = assignSlots(from, [from[0], { kind: "merchants", merchants: [addr(1)] }]);
+    expect(same[1]).toMatchObject({ slot: 0 });
   });
 
   it.runIf(hasBundledBlueprint())("changes the wallet when the seed changes", () => {

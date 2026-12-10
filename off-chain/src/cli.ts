@@ -9,7 +9,7 @@
  *   just -f off-chain/Justfile request <merchant> <ada>                  (AGENT_MNEMONIC) big payment
  *   just -f off-chain/Justfile pending | approve <id> | reject <id>      (OWNER_MNEMONIC to approve)
  *
- * Reads the wallet from deployments/<network>.json and the keys from
+ * Reads the deployment from deployments/<network>.json and the rules from the chain and the keys from
  * off-chain/.env.local. The agent key can only pay within the rules; the
  * owner key changes rules within the factory limits.
  */
@@ -18,6 +18,7 @@ import { deserializeAddress } from "@meshsdk/core";
 import {
   activeRules,
   buildClose,
+  assignSlots,
   leashScripts,
   publishReferenceScripts,
   buildPay,
@@ -69,21 +70,18 @@ async function main() {
     console.log(`Confirmed: https://preprod.cardanoscan.io/transaction/${built.txHash}`);
   };
 
-  const publishRules = async (rules: Rule[]) => {
+  const updateRules = async (change: (current: Rule[]) => Rule[]) => {
     const owner = await walletFromMnemonic(words("OWNER_MNEMONIC"), provider, env.networkId);
+    const to = change(await activeRules(ctx));
+    // Scripts of rules this wallet has never used are published as reference
+    // scripts first (owner pays), so payments stay small.
     const s = leashScripts(record.deployment);
-    const sent = await publishReferenceScripts(
+    await publishReferenceScripts(
       { provider, network },
-      { payer: owner.wallet, address: s.limitsAddress, scripts: [], rules, scriptsOf: s, send: async (b) => { await send(b); return b.txHash; } },
+      { payer: owner.wallet, address: s.limitsAddress, scripts: assignSlots(await activeRules(ctx), to).map((r) => s.ruleScript(r)), send: async (b) => { await send(b); return b.txHash; } },
     );
-    return { owner, sent };
-  };
-
-  const updateRules = async (to: Rule[]) => {
-    // Publish the new rules first, with their descriptors, so any client can read them back.
-    const { owner } = await publishRules(to);
-    await send(await buildUpdateRules(ctx, { owner: owner.wallet, ownerKeyHash: owner.keyHash, from: record.rules, to }));
-    record.rules = to;
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, ownerKeyHash: owner.keyHash, to }));
+    record.rules = await activeRules(ctx);
     saveDeploymentRecord(record);
   };
 
@@ -178,26 +176,21 @@ async function main() {
       console.log(`Rejected ${args[0]}. Without the owner's signature that transaction can never be submitted.`);
       return;
     }
-    case "publish-rules": {
-      const { sent } = await publishRules(record.rules);
-      console.log(sent.length ? `Published ${sent.length} transaction(s) with rule descriptors.` : "Every rule is already published.");
-      return;
-    }
     case "rules": {
       const rules = await activeRules(ctx);
       for (const r of rules) console.log(JSON.stringify(r));
       return;
     }
     case "freeze":
-      return updateRules([...record.rules, { kind: "merchants", merchants: [] }]);
+      return updateRules((rules) => [...rules, { kind: "merchants", merchants: [] }]);
     case "unfreeze":
-      return updateRules(record.rules.filter((r) => !(r.kind === "merchants" && r.merchants.length === 0)));
+      return updateRules((rules) => rules.filter((r) => !(r.kind === "merchants" && r.merchants.length === 0)));
     case "cap": {
       const value = Number(args[0]);
       if (!record.deployment.capMenuAda.includes(value)) {
         throw new Error(`The cap must be one of ${record.deployment.capMenuAda.join(", ")} tADA`);
       }
-      return updateRules([...record.rules.filter((r) => r.kind !== "cap"), { kind: "cap", ada: value }]);
+      return updateRules((rules) => [...rules.filter((r) => r.kind !== "cap"), { kind: "cap", ada: value }]);
     }
     case "close": {
       const owner = await walletFromMnemonic(words("OWNER_MNEMONIC"), provider, env.networkId);

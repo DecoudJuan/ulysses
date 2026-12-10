@@ -8,7 +8,7 @@ can lose is one period's budget. If the owner's key is stolen, factory limits
 that nobody can change bound the damage too.
 
 Leash is built on the contracts-library **smart wallet** and **Settings**
-contracts. Leash adds five validators of its own (§4) and composes them with
+contracts. Leash adds six validators of its own (§4) and composes them with
 the library's `lovelace_spending_period_limit` rule.
 
 ## 1. Actors
@@ -40,9 +40,10 @@ the library's `lovelace_spending_period_limit` rule.
 | `lovelace_spending_period_limit` (the cap) | contracts-library, as is | wallet, interval, `max_spend`; one instance per menu value |
 | `leash_limits` | Leash | seed |
 | `leash_admin` | Leash | `leash_limits` policy |
-| `merchant_only` | Leash | wallet, merchant addresses |
+| `merchant_only` | Leash | wallet, slot (0, 1 or 2); the merchant list is the rule's data |
 | `protocol_fee` | Leash | wallet, protocol fee Settings |
-| `big_payment_approval` | Leash | wallet, threshold, owners, owner threshold |
+| `big_payment_approval` | Leash | wallet, threshold (from a menu), owners, owner threshold |
+| `owner_deposit` | Leash (depositor rule) | wallet, owners, owner threshold |
 
 Rules in the wallet's `spenders` map compose with AND: every spend invokes all
 of them (`withdrawals_invoked`). Adding a rule never loosens the wallet.
@@ -61,7 +62,13 @@ still cannot pay itself. It also requires:
   satisfy two wallets (double satisfaction);
 - outputs at the wallet's own credential never count as merchant payments.
 
-Freezing a wallet is adding a second instance with an empty merchant list.
+The merchant list is the rule's own data in the wallet datum (a spend can never
+change it), not a parameter, so every instance has a hash known when the wallet
+is created. A wallet has three instances (slots 0, 1, 2): freezing adds a slot
+with an empty list; a new list goes to a free slot and the old one is removed in
+the same update. Only outputs without a datum or reference script count as
+payments, so a script merchant cannot be paid with a datum that names someone
+else.
 
 ### 4b. `leash_admin` (the wallet's `admin`, withdraw-0)
 The smart wallet asks its admin to authorize mint, `UpdatePermissions` and
@@ -70,7 +77,11 @@ and approves only if:
 1. `threshold` of `owners` signed (the agent key alone never can);
 2. on create or update, the wallet keeps at least one cap from `cap_menu`, so
    the largest menu value is a ceiling on what the wallet can lose per period;
-3. on create or update, every hash in `required_rules` is still present;
+3. on create or update, every hash in `required_rules` is still present, and
+   every rule in the wallet (spenders and depositors) comes from `cap_menu`,
+   `rule_menu` or `required_rules`: a stolen owner key cannot add a rule that
+   never approves and refuses to be unregistered, which would lock the wallet
+   (and even `Close`) for good;
 4. on update, a menu cap that is removed has not spent anything in the
    current period (otherwise swapping caps would reset the period's budget);
 5. on close, the recovery address receives everything the wallet held, with no
@@ -88,8 +99,17 @@ still runs.
 ### 4d. `protocol_fee` (spender rule, stateless)
 Every spend with a lovelace outflow pays `max(min_fee, outflow * bps / 10000)`
 to the fee address, read from the protocol fee Settings (reference input).
-`bps` is capped at 1000 (10 %). The agent pays it from its own key. Because
-Settings applies changes only after its delay, users see a fee change coming.
+`bps` is capped at 1000 (10 %) and `min_fee` at 5 ADA. The agent pays it from
+its own key. Because Settings applies changes only after its delay, users see a
+fee change coming. Being required in every wallet, this rule also carries two
+guards for all payments: only ADA may leave the wallet (the caps, the approval
+threshold and the fee measure lovelace, so tokens must not leave around them),
+and no other script input may share the fee output.
+
+### 4f. `owner_deposit` (depositor rule, stateless, required)
+A deposit needs owner signatures. Open deposits would let anyone spend and
+recreate the wallet UTxO every block (the agent's payments would keep failing)
+or fill it with junk tokens that make every rule slower.
 
 ### 4e. `leash_limits` (one-shot mint + always-failing spend)
 Mints one `leash-limits` NFT into a UTxO at its own address with the
@@ -160,6 +180,12 @@ ledger-level case on a Yaci devnet
 | A28 | Tamper with a rule's data on a spend | library + rule | `rejects_rewritten_rule_data` |
 | A22 | Big payment without the owner, or split to dodge the threshold | I12, I1 (the cap still bounds split payments) | `big_payment_without_owner_rejected`, `big_payment_with_owner_ok`, e2e |
 | A21 | So many clauses that no payment fits in a transaction | builders refuse more than MAX_CLAUSES (12); 15 fit on mainnet | [docs/costs.md](../docs/costs.md), off-chain check |
+| A30 | Tokens leave around the ADA caps, approval and fee | `protocol_fee` (required) allows only ADA outflow | `token_outflow_rejected` |
+| A31 | Stolen owner key adds a rule that never approves and cannot be removed (permanent lock) | `leash_admin` accepts only rules from the factory menus | `cannot_add_a_rule_outside_the_menu`, `cannot_add_an_unknown_depositor` |
+| A32 | Anyone deposits every block, or junk tokens | `owner_deposit` (required) | `stranger_cannot_deposit`, e2e |
+| A33 | Pay a script merchant with a datum naming the attacker | only datum-free outputs count | `payment_with_datum_does_not_count` |
+| A34 | Two wallets share one fee output | `protocol_fee` rejects other script inputs | `second_script_input_rejected` |
+| A35 | Treasury sets a huge minimum fee | `min_fee` capped at 5 ADA | `excessive_min_fee_rejected` |
 | A29 | Fake factory limits | `leash_admin` reads them only at the limits script with its NFT | `rejects_missing_limits`, `rejects_limits_at_wrong_address` |
 
 Property test: `prop_accepts_iff_merchant_covers_loss` checks, for random
@@ -177,8 +203,13 @@ receives everything the wallet lost.
   not the quality of the service.
 - Freezing is immediate; rotating or revoking the agent key waits for the
   Settings delay.
-- Anyone can deposit, including junk tokens (accepted by the library). Owners
-  can remove them with a spend or by closing.
+- Deposits need an owner (`owner_deposit`).
+- Budgets are in ADA: tokens cannot leave the wallet through a payment (they
+  leave only when the wallet is closed to the recovery address).
+- ADA sent to the wallet address without going through a deposit does not
+  carry the wallet NFT and stays locked: always deposit through Leash.
+- All caps of a wallet share one interval (the deploy uses a single interval).
+- An independent adversarial review (2026-12-10) found and we fixed A30 to A35.
 - Reference scripts are stored at the `leash_limits` address and can never be
   removed; their min-UTxO ADA stays locked.
 - In the demo the agent key lives in the browser.
