@@ -19,11 +19,11 @@ export function WalletConnect({
     case "unavailable":
       return (
         <div className="notice notice-warn">
-          No encontramos Lace instalada en este navegador. Instalala desde{" "}
+          Para firmar como dueño, instalá{" "}
           <a href="https://www.lace.io" target="_blank" rel="noreferrer">
-            lace.io
-          </a>{" "}
-          para firmar como dueño.
+            Lace
+          </a>
+          .
         </div>
       );
     case "connecting":

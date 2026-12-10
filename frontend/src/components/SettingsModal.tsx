@@ -4,7 +4,7 @@ import { activeRules, buildUpdateRules, UlyssesError, readWallet, type UlyssesCo
 import type { DeploymentRecord } from "../ulysses/deployment";
 import { withAddedMerchant, withCap } from "../ulysses/rules";
 import { validateMerchantAddress, validateDisplayName, escapeForDisplay } from "../lib/address";
-import { setMerchantMeta } from "../lib/merchantMeta";
+import { getMerchantMeta, setMerchantMeta } from "../lib/merchantMeta";
 import { formatAda, shortAddress } from "../lib/format";
 import { CLAUSES } from "../lib/clauses";
 
@@ -131,7 +131,7 @@ export function SettingsModal({
         {tab === "cap" && !reviewing && currentRules && (
           <div className="modal-body">
             <section>
-              <h3>Tope diario</h3>
+              <h3>Tope por período (una hora)</h3>
               <div className="cap-menu">
                 {record.deployment.capMenuAda.map((ada) => {
                   const selected = (pendingCapAda ?? currentCapAda) === ada;
@@ -153,13 +153,19 @@ export function SettingsModal({
               <h3>Comercios permitidos</h3>
               <ul className="merchant-list">
                 {wallet.merchants.map((m) => (
-                  <li key={m} className="muted small">
-                    {shortAddress(m)}
+                  <li key={m} className="merchant-item">
+                    <span>{getMerchantMeta(m)?.name ?? "Comercio"}</span>
+                    <span className="merchant-addr" title={m}>
+                      {shortAddress(m)}
+                    </span>
                   </li>
                 ))}
                 {pendingMerchants.map((m) => (
-                  <li key={m.address} className="muted small">
-                    {escapeForDisplay(m.name)} ({shortAddress(m.address)}) — sin firmar todavía
+                  <li key={m.address} className="merchant-item merchant-pending">
+                    <span>{escapeForDisplay(m.name) || "Comercio nuevo"} (pendiente de firma)</span>
+                    <span className="merchant-addr" title={m.address}>
+                      {shortAddress(m.address)}
+                    </span>
                   </li>
                 ))}
               </ul>
