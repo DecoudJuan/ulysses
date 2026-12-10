@@ -1,7 +1,7 @@
 {
   "name": "ulysses-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for ulysses — importable as a library",
+  "description": "Ulysses transaction builders, CLI and MCP server over the contracts-library smart wallet: importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

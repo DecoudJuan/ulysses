@@ -66,7 +66,7 @@ The hackathon scores five criteria, and only new work is judged. This is where t
 | **Innovation** | No agent spending policy exists on Cardano. Ulysses puts the agent's budget, merchant list and approval threshold on chain, measures value flow instead of destinations (so the agent never needs permission for its own change), and adds factory limits that bound even a stolen owner key. The business model is on chain too: a protocol fee that owners cannot remove | [`spec/ulysses.md`](spec/ulysses.md) §4, [pitch](pitch/ulysses-pitch.pdf) |
 | **Completion** | Deployed on preprod and used for real: payments, a refused attack and an approved big payment are on cardanoscan. A web app, a terminal CLI for every action, an MCP server on npm and a Worker with paid services, all live; `just build` and `just test` green, CI on every push | [Preprod deployment](#preprod-deployment), [`ROADMAP.md`](ROADMAP.md) |
 | **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (178 Aiken checks, a property test, and two end-to-end tests on a devnet: one runs every attack and checks which rule refused it, the other drives the MCP server with a scripted client through a prompt injection). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/ulysses.md`](spec/ulysses.md) §7, [`SECURITY.md`](SECURITY.md) |
-| **Tools** | Generated with cardano-init v0.6.1 (`--contracts-library`, Aiken, MeshJS, Yaci devnet) and its first commit; the contracts-library smart wallet, two Settings instances (wallet config and protocol fee), its `lovelace_spending_period_limit` rule and its `no_hidden_outflows` guard are used as published, through `@contracts-library/meshjs` | [What we reuse](#what-we-reuse-not-judged-and-what-is-new), the first commit of this repository |
+| **Tools** | Generated with cardano-init v0.6.1 (`--contracts-library`, Aiken, MeshJS, Yaci devnet) and its first commit; the contracts-library smart wallet, two Settings instances (wallet config and protocol fee), its `lovelace_spending_period_limit` rule and its `no_hidden_outflows` guard are used as published, through `@contracts-library/meshjs` | [What we reuse](#what-we-reuse-not-judged-and-what-is-new), the first commit of this repository, and our [developer experience notes](docs/devx-feedback.md) on both tools |
 
 ## How it works
 
@@ -89,6 +89,7 @@ points to the test proving each attack fails.
 | A transaction read from its bytes (what the owner is shown before signing) | [`off-chain/src/ulysses/txview.ts`](off-chain/src/ulysses/txview.ts) |
 | Security model | [`SECURITY.md`](SECURITY.md) |
 | Cost per number of clauses | [`docs/costs.md`](docs/costs.md) |
+| Developer experience notes for cardano-init and the contracts-library | [`docs/devx-feedback.md`](docs/devx-feedback.md) |
 | End-to-end test: every attack on the validators | [`off-chain/src/ulysses/ulysses.integration.test.ts`](off-chain/src/ulysses/ulysses.integration.test.ts) |
 | End-to-end test: the MCP server, x402, the queue and a prompt injection, with no model | [`off-chain/src/mcp.integration.test.ts`](off-chain/src/mcp.integration.test.ts) |
 
@@ -123,6 +124,20 @@ just test     # Aiken tests, off-chain unit tests, devnet end-to-end tests
 `just test` starts a throwaway Yaci devnet, runs both end-to-end tests and
 tears it down (about 7 minutes). For a persistent devnet while developing:
 `just -f devnet/Justfile dev`.
+
+### Run the web app against preprod (one command)
+
+```bash
+just frontend   # http://localhost:5173, reads the deployed preprod wallet
+```
+
+With no keys at all it reads the demo wallet from preprod (rules, budget left,
+history), connects Lace on preprod and lets an owner sign freeze, unfreeze, rule
+changes and big-payment approvals. The chat with the agent needs an
+OpenRouter key in `frontend/.env.local` (`LLM_API_KEY`, see
+[`frontend/.env.example`](frontend/.env.example)); paying as the demo agent also
+needs `AGENT_MNEMONIC`. The hosted copy at <https://ulysses-wallet.pages.dev>
+has both, behind an access code that judges get with the submission.
 
 ## Network
 
@@ -176,8 +191,13 @@ Live, all on preprod:
 On chain: [a payment made by the MCP server over x402](https://preprod.cardanoscan.io/transaction/d0f02a35464fe7119262dbefaa064e326a8fd5f12c429e815b4bd416d163b518)
 (the agent asked clima-api for the weather, the service answered `402`, the wallet paid 1 tADA plus the protocol
 fee and the service delivered), and in the same session a payment to an unlisted address refused before anything
-was sent. Earlier deployments (before the security review and before the agent could freeze itself) also showed an
-approved big payment.
+was sent.
+
+Owner actions signed with Lace on this wallet (preprod, 2026-12-10):
+[freeze](https://preprod.cardanoscan.io/transaction/d287a8bd79f5dc873b82f48f6a119de7fb129784be6794a5a1a68080ecfa00ed),
+[unfreeze](https://preprod.cardanoscan.io/transaction/7b9c0f98f9e9ac63ab1d932ff66f2759f2b6c04c01a5b00a8efc62035422e8a9)
+and [approval of a 15 tADA payment to gpu-api](https://preprod.cardanoscan.io/transaction/f907f4a73e1f51c8b4ee404a72a2f5686497b764893051f71fb08a77ea925b01)
+that the agent had signed and the approval rule held back.
 
 ### From the terminal
 
