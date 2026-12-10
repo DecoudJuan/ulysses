@@ -30,7 +30,7 @@ async function init() {
   console.log("  1. In the Ulysses app, the owner creates a wallet (or rotates its agent) with that agent address.");
   console.log('  2. Put the deployment record of that wallet in the config file ("deployment": "<path>").');
   console.log("  3. Send the agent address a few ADA: it pays the fees. Keep it small, it has no rules of its own.");
-  console.log(`  4. Add the server to your MCP client: { "command": "node", "args": ["${process.argv[1]}"] }`);
+  console.log(`  4. Add the server to your MCP client: { "command": "npx", "args": ["-y", "ulysses-wallet@${SERVER_VERSION}"] }`);
 }
 
 async function main() {

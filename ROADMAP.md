@@ -35,7 +35,7 @@ The agent pays from the web app and every refusal is visible.
 | [#13](https://github.com/DecoudJuan/ulysses/issues/13) Lace signs owner transactions | Juan |
 | [#14](https://github.com/DecoudJuan/ulysses/issues/14) Name the refused clause (done) | Juan |
 | [#15](https://github.com/DecoudJuan/ulysses/issues/15) Recover the active rules from the chain (done) | Juan |
-| [#29](https://github.com/DecoudJuan/ulysses/issues/29) MCP server as an npm package (built and tested, runs from the repository; not on npm yet) | Juan |
+| [#29](https://github.com/DecoudJuan/ulysses/issues/29) MCP server as an npm package (done, published as `ulysses-wallet`) | Juan |
 | [#30](https://github.com/DecoudJuan/ulysses/issues/30) MCP tools: quote, history, freeze (done) | Juan |
 | [#31](https://github.com/DecoudJuan/ulysses/issues/31) x402 for Cardano: client and demo services (done, Worker deployed) | Juan |
 | [#32](https://github.com/DecoudJuan/ulysses/issues/32) Request queue for approvals (done, Worker deployed) | Juan |

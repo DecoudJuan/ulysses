@@ -10,12 +10,6 @@ key is stolen, the most it can lose is what is left of the period's budget, and 
 
 Preprod only for now. Not audited.
 
-> **Not on npm yet.** The package is built and tested but has not been published, so do not run
-> `npx ulysses-wallet`: until this notice is gone, that name on npm is not ours. Use it from this repository.
-> Build it with `just build-on-chain && just -f mcp/Justfile build` and replace `npx ulysses-wallet` below
-> with `node /path/to/ulysses/mcp/dist/bin.js` (and `npx -y ulysses-wallet@0.2.0` in a client config with
-> `"command": "node", "args": ["/path/to/ulysses/mcp/dist/bin.js"]`).
-
 ## Tools
 
 | Tool | What it does | Moves funds |
@@ -96,8 +90,9 @@ On Windows, if the client cannot start `npx` directly, use `"command": "cmd", "a
 
 - The agent key file is the one secret. Treat the agent key as something that will leak: the wallet's rules are
   there for that day. If it does, freeze first (`ulysses_freeze`, or the app), then rotate the agent from the app.
-- Pin the version in your client config. The package is published with
-  [npm provenance](https://docs.npmjs.com/generating-provenance-statements): `npm audit signatures` checks it.
+- Pin the version in your client config. Releases made by the repository's workflow carry
+  [npm provenance](https://docs.npmjs.com/generating-provenance-statements), which `npm audit signatures`
+  checks; 0.2.0, the first one, was published by hand and has none.
 - Full threat model and the list of attacks with their tests: [SECURITY.md](https://github.com/DecoudJuan/ulysses/blob/main/SECURITY.md)
   and [spec/ulysses.md](https://github.com/DecoudJuan/ulysses/blob/main/spec/ulysses.md).
 
