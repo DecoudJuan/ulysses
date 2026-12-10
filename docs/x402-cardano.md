@@ -1,10 +1,10 @@
-# x402 on Cardano: a proposal, and how Leash uses it
+# x402 on Cardano: a proposal, and how Ulysses uses it
 
 [x402](https://x402.org) is a way to charge for an HTTP resource with HTTP itself: the server answers
 `402 Payment Required` with what it accepts, the client pays and asks again. It was designed around EVM and
 Solana signatures. This document says how the same exchange works on Cardano, as implemented in this
-repository: the paying side in [`off-chain/src/leash/x402.ts`](../off-chain/src/leash/x402.ts), the wire format
-in [`x402-wire.ts`](../off-chain/src/leash/x402-wire.ts) and a resource server in
+repository: the paying side in [`off-chain/src/ulysses/x402.ts`](../off-chain/src/ulysses/x402.ts), the wire format
+in [`x402-wire.ts`](../off-chain/src/ulysses/x402-wire.ts) and a resource server in
 [`services/`](../services/) (a Cloudflare Worker with three demo services).
 
 It follows protocol **version 2** (headers `PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE`, `PAYMENT-RESPONSE`, CAIP-2
@@ -53,7 +53,7 @@ client                                   resource server                    Card
 - `network` is a CAIP-2 id. For Cardano that is the CIP-34 form, network id and protocol magic:
   `cip34:1-764824073` (mainnet), `cip34:0-1` (preprod), `cip34:0-2` (preview).
 - `asset` is `lovelace` for ADA. A native token would be its `policyId + assetName` in hex (not implemented here:
-  Leash budgets are in ADA).
+  Ulysses budgets are in ADA).
 - `amount` is in the asset's smallest unit. An ADA payment cannot be below what an output must carry (about 1 ADA).
 - `extra.settlement` says when the server serves: `mempool` (as soon as the network accepts the transaction) or
   `block` (once it is in a block).
@@ -102,15 +102,15 @@ by the server. The Worker also remembers used hashes in KV, which only saves a r
 KV is eventually consistent and is not what the guarantee rests on.
 
 What is left open with `mempool` settlement: a payer who also controls the inputs could race the transaction
-with a conflicting one before a block includes it, and get a resource for free. With a Leash wallet the payer
+with a conflicting one before a block includes it, and get a resource for free. With a Ulysses wallet the payer
 cannot do that to the wallet's input alone (spending it needs the same rules), but it can with the fee input
 of the agent key. So `mempool` is for cheap resources, and anything worth stealing uses `block`. In the demo,
 clima-api (1 tADA) and datos-api (2 tADA) serve at `mempool` and gpu-api (15 tADA) waits for the block.
 
-## Paying with a Leash wallet
+## Paying with a Ulysses wallet
 
-x402 leaves budgets out of scope on purpose. Leash is one answer for the paying side: the transaction in
-`PAYMENT-SIGNATURE` is a Leash payment, built by `buildPay`, so it exists only if the wallet's rules allow it.
+x402 leaves budgets out of scope on purpose. Ulysses is one answer for the paying side: the transaction in
+`PAYMENT-SIGNATURE` is a Ulysses payment, built by `buildPay`, so it exists only if the wallet's rules allow it.
 
 `fetchPaid(url, options)`:
 
@@ -126,8 +126,8 @@ x402 leaves budgets out of scope on purpose. Leash is one answer for the paying 
 
 The price a server asks is bounded three times: by `max_ada` of the call, by the merchant list (the address must
 be one the owner allowed) and by the period's budget, the last two on chain. A big price (above the wallet's
-approval threshold) is not paid by `leash_fetch` at all: the agent asks the owner with
-`leash_request_approval`.
+approval threshold) is not paid by `ulysses_fetch` at all: the agent asks the owner with
+`ulysses_request_approval`.
 
 `fetchPaid` is browser-safe, so the web app can use it against the same services.
 
@@ -136,7 +136,7 @@ approval threshold) is not paid by `leash_fetch` at all: the agent asks the owne
 ```sh
 just -f services/Justfile dev                       # the Worker on http://localhost:8787
 curl -i http://localhost:8787/x402/clima            # 402, with PAYMENT-REQUIRED
-LEASH_SERVICES_URL=http://localhost:8787 just -f off-chain/Justfile mcp-smoke   # pays it through the MCP server
+ULYSSES_SERVICES_URL=http://localhost:8787 just -f off-chain/Justfile mcp-smoke   # pays it through the MCP server
 ```
 
 `mcp.integration.test.ts` runs the whole exchange against a devnet, with the Worker's real handler.

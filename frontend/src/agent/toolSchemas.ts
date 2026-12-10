@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Shared between the server route (tool *definitions*, no execute — these
-// run client-side, see useLeashChat.ts) and the client (to type the
+// run client-side, see useUlyssesChat.ts) and the client (to type the
 // execution side). Keeping input shapes in one place keeps both in sync.
 export const getBalanceInput = z.object({});
 export const getRulesInput = z.object({});

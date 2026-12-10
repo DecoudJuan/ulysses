@@ -1,12 +1,12 @@
 /**
- * Leash: create a wallet. Four transactions, all paid and signed by an owner:
+ * Ulysses: create a wallet. Four transactions, all paid and signed by an owner:
  *
  * 1. Launch the wallet's settings (contracts-library Settings): the agent is
  *    the only member, threshold 1. Also leaves a spare output, so the owner
  *    always has the seeds the next steps need.
- * 2. Mint the factory limits (`leash_limits`) and register `leash_admin`.
+ * 2. Mint the factory limits (`ulysses_limits`) and register `ulysses_admin`.
  * 3. Mint the wallet (contracts-library smart wallet) with its first rules,
- *    authorized by `leash_admin`.
+ *    authorized by `ulysses_admin`.
  * 4. Deposit the starting budget.
  *
  * Seeds are picked before step 2 because the limits datum must name the
@@ -40,24 +40,24 @@ import {
   initialRuleData,
   type ProtocolDeployment,
   protocolFeeSettings,
-  LEASH_LIMITS_TOKEN_NAME,
-  LEASH_WALLET_TOKEN_NAME,
+  ULYSSES_LIMITS_TOKEN_NAME,
+  ULYSSES_WALLET_TOKEN_NAME,
   MERCHANT_SLOTS,
-  type LeashConfig,
-  type LeashDeployment,
-  leashScripts,
+  type UlyssesConfig,
+  type UlyssesDeployment,
+  ulyssesScripts,
   type Ref,
   type Rule,
 } from "./scripts.js";
-import { buildDeposit, cleanUtxo, invoke, type LeashProvider, register } from "./wallet.js";
+import { buildDeposit, cleanUtxo, invoke, type UlyssesProvider, register } from "./wallet.js";
 import { publishReferenceScripts, referenceScripts, source } from "./refs.js";
 
 export interface DeployInput {
-  provider: LeashProvider;
+  provider: UlyssesProvider;
   network: NetworkInput;
   networkId: 0 | 1;
   owner: TxWallet;
-  config: LeashConfig;
+  config: UlyssesConfig;
   rules: Rule[];
   depositLovelace: bigint;
   /** Signs, submits and waits for a transaction; returns its hash. */
@@ -66,12 +66,12 @@ export interface DeployInput {
 
 const ref = (u: UTxO): Ref => ({ txHash: u.input.txHash, outputIndex: u.input.outputIndex });
 
-async function ownerUtxos(provider: LeashProvider, owner: TxWallet): Promise<UTxO[]> {
+async function ownerUtxos(provider: UlyssesProvider, owner: TxWallet): Promise<UTxO[]> {
   return provider.fetchAddressUTxOs(await owner.getChangeAddress());
 }
 
-/** Create a Leash wallet. Returns the deployment record to save. */
-export async function deployLeash(input: DeployInput): Promise<LeashDeployment> {
+/** Create a Ulysses wallet. Returns the deployment record to save. */
+export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployment> {
   const { provider, network, owner, config } = input;
   const builder = new TxBuilder({ network, provider });
   const ownerAddress = await owner.getChangeAddress();
@@ -79,14 +79,14 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
   // 1. Settings, plus a spare output for later seeds.
   const [settingsSeed] = await ownerUtxos(provider, owner);
   if (!settingsSeed) throw new Error("The owner wallet has no UTxOs");
-  const partial: LeashDeployment = {
+  const partial: UlyssesDeployment = {
     ...config,
     networkId: input.networkId,
     settingsSeed: ref(settingsSeed),
     limitsSeed: ref(settingsSeed),
     walletSeed: ref(settingsSeed),
   };
-  const settings = leashScripts(partial).settings;
+  const settings = ulyssesScripts(partial).settings;
   await input.send(
     await builder.build(
       [
@@ -114,8 +114,8 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
   const pure = utxos.filter((u) => u.output.amount.length === 1);
   const [limitsSeed, walletSeed] = pure.length >= 2 ? pure : utxos;
   if (!limitsSeed || !walletSeed) throw new Error("The owner wallet needs at least two UTxOs");
-  const deployment: LeashDeployment = { ...partial, limitsSeed: ref(limitsSeed), walletSeed: ref(walletSeed) };
-  const s = leashScripts(deployment);
+  const deployment: UlyssesDeployment = { ...partial, limitsSeed: ref(limitsSeed), walletSeed: ref(walletSeed) };
+  const s = ulyssesScripts(deployment);
   const rules = assignSlots([], input.rules);
   const isWalletSeed = (u: { txHash?: string; outputIndex?: number; input?: Ref }) => {
     const r = u.input ?? (u as Ref);
@@ -129,7 +129,7 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
         mint.plutus({
           script: s.limits,
           redeemer: { data: mConStr0([]) },
-          assets: { [LEASH_LIMITS_TOKEN_NAME]: 1n },
+          assets: { [ULYSSES_LIMITS_TOKEN_NAME]: 1n },
         }),
         output({
           address: s.limitsAddress,
@@ -161,7 +161,7 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
   );
   const refs = await referenceScripts(provider, s.limitsAddress);
 
-  // 3. The wallet, with its first rules, authorized by leash_admin.
+  // 3. The wallet, with its first rules, authorized by ulysses_admin.
   const found = (await provider.fetchAddressUTxOs(s.limitsAddress, s.limitsUnit))[0];
   const limitsUtxo = found && cleanUtxo(found);
   if (!limitsUtxo) throw new Error("Factory limits not found after minting them");
@@ -179,7 +179,7 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
         mint.plutus({
           script: source(s.wallet, refs),
           redeemer: { data: (tx) => walletMintRedeemer(tx.output("wallet")) },
-          assets: { [LEASH_WALLET_TOKEN_NAME]: 1n },
+          assets: { [ULYSSES_WALLET_TOKEN_NAME]: 1n },
         }),
         spend.pubKey({ utxo: walletSeed }),
         output({
@@ -209,12 +209,12 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
 }
 
 /**
- * Launch the protocol fee settings (once for the whole protocol, by the Leash
+ * Launch the protocol fee settings (once for the whole protocol, by the Ulysses
  * treasury). Changing the fee later goes through Settings propose/apply, so it
  * only takes effect after `applyDelayMs`.
  */
 export async function deployProtocol(input: {
-  provider: LeashProvider;
+  provider: UlyssesProvider;
   network: NetworkInput;
   networkId: 0 | 1;
   treasury: TxWallet;

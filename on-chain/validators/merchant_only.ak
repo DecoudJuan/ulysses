@@ -4,7 +4,7 @@
 //// Rule: everything the wallet loses in a spend reaches an allowed merchant.
 //// It measures value flow per asset instead of checking destinations, so the
 //// agent's own change output does not need to be allowed and the agent still
-//// cannot pay itself. See `spec/leash.md` §4.
+//// cannot pay itself. See `spec/ulysses.md` §4.
 ////
 //// The merchant list lives in the rule's own data in the wallet datum, not in a
 //// parameter, so the script hash of each instance is known when the wallet is
@@ -26,8 +26,8 @@ use contracts_library/smart_wallet/withdrawal
 use contracts_library/smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
   no_hidden_outflows,
 }
-use leash/flow
-use leash/testkit.{
+use ulysses/flow
+use ulysses/testkit.{
   ada, agent, attacker_key, input, key_address, merchant, other_wallet_hash, pay,
   rule_hash, spend_tx, stateless, test_token_policy, wallet_address,
   wallet_datum, wallet_output,
@@ -106,7 +106,7 @@ pub fn merchants_cover_outflow(
 }
 
 // --------------------------------- TESTS --------------------------------------
-// Attack numbers (A1, A2, ...) match the table in spec/leash.md §7.
+// Attack numbers (A1, A2, ...) match the table in spec/ulysses.md §7.
 
 /// Run the rule with `merchants` as its data on both wallet legs.
 fn check(merchants: List<Address>, tx: Transaction) -> Bool {

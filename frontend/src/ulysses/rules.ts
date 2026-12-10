@@ -1,9 +1,9 @@
-import type { Rule } from "leash-off-chain";
+import type { Rule } from "ulysses-off-chain";
 
 // Freezing isn't a flag: it's an extra, dormant "merchants: []" rule that
 // every payment must also pass — since it allows no address, nothing can
 // leave while it's there. Unfreezing removes that rule, restoring whatever
-// merchant list was already active. See off-chain/src/leash/wallet.ts's
+// merchant list was already active. See off-chain/src/ulysses/wallet.ts's
 // readWallet: `frozen` is derived the same way (any merchants rule with an
 // empty list).
 export function freezeRules(current: Rule[]): Rule[] {

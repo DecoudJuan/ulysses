@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { BrowserWallet } from "@meshsdk/core";
-import { activeRules, buildUpdateRules, LeashError, readWallet, type LeashContext, type Rule, type WalletState } from "leash-off-chain";
-import type { DeploymentRecord } from "../leash/deployment";
-import { withAddedMerchant, withCap } from "../leash/rules";
+import { activeRules, buildUpdateRules, UlyssesError, readWallet, type UlyssesContext, type Rule, type WalletState } from "ulysses-off-chain";
+import type { DeploymentRecord } from "../ulysses/deployment";
+import { withAddedMerchant, withCap } from "../ulysses/rules";
 import { validateMerchantAddress, validateDisplayName, escapeForDisplay } from "../lib/address";
 import { setMerchantMeta } from "../lib/merchantMeta";
 import { formatAda, shortAddress } from "../lib/format";
@@ -11,7 +11,7 @@ import { CLAUSES } from "../lib/clauses";
 type Tab = "cap" | "clauses";
 
 export function SettingsModal({
-  leashCtx,
+  ulyssesCtx,
   record,
   wallet,
   ownerKeyHash,
@@ -19,7 +19,7 @@ export function SettingsModal({
   onWalletChange,
   onClose,
 }: {
-  leashCtx: LeashContext;
+  ulyssesCtx: UlyssesContext;
   record: DeploymentRecord;
   wallet: WalletState | null;
   ownerKeyHash: string | null;
@@ -40,10 +40,10 @@ export function SettingsModal({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    activeRules(leashCtx)
+    activeRules(ulyssesCtx)
       .then(setCurrentRules)
       .catch((err) => setLoadError(err instanceof Error ? err.message : "No se pudieron leer las reglas activas."));
-  }, [leashCtx]);
+  }, [ulyssesCtx]);
 
   if (!wallet) return null;
 
@@ -82,7 +82,7 @@ export function SettingsModal({
       if (pendingCapAda !== null) to = withCap(to, pendingCapAda);
       for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
 
-      const built = await buildUpdateRules(leashCtx, {
+      const built = await buildUpdateRules(ulyssesCtx, {
         owner: laceWallet,
         ownerKeyHash,
         from: currentRules,
@@ -92,7 +92,7 @@ export function SettingsModal({
       await built.submit();
 
       for (const m of pendingMerchants) setMerchantMeta(m.address, { name: m.name, category: "otro" });
-      onWalletChange(await readWallet(leashCtx, to));
+      onWalletChange(await readWallet(ulyssesCtx, to));
       setCurrentRules(to);
       setPendingCapAda(null);
       setPendingMerchants([]);
@@ -100,7 +100,7 @@ export function SettingsModal({
       onClose();
     } catch (err) {
       setSignError(
-        err instanceof LeashError ? err.message : err instanceof Error ? err.message : "No se pudo firmar con Lace.",
+        err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "No se pudo firmar con Lace.",
       );
     } finally {
       setSigning(false);

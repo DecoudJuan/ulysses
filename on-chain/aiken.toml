@@ -1,12 +1,12 @@
-name = "leash/on-chain"
+name = "ulysses/on-chain"
 version = "0.0.0"
 compiler = "v1.1.24"
 plutus = "v3"
 license = "Apache-2.0"
-description = "On-chain validators for leash"
+description = "On-chain validators for ulysses"
 
 [repository]
-user = "leash"
+user = "ulysses"
 project = "on-chain"
 platform = "github"
 

@@ -1,14 +1,14 @@
-# Leash: protocol specification
+# Ulysses: protocol specification
 
-Leash is a wallet with on-chain spending rules for AI agents. An owner funds the
+Ulysses is a wallet with on-chain spending rules for AI agents. An owner funds the
 wallet and gives an agent a key. The agent pays merchants on its own, but only
 inside rules that the Cardano ledger enforces: a budget per period, an allow
 list of merchants, never to itself. If the agent's key is stolen, the most it
 can lose is one period's budget. If the owner's key is stolen, factory limits
 that nobody can change bound the damage too.
 
-Leash is built on the contracts-library **smart wallet** and **Settings**
-contracts. Leash adds six validators of its own (§4) and composes them with
+Ulysses is built on the contracts-library **smart wallet** and **Settings**
+contracts. Ulysses adds six validators of its own (§4) and composes them with
 the library's `lovelace_spending_period_limit` rule.
 
 ## 1. Actors
@@ -24,9 +24,9 @@ the library's `lovelace_spending_period_limit` rule.
 
 ## 2. Assets
 
-- **Wallet NFT** (`leash-wallet`, policy = smart wallet script hash): identifies the wallet UTxO.
+- **Wallet NFT** (`ulysses-wallet`, policy = smart wallet script hash): identifies the wallet UTxO.
 - **Wallet config Settings NFT**: holds `WalletConfig { members: [agent], threshold: 1 }`.
-- **Limits NFT** (`leash-limits`, policy = `leash_limits`): marks the factory limits UTxO.
+- **Limits NFT** (`ulysses-limits`, policy = `ulysses_limits`): marks the factory limits UTxO.
 - **Protocol fee Settings NFT**: holds `FeeConfig { bps, min_fee, address }`.
 - **tADA** in the wallet: the budget.
 
@@ -34,21 +34,21 @@ the library's `lovelace_spending_period_limit` rule.
 
 | Component | Origin | Parameters |
 |---|---|---|
-| Smart wallet | contracts-library, as is | seed, wallet config Settings, token name, `admin = leash_admin` |
+| Smart wallet | contracts-library, as is | seed, wallet config Settings, token name, `admin = ulysses_admin` |
 | Wallet config Settings | contracts-library, as is | seed, propose/apply auth = owner, apply delay |
 | Protocol fee Settings | contracts-library, as is | seed, propose/apply auth = treasury, apply delay |
 | `lovelace_spending_period_limit` (the cap) | contracts-library, as is | wallet, interval, `max_spend`; one instance per menu value |
-| `leash_limits` | Leash | seed |
-| `leash_admin` | Leash | `leash_limits` policy |
-| `merchant_only` | Leash | wallet, slot (0, 1 or 2); the merchant list is the rule's data |
-| `protocol_fee` | Leash | wallet, protocol fee Settings |
-| `big_payment_approval` | Leash | wallet, threshold (from a menu), owners, owner threshold |
-| `owner_deposit` | Leash (depositor rule) | wallet, owners, owner threshold |
+| `ulysses_limits` | Ulysses | seed |
+| `ulysses_admin` | Ulysses | `ulysses_limits` policy |
+| `merchant_only` | Ulysses | wallet, slot (0, 1 or 2); the merchant list is the rule's data |
+| `protocol_fee` | Ulysses | wallet, protocol fee Settings |
+| `big_payment_approval` | Ulysses | wallet, threshold (from a menu), owners, owner threshold |
+| `owner_deposit` | Ulysses (depositor rule) | wallet, owners, owner threshold |
 
 Rules in the wallet's `spenders` map compose with AND: every spend invokes all
 of them (`withdrawals_invoked`). Adding a rule never loosens the wallet.
 
-## 4. Leash validators
+## 4. Ulysses validators
 
 ### 4a. `merchant_only` (spender rule, stateless)
 Everything the wallet loses in a spend reaches an allowed merchant, per asset:
@@ -70,9 +70,9 @@ the same update. Only outputs without a datum or reference script count as
 payments, so a script merchant cannot be paid with a datum that names someone
 else.
 
-### 4b. `leash_admin` (the wallet's `admin`, withdraw-0)
+### 4b. `ulysses_admin` (the wallet's `admin`, withdraw-0)
 The smart wallet asks its admin to authorize mint, `UpdatePermissions` and
-`Close`. `leash_admin` reads the factory limits (§4e) from a reference input
+`Close`. `ulysses_admin` reads the factory limits (§4e) from a reference input
 and approves only if:
 1. `threshold` of `owners` signed. The agent key alone never can, with the
    one exception of rule 6;
@@ -132,12 +132,12 @@ A deposit needs owner signatures. Open deposits would let anyone spend and
 recreate the wallet UTxO every block (the agent's payments would keep failing)
 or fill it with junk tokens that make every rule slower.
 
-### 4e. `leash_limits` (one-shot mint + always-failing spend)
-Mints one `leash-limits` NFT into a UTxO at its own address with the
-`LeashLimits` datum: owners, threshold, wallet policy and token name, cap menu,
+### 4e. `ulysses_limits` (one-shot mint + always-failing spend)
+Mints one `ulysses-limits` NFT into a UTxO at its own address with the
+`UlyssesLimits` datum: owners, threshold, wallet policy and token name, cap menu,
 required rules, rule menu, recovery address, `freeze_rules` (the rules the agent
 may add on its own, a subset of the rule menu that excludes every cap) and the
-policy and token name of the wallet config Settings (so `leash_admin` knows who
+policy and token name of the wallet config Settings (so `ulysses_admin` knows who
 the agent is today). The spend handler always fails, so the
 limits can never change. The same address stores the reference scripts.
 
@@ -151,14 +151,14 @@ breaks that cycle; the limits policy depends only on a seed.
 |---|---|---|---|
 | Launch protocol fee | treasury | Settings mint | `FeeConfig` on chain (once per protocol) |
 | Launch wallet config | owner | Settings mint | `members = [agent]` |
-| Mint limits | owner | `leash_limits` mint, `leash_admin` registration | factory limits locked forever |
+| Mint limits | owner | `ulysses_limits` mint, `ulysses_admin` registration | factory limits locked forever |
 | Publish reference scripts | owner | none | wallet, admin and rule scripts citable |
-| Create wallet | owner | smart wallet mint, `leash_admin`, rule registrations | wallet NFT + first rules |
+| Create wallet | owner | smart wallet mint, `ulysses_admin`, rule registrations | wallet NFT + first rules |
 | Deposit | anyone | smart wallet `Deposit` | adds funds |
 | Pay | agent | smart wallet `Spend`, every rule, config and fee Settings as reference inputs | pays a merchant, advances the cap state, pays the protocol fee |
-| Tighten / loosen / freeze | owner | smart wallet `UpdatePermissions`, `leash_admin`, (de)registrations | rules replaced in one transaction |
+| Tighten / loosen / freeze | owner | smart wallet `UpdatePermissions`, `ulysses_admin`, (de)registrations | rules replaced in one transaction |
 | Rotate or revoke agent | owner | Settings propose, then apply after the delay | new `members` |
-| Close | owner | smart wallet `Close` + burn, `leash_admin`, deregistrations | everything to the recovery address |
+| Close | owner | smart wallet `Close` + burn, `ulysses_admin`, deregistrations | everything to the recovery address |
 
 ## 6. Invariants
 
@@ -169,21 +169,21 @@ breaks that cycle; the limits policy depends only on a seed.
 | I3 | The agent cannot pay itself from the wallet | `merchant_only` |
 | I4 | No spend without a current member's signature | library (M of N from Settings) |
 | I5 | A revoked agent key cannot spend | Settings + I4 |
-| I6 | Only the owners change rules or close; the agent can only add a freeze | `leash_admin` |
-| I7 | The wallet always carries a cap from the menu | `leash_admin` |
-| I8 | Swapping caps never resets the period's budget | `leash_admin` |
-| I9 | Required rules (the protocol fee) cannot be removed | `leash_admin` |
-| I10 | Closing sends everything to the recovery address | `leash_admin` |
-| I11 | The factory limits never change | `leash_limits` |
+| I6 | Only the owners change rules or close; the agent can only add a freeze | `ulysses_admin` |
+| I7 | The wallet always carries a cap from the menu | `ulysses_admin` |
+| I8 | Swapping caps never resets the period's budget | `ulysses_admin` |
+| I9 | Required rules (the protocol fee) cannot be removed | `ulysses_admin` |
+| I10 | Closing sends everything to the recovery address | `ulysses_admin` |
+| I11 | The factory limits never change | `ulysses_limits` |
 | I12 | Big payments need an owner signature when the clause is on | `big_payment_approval` |
 | I13 | Every payment pays the protocol fee | `protocol_fee` |
-| I14 | A freeze by the agent changes nothing but one added empty merchant slot | `leash_admin` |
+| I14 | A freeze by the agent changes nothing but one added empty merchant slot | `ulysses_admin` |
 
 ## 7. Attacks and the tests that show they fail
 
 Aiken tests live next to each validator. The end-to-end test runs every
 ledger-level case on a Yaci devnet
-(`off-chain/src/leash/leash.integration.test.ts`).
+(`off-chain/src/ulysses/ulysses.integration.test.ts`).
 
 | # | Attack | Defense | Tests |
 |---|---|---|---|
@@ -206,12 +206,12 @@ ledger-level case on a Yaci devnet
 | A22 | Big payment without the owner, or split to dodge the threshold | I12, I1 (the cap still bounds split payments) | `big_payment_without_owner_rejected`, `big_payment_with_owner_ok`, e2e |
 | A21 | So many clauses that no payment fits in a transaction | builders refuse more than MAX_CLAUSES (12); 15 fit on mainnet | [docs/costs.md](../docs/costs.md), off-chain check |
 | A30 | Tokens leave around the ADA caps, approval and fee | `protocol_fee` (required) allows only ADA outflow | `token_outflow_rejected` |
-| A31 | Stolen owner key adds a rule that never approves and cannot be removed (permanent lock) | `leash_admin` accepts only rules from the factory menus | `cannot_add_a_rule_outside_the_menu`, `cannot_add_an_unknown_depositor` |
+| A31 | Stolen owner key adds a rule that never approves and cannot be removed (permanent lock) | `ulysses_admin` accepts only rules from the factory menus | `cannot_add_a_rule_outside_the_menu`, `cannot_add_an_unknown_depositor` |
 | A32 | Anyone deposits every block, or junk tokens | `owner_deposit` (required) | `stranger_cannot_deposit`, e2e |
 | A33 | Pay a script merchant with a datum naming the attacker | only datum-free outputs count | `payment_with_datum_does_not_count` |
 | A34 | Two wallets share one fee output | `protocol_fee` rejects other script inputs | `second_script_input_rejected` |
 | A35 | Treasury sets a huge minimum fee | `min_fee` capped at 5 ADA | `excessive_min_fee_rejected` |
-| A29 | Fake factory limits | `leash_admin` reads them only at the limits script with its NFT | `rejects_missing_limits`, `rejects_limits_at_wrong_address` |
+| A29 | Fake factory limits | `ulysses_admin` reads them only at the limits script with its NFT | `rejects_missing_limits`, `rejects_limits_at_wrong_address` |
 | A36 | Somebody who is not the wallet's agent (or an agent the owner revoked) freezes it | I14: the freeze needs the members of the wallet config | `freeze_needs_the_agent`, `revoked_agent_cannot_freeze`, e2e |
 | A37 | A look-alike Settings UTxO names the attacker as the agent | the Settings NFT policy comes from the factory limits | `freeze_needs_the_real_settings` |
 | A38 | The agent undoes a freeze, or removes a rule while "freezing" | I14, I6 | `agent_cannot_unfreeze`, `agent_cannot_remove_a_rule_while_freezing`, e2e |
@@ -221,7 +221,7 @@ ledger-level case on a Yaci devnet
 | A42 | An "update" by the agent that changes nothing, to respend the wallet UTxO every block and outrun the owner | I14: exactly one entry must be added | `agent_cannot_update_without_adding` |
 | A43 | Value leaves the wallet inside a freeze | I14: same address and same value | `agent_cannot_take_value_while_freezing` |
 | A44 | Prompt injection through a paid service: its answer tells the agent to pay an address | layers of §9; the last one is I2 | e2e `mcp.integration.test.ts` |
-| A45 | A page makes the agent fetch a local or attacker URL (SSRF, exfiltration), or charge more than expected | `leash_fetch` only reaches the services registered in the deployment record, each tied to its merchant, up to `max_ada` | e2e `mcp.integration.test.ts` |
+| A45 | A page makes the agent fetch a local or attacker URL (SSRF, exfiltration), or charge more than expected | `ulysses_fetch` only reaches the services registered in the deployment record, each tied to its merchant, up to `max_ada` | e2e `mcp.integration.test.ts` |
 | A46 | A fake or altered approval request: the note says one thing, the transaction does another | the queue stores a request under the hash of its bytes and the owner's view is decoded from the bytes | `services/src/app.test.ts`, e2e |
 | A47 | Replay a payment to get a paid resource twice, or pay less than the price | the service reads the outputs from the bytes and a transaction is accepted by the network once | `services/src/app.test.ts` |
 
@@ -242,12 +242,12 @@ receives everything the wallet lost.
   of an owner's transaction. It pays the network fee each time and loses the
   race against a `Close` only by luck; revoking the key ends it.
 
-- The contracts-library is beta and not audited; neither is Leash.
+- The contracts-library is beta and not audited; neither is Ulysses.
 - With the owner key, an attacker can loosen rules up to the ceiling (the
   largest menu cap) and pay any address up to that amount per period. The owner
   then closes the wallet: funds can only go to the recovery address, which is
   assumed to be a separate cold wallet.
-- Allowed merchants can charge up to the cap; Leash bounds who and how much,
+- Allowed merchants can charge up to the cap; Ulysses bounds who and how much,
   not the quality of the service.
 - Freezing is immediate; rotating or revoking the agent key waits for the
   Settings delay.
@@ -255,10 +255,10 @@ receives everything the wallet lost.
 - Budgets are in ADA: tokens cannot leave the wallet through a payment (they
   leave only when the wallet is closed to the recovery address).
 - ADA sent to the wallet address without going through a deposit does not
-  carry the wallet NFT and stays locked: always deposit through Leash.
+  carry the wallet NFT and stays locked: always deposit through Ulysses.
 - All caps of a wallet share one interval (the deploy uses a single interval).
 - An independent adversarial review (2026-12-10) found and we fixed A30 to A35.
-- Reference scripts are stored at the `leash_limits` address and can never be
+- Reference scripts are stored at the `ulysses_limits` address and can never be
   removed; their min-UTxO ADA stays locked.
 - In the demo the agent key lives in the browser.
 - Rule descriptors are stored next to their reference scripts so any client can
@@ -271,17 +271,17 @@ receives everything the wallet lost.
 None of this is trusted by the validators. It is what makes the wallet usable
 by a real agent and what answers an attack before it reaches the chain.
 
-### 9a. The MCP server (`off-chain/src/mcp.ts`, npm `leash-wallet`)
-It holds the agent key and nothing else. Tools: `leash_status`, `leash_rules`,
-`leash_quote`, `leash_history` (read); `leash_pay`, `leash_fetch`,
-`leash_request_approval` (pay or ask); `leash_freeze` (tighten). There is no
-owner tool: changing rules, unfreezing and approving are done in the Leash app
+### 9a. The MCP server (`off-chain/src/mcp.ts`, npm `ulysses-wallet`)
+It holds the agent key and nothing else. Tools: `ulysses_status`, `ulysses_rules`,
+`ulysses_quote`, `ulysses_history` (read); `ulysses_pay`, `ulysses_fetch`,
+`ulysses_request_approval` (pay or ask); `ulysses_freeze` (tighten). There is no
+owner tool: changing rules, unfreezing and approving are done in the Ulysses app
 with the owner's wallet. Links handed to the agent are built from the `app` URL
 of the deployment record, never from a tool argument.
 
 ### 9b. x402 on Cardano
-A paid service answers `402` with what it accepts; `leash_fetch` pays with a
-Leash payment and asks again, sending the signed transaction in the
+A paid service answers `402` with what it accepts; `ulysses_fetch` pays with a
+Ulysses payment and asks again, sending the signed transaction in the
 `PAYMENT-SIGNATURE` header. The service reads from the bytes that the
 transaction pays it, submits it, and serves. Format and reasoning in
 [docs/x402-cardano.md](../docs/x402-cardano.md).
@@ -314,7 +314,7 @@ app can show what it does without the queue.
 
 Layer 2 is a tripwire, not the protection: an address that is split or encoded
 never trips it, and then layer 3 or 4 refuses. Only addresses that arrive
-through `leash_fetch` are tracked, and that tool only reaches registered
+through `ulysses_fetch` are tracked, and that tool only reaches registered
 services, so a stranger's web page cannot make an agent freeze its wallet.
 `onInjection: "lock"` in the server's config stops the session without
 freezing. `mcp.integration.test.ts` walks the four layers on a devnet with a

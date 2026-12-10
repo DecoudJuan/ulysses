@@ -1,5 +1,5 @@
 // Cloudflare Pages Function — production counterpart of the Vite dev proxy
-// (see vite.config.ts's leashAgentDevPlugin). Same handler, different runtime:
+// (see vite.config.ts's ulyssesAgentDevPlugin). Same handler, different runtime:
 // LLM_API_KEY and LLM_MODEL are Pages secrets/vars, never shipped to the
 // client bundle. Cloudflare serves this automatically for POST /api/chat.
 import { handleAgentChat } from "../../src/server/agentRoute";

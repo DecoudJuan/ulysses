@@ -1,7 +1,7 @@
-# Leash — frontend
+# Ulysses — frontend
 
 Vite + React + TypeScript. The owner's UI, the LLM agent, and the chat that
-drives payments against the real Leash smart wallet on Cardano preprod.
+drives payments against the real Ulysses smart wallet on Cardano preprod.
 
 ## Running it
 
@@ -18,7 +18,7 @@ server. Without a published deployment the app still loads, showing a
 
 **`off-chain/` must be built first** (`just build-off-chain`, or just
 `just build` from the root): this frontend imports its transaction builders
-as a local package (`leash-off-chain`, `file:../off-chain` in
+as a local package (`ulysses-off-chain`, `file:../off-chain` in
 `package.json`), which needs its own build (bundling the on-chain blueprint)
 before anything here can import it.
 
@@ -44,8 +44,8 @@ the agent's LLM, and — demo only — a mnemonic to seed the agent's key in
   the browser's `localStorage` — demo-only, acknowledged in the UI, with a
   "borrar llave" button. The owner's key is Lace (CIP-30), connected
   separately.
-- **`src/leash/`** wraps `leash-off-chain`'s real builders: `context.ts`
-  builds the `LeashContext`, `deployment.ts` validates
+- **`src/ulysses/`** wraps `ulysses-off-chain`'s real builders: `context.ts`
+  builds the `UlyssesContext`, `deployment.ts` validates
   `deployments/preprod.json` against its real schema (owners/threshold,
   rule-based datum, protocol fee), `rules.ts` has the pure helpers for
   freeze/cap/merchant changes (a wallet's rule list, not a flag), and

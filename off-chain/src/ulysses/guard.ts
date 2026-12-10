@@ -1,5 +1,5 @@
 /**
- * Leash: where did this address come from?
+ * Ulysses: where did this address come from?
  *
  * A prompt injection that wants money has to name an address. The agent's
  * honest destinations come from its owner or from the wallet's merchant list;

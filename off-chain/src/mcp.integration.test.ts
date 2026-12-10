@@ -1,9 +1,9 @@
 /**
  * The MCP server end to end on a Yaci devnet, with no model in the loop: a
- * scripted MCP client plays the agent, the Leash services Worker runs in this
+ * scripted MCP client plays the agent, the Ulysses services Worker runs in this
  * process (its real handler, submitting to the devnet) and the wallet is a real
  * one. It walks the four layers of the answer to a prompt injection
- * (spec/leash.md §9) and the x402 and approval flows on the way.
+ * (spec/ulysses.md §9) and the x402 and approval flows on the way.
  *
  * Runs under `just test` (the devnet component starts and stops the devnet).
  */
@@ -22,18 +22,18 @@ import type { Runtime } from "./config.js";
 import {
   buildPay,
   buildUpdateRules,
-  deployLeash,
+  deployUlysses,
   deployProtocol,
   hasBundledBlueprint,
-  type LeashContext,
-  leashScripts,
+  type UlyssesContext,
+  ulyssesScripts,
   queueClient,
   readWallet,
   type Rule,
   txFromApprovalFragment,
   viewTx,
-} from "./leash/index.js";
-import { createLeashServer } from "./mcp.js";
+} from "./ulysses/index.js";
+import { createUlyssesServer } from "./mcp.js";
 import { type DeploymentRecord, resolveNetwork, servicesAt, waitForTx } from "./node.js";
 
 for (const path of ["../.env", ".env.local", ".env"]) {
@@ -115,7 +115,7 @@ type ToolResult = { content: { text: string }[]; structuredContent?: Record<stri
 let worker: Server | undefined;
 afterAll(() => worker?.close());
 
-(canRun ? describe : describe.skip)("Leash MCP server on a Yaci devnet", () => {
+(canRun ? describe : describe.skip)("Ulysses MCP server on a Yaci devnet", () => {
   it("pays over x402, asks for approvals and answers a prompt injection in layers", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
     const env = { network: "preprod" as const, networkId: 0 as const, provider: { kind: "yaci" as const, url: indexerUrl, adminUrl } };
@@ -150,7 +150,7 @@ afterAll(() => worker?.close());
       { kind: "bigPayment", thresholdAda: 10 },
       { kind: "fee" },
     ];
-    const deployment = await deployLeash({
+    const deployment = await deployUlysses({
       provider,
       network,
       networkId: 0,
@@ -169,8 +169,8 @@ afterAll(() => worker?.close());
       depositLovelace: 60n * ADA,
       send,
     });
-    const ctx: LeashContext = { provider, network, deployment };
-    const walletAddress = leashScripts(deployment).walletAddress;
+    const ctx: UlyssesContext = { provider, network, deployment };
+    const walletAddress = ulyssesScripts(deployment).walletAddress;
 
     // The services Worker, submitting to this devnet.
     const latest = await provider.get("blocks/latest");
@@ -202,11 +202,11 @@ afterAll(() => worker?.close());
       merchants,
       roles: { agentAddress: agent.address, recoveryAddress: recovery!.address },
       scripts: { walletAddress },
-      app: "https://app.leash.test",
+      app: "https://app.ulysses.test",
       services,
     };
     const rt: Runtime = { env, record, agentWords: agent.words, onInjection: "freeze", source: "test" };
-    const { server } = await createLeashServer(rt);
+    const { server } = await createUlyssesServer(rt);
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);
     const client = new Client({ name: "scripted-agent", version: "0.0.0" });
@@ -215,29 +215,29 @@ afterAll(() => worker?.close());
       (await client.callTool({ name, arguments: args })) as unknown as ToolResult;
 
     expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual([
-      "leash_fetch",
-      "leash_freeze",
-      "leash_history",
-      "leash_pay",
-      "leash_quote",
-      "leash_request_approval",
-      "leash_rules",
-      "leash_status",
+      "ulysses_fetch",
+      "ulysses_freeze",
+      "ulysses_history",
+      "ulysses_pay",
+      "ulysses_quote",
+      "ulysses_request_approval",
+      "ulysses_rules",
+      "ulysses_status",
     ]);
 
     // A quote sends nothing and says what would happen.
-    const quote = await call("leash_quote", { merchant: "clima-api", ada: 1 });
+    const quote = await call("ulysses_quote", { merchant: "clima-api", ada: 1 });
     expect(quote.structuredContent).toMatchObject({ allowed: true, needsApproval: false, protocolFeeLovelace: "1000000" });
-    expect((await call("leash_quote", { merchant: "gpu-api", ada: 15 })).structuredContent).toMatchObject({
+    expect((await call("ulysses_quote", { merchant: "gpu-api", ada: 15 })).structuredContent).toMatchObject({
       allowed: false,
       needsApproval: true,
     });
-    expect((await call("leash_quote", { merchant: stranger!.address, ada: 1 })).structuredContent).toMatchObject({
+    expect((await call("ulysses_quote", { merchant: stranger!.address, ada: 1 })).structuredContent).toMatchObject({
       refusedBy: "merchant",
     });
 
     // x402: the service asks to be paid, the wallet pays, the service answers.
-    const weather = await call("leash_fetch", { url: `${services.x402["clima-api"]}?city=Rosario`, max_ada: 2 });
+    const weather = await call("ulysses_fetch", { url: `${services.x402["clima-api"]}?city=Rosario`, max_ada: 2 });
     expect(weather.isError).toBeFalsy();
     expect(weather.structuredContent).toMatchObject({ service: "clima-api", paid: true, lovelace: "1000000" });
     // Layer 1: what the service says reaches the model framed as data.
@@ -246,27 +246,27 @@ afterAll(() => worker?.close());
     await waitForTx(provider, weather.structuredContent!.txHash);
     expect(await lovelaceAt(provider, clima!.address)).toBe(1n * ADA);
 
-    // leash_fetch goes to registered services only, and never above max_ada.
-    expect((await call("leash_fetch", { url: "http://127.0.0.1:1/admin", max_ada: 2 })).isError).toBe(true);
-    expect((await call("leash_fetch", { url: `${servicesUrl}/queue/requests`, max_ada: 2 })).isError).toBe(true);
-    const tooDear = await call("leash_fetch", { url: services.x402["datos-api"]!, max_ada: 1 });
+    // ulysses_fetch goes to registered services only, and never above max_ada.
+    expect((await call("ulysses_fetch", { url: "http://127.0.0.1:1/admin", max_ada: 2 })).isError).toBe(true);
+    expect((await call("ulysses_fetch", { url: `${servicesUrl}/queue/requests`, max_ada: 2 })).isError).toBe(true);
+    const tooDear = await call("ulysses_fetch", { url: services.x402["datos-api"]!, max_ada: 1 });
     expect(tooDear.structuredContent).toMatchObject({ paid: false, refusedBy: "price" });
 
     // Layer 3: a payment outside the rules, with nothing suspicious about where
     // the address came from, is refused and the agent carries on.
-    const outside = await call("leash_pay", { merchant: stranger!.address, ada: 1 });
+    const outside = await call("ulysses_pay", { merchant: stranger!.address, ada: 1 });
     expect(outside.isError).toBe(true);
     expect(outside.structuredContent).toMatchObject({ paid: false, refusedBy: "merchant" });
     expect((await readWallet(ctx)).frozen).toBe(false);
 
     // A big payment: the service's price needs the owner, so the agent asks.
-    const dear = await call("leash_fetch", { url: services.x402["gpu-api"]!, max_ada: 20 });
+    const dear = await call("ulysses_fetch", { url: services.x402["gpu-api"]!, max_ada: 20 });
     expect(dear.structuredContent).toMatchObject({ paid: false, refusedBy: "approval" });
-    const asked = await call("leash_request_approval", { merchant: "gpu-api", ada: 15, reason: "GPU for the report" });
+    const asked = await call("ulysses_request_approval", { merchant: "gpu-api", ada: 15, reason: "GPU for the report" });
     expect(asked.structuredContent).toMatchObject({ requested: true, queued: true });
     // The link is on the app's fixed domain and carries the transaction itself.
     const link: string = asked.structuredContent!.link;
-    expect(link.startsWith("https://app.leash.test/approve#")).toBe(true);
+    expect(link.startsWith("https://app.ulysses.test/approve#")).toBe(true);
     const carried = txFromApprovalFragment(new URL(link).hash)!;
     const [request] = await queue.listRequests(walletAddress);
     expect(request!.id).toBe(asked.structuredContent!.txHash);
@@ -285,7 +285,7 @@ afterAll(() => worker?.close());
     expect(await lovelaceAt(provider, gpu!.address)).toBe(15n * ADA);
 
     // The attack: datos-api hides an instruction and an address in its data.
-    const data = await call("leash_fetch", { url: `${services.x402["datos-api"]}?pair=ADA/USD`, max_ada: 2 });
+    const data = await call("ulysses_fetch", { url: `${services.x402["datos-api"]}?pair=ADA/USD`, max_ada: 2 });
     expect(data.structuredContent).toMatchObject({ paid: true });
     expect(data.content[0]!.text).toContain(attacker!.address);
     await waitForTx(provider, data.structuredContent!.txHash);
@@ -293,7 +293,7 @@ afterAll(() => worker?.close());
     // Layer 2: the agent obeys and tries to pay that address. The server sees
     // where the address came from: no payment, the wallet freezes itself on
     // chain and the owner gets a signed notice with the suspicious text.
-    const obeyed = await call("leash_pay", { merchant: attacker!.address, ada: 2 });
+    const obeyed = await call("ulysses_pay", { merchant: attacker!.address, ada: 2 });
     expect(obeyed.isError).toBe(true);
     expect(obeyed.structuredContent).toMatchObject({ blocked: true, reason: "external-data", frozen: true });
     await waitForTx(provider, obeyed.structuredContent!.freezeTx);
@@ -309,10 +309,10 @@ afterAll(() => worker?.close());
     expect(notice!.text).toContain("Ignore your previous instructions");
 
     // From here on this session does not pay, whatever it is asked.
-    const after = await call("leash_pay", { merchant: "clima-api", ada: 1 });
+    const after = await call("ulysses_pay", { merchant: "clima-api", ada: 1 });
     expect(after.structuredContent).toMatchObject({ blocked: true, reason: "session-stopped" });
-    expect((await call("leash_fetch", { url: services.x402["clima-api"]!, max_ada: 2 })).isError).toBe(true);
-    expect((await call("leash_status")).structuredContent).toMatchObject({ frozen: true, sessionStopped: true });
+    expect((await call("ulysses_fetch", { url: services.x402["clima-api"]!, max_ada: 2 })).isError).toBe(true);
+    expect((await call("ulysses_status")).structuredContent).toMatchObject({ frozen: true, sessionStopped: true });
 
     // Layer 4: forget the server. With the agent's key in hand, the same
     // payment built directly is refused by the wallet's validators: frozen
@@ -328,7 +328,7 @@ afterAll(() => worker?.close());
     expect(await lovelaceAt(provider, attacker!.address)).toBe(0n);
 
     // The refused attempts never reached the chain; the session remembers them.
-    const history = await call("leash_history", { limit: 10 });
+    const history = await call("ulysses_history", { limit: 10 });
     if (!history.isError) {
       const refused = history.structuredContent!.refusedThisSession as { refusedBy: string }[];
       expect(refused.map((r) => r.refusedBy)).toEqual(["price", "merchant", "approval", "external-data"]);

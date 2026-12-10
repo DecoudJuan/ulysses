@@ -1,5 +1,5 @@
 //// `protocol_fee`: a delegated spender rule for the contracts-library smart
-//// wallet (withdraw-0, stateless). It is how Leash earns money.
+//// wallet (withdraw-0, stateless). It is how Ulysses earns money.
 ////
 //// Rule: on every spend that takes lovelace out of the wallet, the protocol's
 //// fee address receives at least `max(min_fee, outflow * bps / 10_000)`. The
@@ -9,7 +9,7 @@
 //// instance owned by the protocol (read as a reference input). Settings applies
 //// changes only after its delay, so users see a fee change coming and can leave
 //// first. The factory limits list this rule in `required_rules`, so an owner
-//// cannot drop it. See `spec/leash.md` §4d.
+//// cannot drop it. See `spec/ulysses.md` §4d.
 
 use cardano/address.{Address, Credential, Script}
 use cardano/assets.{AssetName, PolicyId}
@@ -20,8 +20,8 @@ use contracts_library/smart_wallet/withdrawal
 use contracts_library/smart_wallet/withdrawal_scripts/hidden_outflow_logic.{
   no_hidden_outflows,
 }
-use leash/flow
-use leash/testkit.{
+use ulysses/flow
+use ulysses/testkit.{
   ada, agent, input, key_address, merchant, other_wallet_hash, pay, spend_tx,
   test_token_policy,
 }

@@ -1,9 +1,9 @@
 /**
- * Leash: reference scripts.
+ * Ulysses: reference scripts.
  *
  * A wallet with several rules does not fit in one transaction if every script
  * travels in its witness set (the limit is 16 KB). Each script is published
- * once, as the reference script of an output at the `leash_limits` address,
+ * once, as the reference script of an output at the `ulysses_limits` address,
  * whose spend handler always fails: nobody can ever move or replace it. Every
  * later transaction cites it instead of carrying it.
  */
@@ -20,8 +20,8 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { type LeashScripts, type Rule, scriptHash } from "./scripts.js";
-import type { LeashContext } from "./wallet.js";
+import { type UlyssesScripts, type Rule, scriptHash } from "./scripts.js";
+import type { UlyssesContext } from "./wallet.js";
 
 /** Lovelace per byte of a UTxO (Conway `coinsPerUTxOByte`), with margin. */
 const LOVELACE_PER_BYTE = 4_310;
@@ -31,7 +31,7 @@ export type ScriptSource = PlutusScript | { reference: UTxO; scriptHash: string;
 
 /** Reference-script UTxOs at `address`, by script hash. */
 export async function referenceScripts(
-  provider: LeashContext["provider"],
+  provider: UlyssesContext["provider"],
   address: string,
 ): Promise<Map<string, UTxO>> {
   const utxos = await provider.fetchAddressUTxOs(address);
@@ -57,14 +57,14 @@ export function source(script: PlutusScript, refs: Map<string, UTxO>): ScriptSou
  * transaction. Paid by `payer`; returns the hashes of the transactions sent.
  */
 export async function publishReferenceScripts(
-  ctx: Pick<LeashContext, "provider" | "network">,
+  ctx: Pick<UlyssesContext, "provider" | "network">,
   p: {
     payer: TxWallet;
     address: string;
     scripts: PlutusScript[];
     /** Rule descriptors to store next to their scripts (see `discoverRules`). */
     rules?: Rule[];
-    scriptsOf?: LeashScripts;
+    scriptsOf?: UlyssesScripts;
     send: (built: BuiltTx) => Promise<string>;
   },
 ): Promise<string[]> {
@@ -127,8 +127,8 @@ function ruleFromDatum(cbor: string): Rule | null {
  * check is what makes the descriptor trustworthy.
  */
 export async function publishedRules(
-  provider: LeashContext["provider"],
-  s: LeashScripts,
+  provider: UlyssesContext["provider"],
+  s: UlyssesScripts,
 ): Promise<Map<string, Rule>> {
   const found = new Map<string, Rule>();
   for (const u of await provider.fetchAddressUTxOs(s.limitsAddress)) {

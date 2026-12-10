@@ -1,5 +1,5 @@
 /**
- * Leash: what the wallet did, read from the chain alone.
+ * Ulysses: what the wallet did, read from the chain alone.
  *
  * The wallet is one UTxO that carries one NFT, so the transactions that ever
  * held that NFT are the wallet's whole history, in order. Each entry is what
@@ -8,8 +8,8 @@
  */
 import type { Asset, UTxO } from "@meshsdk/core";
 
-import { LEASH_WALLET_TOKEN_NAME, leashScripts } from "./scripts.js";
-import type { LeashContext } from "./wallet.js";
+import { ULYSSES_WALLET_TOKEN_NAME, ulyssesScripts } from "./scripts.js";
+import type { UlyssesContext } from "./wallet.js";
 
 export interface HistoryEntry {
   txHash: string;
@@ -26,7 +26,7 @@ const lovelaceOf = (amount: Asset[]) => BigInt(amount.find((a) => a.unit === "lo
 
 /** Transactions that held `unit`, newest first, from Koios or a Blockfrost-style API. */
 async function tokenTxs(
-  provider: LeashContext["provider"],
+  provider: UlyssesContext["provider"],
   policy: string,
   name: string,
   limit: number,
@@ -49,10 +49,10 @@ async function tokenTxs(
 }
 
 /** The last `limit` things the wallet did, newest first. */
-export async function walletHistory(ctx: LeashContext, limit = 10): Promise<HistoryEntry[]> {
-  const s = leashScripts(ctx.deployment);
+export async function walletHistory(ctx: UlyssesContext, limit = 10): Promise<HistoryEntry[]> {
+  const s = ulyssesScripts(ctx.deployment);
   // One more than asked: each entry is measured against the one before it.
-  const txs = await tokenTxs(ctx.provider, s.walletHash, LEASH_WALLET_TOKEN_NAME, limit + 1);
+  const txs = await tokenTxs(ctx.provider, s.walletHash, ULYSSES_WALLET_TOKEN_NAME, limit + 1);
   const outputs = await Promise.all(txs.map((t) => ctx.provider.fetchUTxOs(t.txHash)));
   const walletOut = (utxos: UTxO[]) =>
     utxos.find((u) => u.output.amount.some((a) => a.unit === s.walletUnit && a.quantity === "1"));

@@ -1,6 +1,6 @@
 /**
- * Leash end to end on a Yaci devnet: create a wallet, pay within the rules, and
- * try every attack from spec/leash.md §7 that needs a real ledger. Runs under
+ * Ulysses end to end on a Yaci devnet: create a wallet, pay within the rules, and
+ * try every attack from spec/ulysses.md §7 that needs a real ledger. Runs under
  * `just test` (the devnet component starts and stops the devnet).
  */
 import { existsSync } from "node:fs";
@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
 import { hasBundledBlueprint } from "./blueprint.js";
 import { resolveNetwork, waitForTx } from "../node.js";
 import { buildApplyAgent, buildProposeAgent, readAgentKey } from "./agent-key.js";
-import { deployLeash, deployProtocol } from "./deploy.js";
-import type { LeashConfig, Rule } from "./scripts.js";
+import { deployUlysses, deployProtocol } from "./deploy.js";
+import type { UlyssesConfig, Rule } from "./scripts.js";
 import {
   activeRules,
   buildAgentFreeze,
@@ -21,7 +21,7 @@ import {
   buildDeposit,
   buildPay,
   buildUpdateRules,
-  type LeashContext,
+  type UlyssesContext,
   readWallet,
 } from "./wallet.js";
 
@@ -73,7 +73,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
   return { wallet, address, keyHash: deserializeAddress(address).pubKeyHash, words };
 }
 
-(canRun ? describe : describe.skip)("Leash on a Yaci devnet", () => {
+(canRun ? describe : describe.skip)("Ulysses on a Yaci devnet", () => {
   it("pays within the rules and rejects every attack", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
     const owner = await newWallet(provider, "1000");
@@ -117,7 +117,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     });
     const treasuryBefore = await lovelaceAt(provider, treasury.address);
 
-    const config: LeashConfig = {
+    const config: UlyssesConfig = {
       protocol,
       owners: [owner.keyHash],
       ownerThreshold: 1,
@@ -133,7 +133,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     const fee: Rule = { kind: "fee" };
     let rules: Rule[] = [cap20, shops, fee];
 
-    const deployment = await deployLeash({
+    const deployment = await deployUlysses({
       provider,
       network,
       networkId: 0,
@@ -143,7 +143,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
       depositLovelace: 50n * ADA,
       send,
     });
-    const ctx: LeashContext = { provider, network, deployment };
+    const ctx: UlyssesContext = { provider, network, deployment };
 
     const pay = (to: string, ada: bigint) =>
       buildPay(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash, rules, to, lovelace: ada * ADA });

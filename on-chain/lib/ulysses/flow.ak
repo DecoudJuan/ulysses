@@ -1,4 +1,4 @@
-//// Leash: value-flow helpers shared by the validators.
+//// Ulysses: value-flow helpers shared by the validators.
 ////
 //// The rules measure where the wallet's value goes instead of which addresses
 //// appear in the transaction, so the agent's own change output never has to be
@@ -81,7 +81,7 @@ pub fn only_key_inputs_besides(self: Transaction, wallet: Credential) -> Bool {
   )
 }
 
-/// Only ADA leaves the wallet: no other asset has a positive outflow. Leash
+/// Only ADA leaves the wallet: no other asset has a positive outflow. Ulysses
 /// budgets are in ADA (the caps, the approval threshold and the fee measure
 /// lovelace), so tokens must not be able to leave around them.
 pub fn ada_only_outflow(outflow: Assets) -> Bool {

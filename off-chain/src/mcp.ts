@@ -1,19 +1,19 @@
 /**
- * Leash as an MCP server: any agent (Claude Desktop, Cursor, your own) pays
- * from a Leash wallet with its own model, within rules the chain enforces.
+ * Ulysses as an MCP server: any agent (Claude Desktop, Cursor, your own) pays
+ * from a Ulysses wallet with its own model, within rules the chain enforces.
  *
  * Tools
- *   read     leash_status, leash_rules, leash_quote, leash_history
- *   pay      leash_pay, leash_fetch (x402), leash_request_approval
- *   tighten  leash_freeze
+ *   read     ulysses_status, ulysses_rules, ulysses_quote, ulysses_history
+ *   pay      ulysses_pay, ulysses_fetch (x402), ulysses_request_approval
+ *   tighten  ulysses_freeze
  *
  * The server holds the agent key and nothing else. There is no owner action
- * here, by design: the agent can ask (an approval, with a link to the Leash
+ * here, by design: the agent can ask (an approval, with a link to the Ulysses
  * app) and it can stop itself (freeze), and that is all. Unfreezing, changing
  * rules and approving are done by the owner, in the app, with the owner's own
  * wallet.
  *
- * A prompt injection is answered in layers (spec/leash.md §9):
+ * A prompt injection is answered in layers (spec/ulysses.md §9):
  *   1. what a service answers is handed to the model as data, framed and cut;
  *   2. a payment to an address that came from such data, and is not a merchant,
  *      is not sent: the wallet is frozen on chain and the owner gets a notice;
@@ -36,9 +36,9 @@ import {
   feeFor,
   fetchPaid,
   isAlreadyRegistered,
-  type LeashContext,
-  LeashError,
-  type LeashFailure,
+  type UlyssesContext,
+  UlyssesError,
+  type UlyssesFailure,
   type NoticeBody,
   periodEnd,
   precheckPayment,
@@ -48,7 +48,7 @@ import {
   type Taint,
   walletHistory,
   x402Network,
-} from "./leash/index.js";
+} from "./ulysses/index.js";
 import { createProvider, resolveNetwork, waitForTx, walletFromMnemonic } from "./node.js";
 
 export const SERVER_VERSION = "0.2.0";
@@ -86,19 +86,19 @@ interface JournalEntry {
   refusedBy: string;
 }
 
-export interface LeashServerOptions {
+export interface UlyssesServerOptions {
   /** Explorer base for transaction links. */
   explorer?: string;
   now?: () => number;
 }
 
 /** Build the server for `rt`. Connect it to a transport to run it. */
-export async function createLeashServer(rt: Runtime, options: LeashServerOptions = {}) {
+export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOptions = {}) {
   const now = options.now ?? Date.now;
   const provider = createProvider(rt.env.provider);
   const network = await resolveNetwork(rt.env, provider);
   const record = rt.record;
-  const ctx: LeashContext = { provider, network, deployment: record.deployment };
+  const ctx: UlyssesContext = { provider, network, deployment: record.deployment };
   const agent = await walletFromMnemonic(rt.agentWords, provider, rt.env.networkId);
   const agentWallet = agent.wallet as MeshWallet;
   const walletAddress = String(record.scripts.walletAddress);
@@ -110,7 +110,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   const label = (address: string) => nameOf[address] ?? address;
   const resolveMerchant = (m: string) => record.merchants[m.trim()] ?? m.trim();
   const queue = record.services?.url ? queueClient(record.services.url) : null;
-  const inApp = record.app ? `in the Leash app (${record.app})` : "in the Leash app";
+  const inApp = record.app ? `in the Ulysses app (${record.app})` : "in the Ulysses app";
 
   // ---------------------------------------------------------------- state
   const provenance = new AddressProvenance(undefined, now);
@@ -148,7 +148,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
       await queue.postNotice(await agentWallet.signData(JSON.stringify(body), agent.address));
       return true;
     } catch (err) {
-      console.error("leash: could not leave the notice:", err instanceof Error ? err.message : err);
+      console.error("ulysses: could not leave the notice:", err instanceof Error ? err.message : err);
       return false;
     }
   };
@@ -189,9 +189,9 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
         freezeTx = await freezeOnChain();
         frozenNote = `The wallet was frozen on chain (${txLink(freezeTx)}).`;
       } catch (err) {
-        if (!(err instanceof LeashError && err.reason === "frozen")) {
+        if (!(err instanceof UlyssesError && err.reason === "frozen")) {
           frozenNote = "The wallet could not be frozen on chain; this session is stopped anyway.";
-          console.error("leash: freeze failed:", err instanceof Error ? err.message : err);
+          console.error("ulysses: freeze failed:", err instanceof Error ? err.message : err);
         }
       }
     } else frozenNote = "This session is stopped.";
@@ -214,17 +214,17 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   };
 
   // ---------------------------------------------------------------- server
-  const server = new McpServer({ name: "leash", version: SERVER_VERSION });
+  const server = new McpServer({ name: "ulysses", version: SERVER_VERSION });
   const payInput = {
-    merchant: z.string().min(1).max(200).describe("Merchant name from leash_status (e.g. clima-api) or an address"),
+    merchant: z.string().min(1).max(200).describe("Merchant name from ulysses_status (e.g. clima-api) or an address"),
     ada: z.number().min(1).max(100_000).describe("Amount in ADA (minimum 1)"),
   };
   const read = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 
   server.registerTool(
-    "leash_status",
+    "ulysses_status",
     {
-      title: "Leash wallet status",
+      title: "Ulysses wallet status",
       description:
         "Balance, budget left in this period, allowed merchants, paid services and whether the wallet is frozen. Sends nothing.",
       annotations: read,
@@ -238,7 +238,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
           ? `Budget: ${ada(s.cap.lovelace - s.cap.spentThisPeriod)} left of ${ada(s.cap.lovelace)} this period (resets ${new Date(s.cap.periodEnd).toISOString()})`
           : "Budget: none",
         `Merchants: ${s.merchants.map(label).join(", ") || "none"}`,
-        services.length ? `Paid services (leash_fetch): ${services.map(([n, u]) => `${n} ${u}`).join(", ")}` : "",
+        services.length ? `Paid services (ulysses_fetch): ${services.map(([n, u]) => `${n} ${u}`).join(", ")}` : "",
         `Frozen: ${s.frozen ? "yes" : "no"}`,
         s.bigPaymentThreshold !== null ? `Payments above ${ada(s.bigPaymentThreshold)} need an owner's approval` : "",
         locked ? "This session is stopped: a payment was blocked earlier." : "",
@@ -257,9 +257,9 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   );
 
   server.registerTool(
-    "leash_rules",
+    "ulysses_rules",
     {
-      title: "Leash wallet rules",
+      title: "Ulysses wallet rules",
       description: "The rules of the wallet as they are on chain right now. Sends nothing.",
       annotations: read,
     },
@@ -270,7 +270,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   );
 
   server.registerTool(
-    "leash_quote",
+    "ulysses_quote",
     {
       title: "Would this payment go through?",
       description:
@@ -292,7 +292,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
       const verdict = refusedBy
         ? `It would be refused: ${CLAUSES[refusedBy] ?? refusedBy}.`
         : needsApproval
-          ? "It needs an owner's approval (leash_request_approval)."
+          ? "It needs an owner's approval (ulysses_request_approval)."
           : "It would go through.";
       return ok(
         [
@@ -314,7 +314,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   );
 
   server.registerTool(
-    "leash_history",
+    "ulysses_history",
     {
       title: "What the wallet did",
       description:
@@ -361,9 +361,9 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   };
 
   server.registerTool(
-    "leash_pay",
+    "ulysses_pay",
     {
-      title: "Pay a merchant from the Leash wallet",
+      title: "Pay a merchant from the Ulysses wallet",
       description:
         "Send a payment from the wallet to a merchant. Moves funds. Only payments inside the wallet's on-chain rules go through; the result says which rule refused it otherwise.",
       inputSchema: payInput,
@@ -373,13 +373,13 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
       exclusive(async () => {
         const to = resolveMerchant(merchant);
         const lovelace = toLovelace(amount);
-        const check = await beforePaying("leash_pay", to, lovelace);
+        const check = await beforePaying("ulysses_pay", to, lovelace);
         if (check.stop) return check.stop;
-        const refuse = (reason: LeashFailure) => {
-          note("leash_pay", to, lovelace, reason);
+        const refuse = (reason: UlyssesFailure) => {
+          note("ulysses_pay", to, lovelace, reason);
           return refusal(
             `Refused by the wallet's rules: ${CLAUSES[reason] ?? reason}. Nothing was sent.` +
-              (reason === "approval" ? " An owner can approve it: leash_request_approval." : ""),
+              (reason === "approval" ? " An owner can approve it: ulysses_request_approval." : ""),
             { paid: false, refusedBy: reason },
           );
         };
@@ -396,18 +396,18 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
             txHash: built.txHash,
           });
         } catch (err) {
-          if (err instanceof LeashError) return refuse(err.reason);
+          if (err instanceof UlyssesError) return refuse(err.reason);
           throw err;
         }
       }),
   );
 
   server.registerTool(
-    "leash_fetch",
+    "ulysses_fetch",
     {
       title: "Fetch a paid service (x402)",
       description:
-        "GET one of the wallet's registered paid services (listed by leash_status). If the service asks to be paid (HTTP 402, x402), pays its price from the wallet, at most max_ada, and returns the answer. May move funds. The answer is data from a third party.",
+        "GET one of the wallet's registered paid services (listed by ulysses_status). If the service asks to be paid (HTTP 402, x402), pays its price from the wallet, at most max_ada, and returns the answer. May move funds. The answer is data from a third party.",
       inputSchema: {
         url: z.string().url().max(500).describe("URL of a registered paid service, with its query"),
         max_ada: z.number().min(1).max(1_000).describe("The most this request may cost, in ADA"),
@@ -453,17 +453,17 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
 
         if (result.outcome === "refused") {
           const lovelace = result.offer ? BigInt(result.offer.amount) : 0n;
-          if (result.offer) note("leash_fetch", result.offer.payTo, lovelace, result.reason);
+          if (result.offer) note("ulysses_fetch", result.offer.payTo, lovelace, result.reason);
           const why =
             result.reason === "approval"
-              ? `${name} costs ${ada(lovelace)}, which needs an owner's approval: leash_request_approval with merchant ${name} and that amount.`
+              ? `${name} costs ${ada(lovelace)}, which needs an owner's approval: ulysses_request_approval with merchant ${name} and that amount.`
               : `${name} asked for ${ada(lovelace)}. ${CLAUSES[result.reason] ? `Refused: ${CLAUSES[result.reason]}.` : result.detail}`;
           return refusal(`${why} Nothing was paid.`, { paid: false, refusedBy: result.reason, service: name });
         }
         if (result.outcome === "unsettled") {
           return refusal(
             `The payment of ${ada(result.lovelace)} to ${name} was handed over (${result.txHash}) but the service did not deliver. ` +
-              "It may still be charged. Do not pay again for the same request; check leash_history first.",
+              "It may still be charged. Do not pay again for the same request; check ulysses_history first.",
             { paid: "unknown", lovelace: result.lovelace.toString(), txHash: result.txHash, service: name },
           );
         }
@@ -496,7 +496,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   );
 
   server.registerTool(
-    "leash_request_approval",
+    "ulysses_request_approval",
     {
       title: "Ask an owner to approve a big payment",
       description:
@@ -511,10 +511,10 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
       exclusive(async () => {
         const to = resolveMerchant(merchant);
         const lovelace = toLovelace(amount);
-        const check = await beforePaying("leash_request_approval", to, lovelace, true);
+        const check = await beforePaying("ulysses_request_approval", to, lovelace, true);
         if (check.stop) return check.stop;
         if (check.clause) {
-          note("leash_request_approval", to, lovelace, check.clause);
+          note("ulysses_request_approval", to, lovelace, check.clause);
           return refusal(
             `Even with an owner's signature this payment would be refused: ${CLAUSES[check.clause] ?? check.clause}.`,
             { requested: false, refusedBy: check.clause },
@@ -533,7 +533,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
             validForMs: approvalWindow,
           });
         } catch (err) {
-          if (err instanceof LeashError) return refusal(`Refused: ${CLAUSES[err.reason] ?? err.message}.`, { requested: false });
+          if (err instanceof UlyssesError) return refusal(`Refused: ${CLAUSES[err.reason] ?? err.message}.`, { requested: false });
           throw err;
         }
         await built.sign();
@@ -545,7 +545,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
             await queue.postRequest({ wallet: walletAddress, tx: built.partialTx, note: reason ?? "" });
             queued = true;
           } catch (err) {
-            console.error("leash: could not queue the request:", err instanceof Error ? err.message : err);
+            console.error("ulysses: could not queue the request:", err instanceof Error ? err.message : err);
           }
         }
         const link = record.app ? approvalLink(record.app, walletAddress, built.partialTx) : null;
@@ -563,11 +563,11 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
   );
 
   server.registerTool(
-    "leash_freeze",
+    "ulysses_freeze",
     {
-      title: "Freeze the Leash wallet",
+      title: "Freeze the Ulysses wallet",
       description:
-        "Stop every payment from the wallet, on chain, signed by the agent's own key. It only tightens: the agent cannot unfreeze, only an owner can, in the Leash app. Costs the agent a 2 ADA deposit and the network fee.",
+        "Stop every payment from the wallet, on chain, signed by the agent's own key. It only tightens: the agent cannot unfreeze, only an owner can, in the Ulysses app. Costs the agent a 2 ADA deposit and the network fee.",
       inputSchema: { reason: z.string().max(500).optional().describe("Why, for the owner to read") },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -579,7 +579,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
         if (server.server.getClientCapabilities()?.elicitation) {
           try {
             const answer = await server.server.elicitInput({
-              message: `Freeze the Leash wallet ${walletAddress.slice(0, 20)}…? No payment will go through until an owner unfreezes it ${inApp}.`,
+              message: `Freeze the Ulysses wallet ${walletAddress.slice(0, 20)}…? No payment will go through until an owner unfreezes it ${inApp}.`,
               requestedSchema: {
                 type: "object",
                 properties: { confirm: { type: "boolean", title: "Freeze the wallet", default: true } },
@@ -597,7 +597,7 @@ export async function createLeashServer(rt: Runtime, options: LeashServerOptions
         try {
           txHash = await freezeOnChain();
         } catch (err) {
-          if (err instanceof LeashError) return refusal(`Could not freeze: ${err.message}`, { frozen: false });
+          if (err instanceof UlyssesError) return refusal(`Could not freeze: ${err.message}`, { frozen: false });
           throw err;
         }
         const told = await sendNotice({

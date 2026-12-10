@@ -1,9 +1,9 @@
-//// `leash_admin`: the `admin` credential of a Leash smart wallet (withdraw-0).
+//// `ulysses_admin`: the `admin` credential of a Ulysses smart wallet (withdraw-0).
 ////
 //// The contracts-library smart wallet asks its `admin` to authorize creating the
 //// wallet, `UpdatePermissions` and `Close`. Here the admin is this script
 //// instead of a key, so every admin action also has to respect the factory
-//// limits stored in `leash_limits`:
+//// limits stored in `ulysses_limits`:
 ////
 //// - the owners (M of N) sign; the agent's key alone never can;
 //// - the wallet always carries at least one spending cap from the menu, so the
@@ -15,7 +15,7 @@
 ////   owner: freeze the wallet, by adding one empty merchant slot. They can
 ////   never remove a rule or change one, so they can only tighten.
 ////
-//// See `spec/leash.md` §4b.
+//// See `spec/ulysses.md` §4b.
 
 use aiken/collection/list
 use aiken/collection/pairs
@@ -34,9 +34,9 @@ use contracts_library/smart_wallet/withdrawal_scripts/lovelace_spending_period_l
   SpendingPeriodState,
 }
 use contracts_library/withdraw_zero
-use leash/flow
-use leash/limits.{LeashLimits, limits_token_name}
-use leash/testkit.{
+use ulysses/flow
+use ulysses/limits.{UlyssesLimits, limits_token_name}
+use ulysses/testkit.{
   ada, agent_key, approval_rule, attacker_key, cap_big, cap_off_menu, cap_small,
   cap_state, freeze_slot, freeze_tx, input, key_address, limits_input, merchant,
   merchant_rule, no_merchants, owner_key, pay, recovery, second_owner_key,
@@ -44,7 +44,7 @@ use leash/testkit.{
   wallet_datum, wallet_hash, wallet_output, wallet_token_name,
 }
 
-validator leash_admin(limits_policy: PolicyId) {
+validator ulysses_admin(limits_policy: PolicyId) {
   publish(_redeemer: Data, certificate: Certificate, _self: Transaction) {
     withdraw_zero.accept_registration(certificate)
   }
@@ -59,7 +59,7 @@ validator leash_admin(limits_policy: PolicyId) {
 }
 
 /// The admin decision, exposed for tests.
-pub fn authorize(self: Transaction, limits: LeashLimits) -> Bool {
+pub fn authorize(self: Transaction, limits: UlyssesLimits) -> Bool {
   let wallet = Script(limits.wallet_policy)
   let minted = assets.quantity_of(
     self.mint,
@@ -76,7 +76,7 @@ pub fn authorize(self: Transaction, limits: LeashLimits) -> Bool {
 fn owners_authorize(
   self: Transaction,
   wallet: Credential,
-  limits: LeashLimits,
+  limits: UlyssesLimits,
   minted: Int,
 ) -> Bool {
   and {
@@ -118,7 +118,7 @@ fn owners_authorize(
 fn members_freeze(
   self: Transaction,
   wallet: Credential,
-  limits: LeashLimits,
+  limits: UlyssesLimits,
 ) -> Bool {
   expect Some(before) = find_wallet(
     list.map(self.inputs, fn(i) { i.output }),
@@ -155,7 +155,7 @@ fn members_freeze(
 fn closes_to_recovery(
   self: Transaction,
   wallet: Credential,
-  limits: LeashLimits,
+  limits: UlyssesLimits,
 ) -> Bool {
   let owed = flow.wallet_outflow(self, wallet, limits.wallet_token_name)
     |> assets.add(limits.wallet_policy, limits.wallet_token_name, -1)
@@ -173,7 +173,7 @@ fn has_menu_cap(datum: WalletDatum, menu: List<ScriptHash>) -> Bool {
 
 /// Every required rule is in the wallet (spenders or depositors), and every
 /// rule in the wallet comes from the factory menus.
-fn has_required(datum: WalletDatum, limits: LeashLimits) -> Bool {
+fn has_required(datum: WalletDatum, limits: UlyssesLimits) -> Bool {
   let keys = list.concat(
     pairs.keys(datum.spenders),
     pairs.keys(datum.depositors),
@@ -223,7 +223,7 @@ fn removed_caps_idle(
 fn find_wallet(
   outputs: List<Output>,
   wallet: Credential,
-  limits: LeashLimits,
+  limits: UlyssesLimits,
 ) -> Option<Output> {
   list.find(
     outputs,
@@ -247,7 +247,7 @@ fn wallet_datum_of(output: Output) -> WalletDatum {
 fn find_wallet_datum(
   outputs: List<Output>,
   wallet: Credential,
-  limits: LeashLimits,
+  limits: UlyssesLimits,
 ) -> Option<WalletDatum> {
   when find_wallet(outputs, wallet, limits) is {
     Some(output) -> Some(wallet_datum_of(output))
@@ -256,8 +256,8 @@ fn find_wallet_datum(
 }
 
 /// The factory limits, from the reference input that holds the limits NFT at
-/// the `leash_limits` script address.
-pub fn read_limits(self: Transaction, limits_policy: PolicyId) -> LeashLimits {
+/// the `ulysses_limits` script address.
+pub fn read_limits(self: Transaction, limits_policy: PolicyId) -> UlyssesLimits {
   expect Some(input) = list.find(
     self.reference_inputs,
     fn(input) {
@@ -269,12 +269,12 @@ pub fn read_limits(self: Transaction, limits_policy: PolicyId) -> LeashLimits {
     },
   )
   expect InlineDatum(raw) = input.output.datum
-  expect limits: LeashLimits = raw
+  expect limits: UlyssesLimits = raw
   limits
 }
 
 // --------------------------------- TESTS --------------------------------------
-// Attack numbers match spec/leash.md §7.
+// Attack numbers match spec/ulysses.md §7.
 
 const day = 86_400_000
 
@@ -286,7 +286,7 @@ fn period_end() -> Int {
 }
 
 fn run(tx: Transaction) -> Bool {
-  leash_admin.withdraw(
+  ulysses_admin.withdraw(
     testkit.limits_policy,
     stateless(),
     Script(testkit.limits_policy),
@@ -415,7 +415,7 @@ test rejects_limits_at_wrong_address() fail {
 }
 
 test multisig_owners_need_threshold() fail {
-  let two_of_two = LeashLimits {
+  let two_of_two = UlyssesLimits {
     ..test_limits(),
     owners: [owner_key, second_owner_key],
     threshold: 2,
@@ -483,7 +483,7 @@ test close_with_treasury_donation_rejected() fail {
 
 test cannot_remove_required_rule() fail {
   // The protocol fee rule is required by the factory limits.
-  let with_fee = LeashLimits {
+  let with_fee = UlyssesLimits {
     ..test_limits(),
     required_rules: [merchant_rule],
   }
@@ -665,7 +665,7 @@ test agent_cannot_add_a_cap() fail {
 
 test agent_cannot_add_two_rules() fail {
   let extra: ScriptHash = #"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
-  let limits = LeashLimits {
+  let limits = UlyssesLimits {
     ..test_limits(),
     rule_menu: [merchant_rule, freeze_slot, extra],
     freeze_rules: [merchant_rule, freeze_slot, extra],

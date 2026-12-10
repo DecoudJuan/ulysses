@@ -1,15 +1,15 @@
-import type { LeashFailure } from "leash-off-chain";
+import type { UlyssesFailure } from "ulysses-off-chain";
 
 export interface Clause {
   number: number;
-  clause: LeashFailure;
+  clause: UlyssesFailure;
   title: string;
   description: string;
 }
 
 // The judged "momento wow": a rejection lights up the one clause that fired.
 // Numbering (§1 tope, §2 comercio, §3 autopago) matches the pitch's own copy;
-// §7/§8 cover the two LeashFailure reasons the pitch doesn't narrate directly.
+// §7/§8 cover the two UlyssesFailure reasons the pitch doesn't narrate directly.
 export const CLAUSES: Clause[] = [
   {
     number: 1,
@@ -51,7 +51,7 @@ export const CLAUSES: Clause[] = [
     number: 7,
     clause: "fee",
     title: "Comisión del protocolo",
-    description: "Todo pago le suma una comisión a Leash; sin ella, la red rechaza la transacción.",
+    description: "Todo pago le suma una comisión a Ulysses; sin ella, la red rechaza la transacción.",
   },
   {
     number: 8,
@@ -61,7 +61,7 @@ export const CLAUSES: Clause[] = [
   },
 ];
 
-export function clauseLabel(clause: LeashFailure): string {
+export function clauseLabel(clause: UlyssesFailure): string {
   const found = CLAUSES.find((c) => c.clause === clause);
   return found ? `Frenada §${found.number}` : "Rechazada";
 }

@@ -1,6 +1,6 @@
 # Protocol specification
 
-This folder holds the **specification** of leash: what the protocol
+This folder holds the **specification** of ulysses: what the protocol
 does and why it is safe, written as plain text (Markdown) for people to read.
 Nothing in it is executed or built.
 
@@ -9,7 +9,7 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Conventions
 
-- One document per protocol or feature (e.g. `leash.md`). Add new ones next
+- One document per protocol or feature (e.g. `ulysses.md`). Add new ones next
   to it and list them below.
 - Each document describes **actors**, **assets**, **validators** (parameters,
   datum, redeemer, and the rules they enforce), **transactions** (inputs,
@@ -21,4 +21,4 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`leash.md`](leash.md): the Leash protocol (validators, transactions, invariants, attacks and their tests).
+- [`ulysses.md`](ulysses.md): the Ulysses protocol (validators, transactions, invariants, attacks and their tests).

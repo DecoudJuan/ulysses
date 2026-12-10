@@ -1,5 +1,5 @@
 /**
- * Leash: x402 on Cardano, the paying side.
+ * Ulysses: x402 on Cardano, the paying side.
  *
  * x402 (https://x402.org) is HTTP's own way to charge: a server answers
  * `402 Payment Required` with what it accepts, the client pays and asks again.
@@ -11,7 +11,7 @@
  *                      payload: { transaction: <signed transaction, CBOR hex> } })
  *   PAYMENT-RESPONSE   base64(JSON { success, transaction: <hash>, network, payer })
  *
- * The payment is a Leash payment: built by `buildPay`, so the wallet's rules
+ * The payment is a Ulysses payment: built by `buildPay`, so the wallet's rules
  * decide whether it can exist at all. The server never gets a key or an
  * allowance, only one transaction that already says whom it pays and how much.
  *
@@ -19,7 +19,7 @@
  */
 import { CachedFetcher, type TxWallet } from "@meshsdk/core";
 
-import { buildPay, type LeashContext, LeashError, type LeashFailure, precheckPayment, readWallet } from "./wallet.js";
+import { buildPay, type UlyssesContext, UlyssesError, type UlyssesFailure, precheckPayment, readWallet } from "./wallet.js";
 
 import {
   fromBase64Json,
@@ -40,7 +40,7 @@ import {
 export * from "./x402-wire.js";
 
 export interface PaidFetchOptions {
-  ctx: LeashContext;
+  ctx: UlyssesContext;
   /** The CAIP-2 network the offers must carry (see `x402Network`). */
   network: string;
   agent: TxWallet;
@@ -72,7 +72,7 @@ export type PaidFetchResult = {
   /** The wallet's rules (or the caller's review) refuse this payment; nothing was signed. */
   | {
       outcome: "refused";
-      reason: LeashFailure | "price" | "offer" | "review";
+      reason: UlyssesFailure | "price" | "offer" | "review";
       detail: string;
       offer?: PaymentRequirements;
     }
@@ -108,7 +108,7 @@ async function readBody(res: Response, maxBytes: number): Promise<{ body: string
 }
 
 /**
- * GET `url`; if the server asks to be paid (402), pay it from the Leash wallet
+ * GET `url`; if the server asks to be paid (402), pay it from the Ulysses wallet
  * within its rules and ask again. At most one payment, no redirects.
  */
 export async function fetchPaid(url: string, o: PaidFetchOptions): Promise<PaidFetchResult> {
@@ -151,7 +151,7 @@ export async function fetchPaid(url: string, o: PaidFetchOptions): Promise<PaidF
     };
   }
   const lovelace = BigInt(offer.amount);
-  const refused = (reason: LeashFailure | "price" | "review", detail: string): PaidFetchResult => ({
+  const refused = (reason: UlyssesFailure | "price" | "review", detail: string): PaidFetchResult => ({
     ...base(first),
     outcome: "refused",
     reason,
@@ -171,7 +171,7 @@ export async function fetchPaid(url: string, o: PaidFetchOptions): Promise<PaidF
   try {
     built = await buildPay(o.ctx, { agent: o.agent, agentKeyHash: o.agentKeyHash, to: offer.payTo, lovelace });
   } catch (err) {
-    if (err instanceof LeashError) return refused(err.reason, err.message);
+    if (err instanceof UlyssesError) return refused(err.reason, err.message);
     throw err;
   }
   await built.sign();

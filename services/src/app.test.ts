@@ -1,7 +1,7 @@
 import { blake2b } from "@noble/hashes/blake2b";
 import { describe, expect, it } from "vitest";
 
-import { addressToHex, bytesToHex, hexToBytes } from "../../off-chain/src/leash/txview";
+import { addressToHex, bytesToHex, hexToBytes } from "../../off-chain/src/ulysses/txview";
 import {
   fromBase64Json,
   HEADER_PAYMENT,
@@ -10,7 +10,7 @@ import {
   type PaymentRequired,
   type PaymentResponse,
   toBase64Json,
-} from "../../off-chain/src/leash/x402-wire";
+} from "../../off-chain/src/ulysses/x402-wire";
 import { type Env, handle, type QueuedNotice, type QueuedRequest, type Store, type World } from "./app";
 
 // ------------------------------------------------------------------- fixtures

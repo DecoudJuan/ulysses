@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import type { TxWallet } from "@meshsdk/core";
 
-import { buildPay, type LeashContext, type Rule } from "./leash/index.js";
+import { buildPay, type UlyssesContext, type Rule } from "./ulysses/index.js";
 
 export const PENDING_FILE = "pending-approvals.json";
 /** How long an approval request stays valid: enough for a human to look at it. */
@@ -34,7 +34,7 @@ export function savePending(list: PendingApproval[]): void {
 
 /** Build and sign (as the agent) a big payment, and queue it for an owner. */
 export async function requestApproval(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   p: { agent: TxWallet; agentKeyHash: string; rules: Rule[]; to: string; lovelace: bigint },
 ): Promise<PendingApproval> {
   const approver = ctx.deployment.owners[0]!;

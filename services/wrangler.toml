@@ -1,8 +1,8 @@
-# Leash services: the x402 demo services and the request queue.
-# Deployed at https://leash-services.decoudjuanmanuel1.workers.dev
-# A new account: npx wrangler kv namespace create leash-queue (paste its id below)
+# Ulysses services: the x402 demo services and the request queue.
+# Deployed at https://ulysses-services.decoudjuanmanuel1.workers.dev
+# A new account: npx wrangler kv namespace create ulysses-queue (paste its id below)
 #         npx wrangler deploy
-name = "leash-services"
+name = "ulysses-services"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 

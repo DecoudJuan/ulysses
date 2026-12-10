@@ -1,5 +1,5 @@
 /**
- * Leash: rotate or revoke the agent key.
+ * Ulysses: rotate or revoke the agent key.
  *
  * The agent is the only member of the wallet config, a contracts-library
  * Settings instance owned by the owner. A change is proposed, waits for the
@@ -24,8 +24,8 @@ import {
   type WalletConfig,
 } from "@contracts-library/meshjs";
 
-import { leashScripts } from "./scripts.js";
-import { cleanUtxo, type LeashContext, LeashError } from "./wallet.js";
+import { ulyssesScripts } from "./scripts.js";
+import { cleanUtxo, type UlyssesContext, UlyssesError } from "./wallet.js";
 
 /** Short validity so a fresh devnet can translate it; plenty for one signature. */
 const PROPOSE_TTL_MS = 120_000;
@@ -56,11 +56,11 @@ export interface AgentKeyState {
   pending: { config: WalletConfig; applyAfter: number } | null;
 }
 
-async function settingsUtxo(ctx: LeashContext): Promise<UTxO> {
-  const s = leashScripts(ctx.deployment);
+async function settingsUtxo(ctx: UlyssesContext): Promise<UTxO> {
+  const s = ulyssesScripts(ctx.deployment);
   const utxos = await ctx.provider.fetchAddressUTxOs(s.settingsAddress, s.settingsPolicy + SETTINGS_TOKEN_NAME);
   const utxo = utxos.find((u) => u.output.plutusData !== undefined);
-  if (!utxo) throw new LeashError("unknown", "Wallet settings UTxO not found.");
+  if (!utxo) throw new UlyssesError("unknown", "Wallet settings UTxO not found.");
   return cleanUtxo(utxo);
 }
 
@@ -85,7 +85,7 @@ function decode(utxo: UTxO): { state: AgentKeyState; datum: SettingsDatum } {
 }
 
 /** Who can sign payments now, and any change waiting for the delay. */
-export async function readAgentKey(ctx: LeashContext): Promise<AgentKeyState> {
+export async function readAgentKey(ctx: UlyssesContext): Promise<AgentKeyState> {
   return decode(await settingsUtxo(ctx)).state;
 }
 
@@ -94,10 +94,10 @@ export async function readAgentKey(ctx: LeashContext): Promise<AgentKeyState> {
  * or `[ownerKeyHash]` to revoke the agent. Signed by the first owner.
  */
 export async function buildProposeAgent(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   p: { owner: TxWallet; members: string[]; now?: number },
 ): Promise<{ built: BuiltTx; applyAfter: number }> {
-  const s = leashScripts(ctx.deployment);
+  const s = ulyssesScripts(ctx.deployment);
   const builder = new TxBuilder({ network: ctx.network, provider: ctx.provider });
   const utxo = await settingsUtxo(ctx);
   const { datum } = decode(utxo);
@@ -119,19 +119,19 @@ export async function buildProposeAgent(
 
 /** Apply a proposed change once its delay has passed. */
 export async function buildApplyAgent(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   p: { owner: TxWallet; now?: number },
 ): Promise<BuiltTx> {
-  const s = leashScripts(ctx.deployment);
+  const s = ulyssesScripts(ctx.deployment);
   const builder = new TxBuilder({ network: ctx.network, provider: ctx.provider });
   const utxo = await settingsUtxo(ctx);
   const { state, datum } = decode(utxo);
-  if (!state.pending) throw new LeashError("unknown", "There is no proposed change to apply.");
+  if (!state.pending) throw new UlyssesError("unknown", "There is no proposed change to apply.");
   const now = p.now ?? Date.now();
   // The lower validity bound must be at or after applyAfter, rounded up to a slot.
   const from = state.pending.applyAfter + 1_000;
   if (now < from + 1_000) {
-    throw new LeashError("unknown", `The change can be applied after ${new Date(state.pending.applyAfter).toISOString()}.`);
+    throw new UlyssesError("unknown", `The change can be applied after ${new Date(state.pending.applyAfter).toISOString()}.`);
   }
   return builder.build(
     applyParts({

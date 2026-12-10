@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { deserializeAddress } from "@meshsdk/core";
-import { buildClose, buildUpdateRules, LeashError, activeRules, readWallet, type WalletState, type LeashFailure } from "leash-off-chain";
+import { buildClose, buildUpdateRules, UlyssesError, activeRules, readWallet, type WalletState, type UlyssesFailure } from "ulysses-off-chain";
 import "./App.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
-import { loadDemoDeployment, type DeploymentLoadResult, type DeploymentRecord } from "./leash/deployment";
-import { makeLeashContext } from "./leash/context";
-import { freezeRules, unfreezeRules } from "./leash/rules";
+import { loadDemoDeployment, type DeploymentLoadResult, type DeploymentRecord } from "./ulysses/deployment";
+import { makeUlyssesContext } from "./ulysses/context";
+import { freezeRules, unfreezeRules } from "./ulysses/rules";
 import { seedMerchantMetaFromRecord } from "./lib/merchantMeta";
 import { WalletConnect } from "./components/WalletConnect";
 import { AllowanceCard } from "./components/AllowanceCard";
@@ -17,10 +17,10 @@ import { ApprovalBanner } from "./components/ApprovalBanner";
 import { SettingsModal } from "./components/SettingsModal";
 import { CloseWalletControl } from "./components/CloseWalletControl";
 import { loadHistory, appendHistory, updateHistory } from "./lib/history";
-import { waitForTxConfirmation } from "./leash/waitForTx";
+import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue } from "./agent/useApprovalQueue";
-import { useLeashChat } from "./agent/useLeashChat";
-import { buildBigPayment, trackConfirmation } from "./agent/executeLeashTool";
+import { useUlyssesChat } from "./agent/useUlyssesChat";
+import { buildBigPayment, trackConfirmation } from "./agent/executeUlyssesTool";
 
 function App() {
   const { state: laceState, connect } = useLaceWallet();
@@ -29,13 +29,13 @@ function App() {
   const [deploymentLoad, setDeploymentLoad] = useState<DeploymentLoadResult | null>(null);
   const [record, setRecord] = useState<DeploymentRecord | null>(null);
   const [wallet, setWallet] = useState<WalletState | null>(null);
-  const [activeClause, setActiveClause] = useState<LeashFailure | null>(null);
+  const [activeClause, setActiveClause] = useState<UlyssesFailure | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [, setHistoryVersion] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [adminError, setAdminError] = useState<string | null>(null);
 
-  const triggerClause = (clause: LeashFailure) => {
+  const triggerClause = (clause: UlyssesFailure) => {
     setActiveClause(clause);
     window.setTimeout(() => setActiveClause((c) => (c === clause ? null : c)), 4000);
   };
@@ -61,24 +61,24 @@ function App() {
     });
   }, []);
 
-  // Memoized: makeLeashContext returns a fresh object each call, which would
+  // Memoized: makeUlyssesContext returns a fresh object each call, which would
   // otherwise retrigger every effect keyed on it on every render.
-  const leashCtx = useMemo(() => (record ? makeLeashContext(record) : null), [record]);
+  const ulyssesCtx = useMemo(() => (record ? makeUlyssesContext(record) : null), [record]);
   const agentAddress = agentKey.state.status === "ready" ? agentKey.state.address : null;
 
   useEffect(() => {
-    if (!leashCtx || !agentAddress) return;
-    readWallet(leashCtx).then(setWallet);
-  }, [leashCtx, agentAddress]);
+    if (!ulyssesCtx || !agentAddress) return;
+    readWallet(ulyssesCtx).then(setWallet);
+  }, [ulyssesCtx, agentAddress]);
 
   // A payment marked "sent" when the page last closed never got to resolve
   // to "confirmed"/"unconfirmed" — re-check it now instead of leaving it
   // stuck forever.
   useEffect(() => {
-    if (!leashCtx) return;
+    if (!ulyssesCtx) return;
     for (const entry of loadHistory()) {
       if (entry.kind === "accepted" && entry.confirmation === "sent") {
-        waitForTxConfirmation(leashCtx.provider, entry.txHash, 60_000).then((confirmed) => {
+        waitForTxConfirmation(ulyssesCtx.provider, entry.txHash, 60_000).then((confirmed) => {
           updateHistory(entry.txHash, { confirmation: confirmed ? "confirmed" : "unconfirmed" });
           setHistoryVersion((v) => v + 1);
         });
@@ -87,7 +87,7 @@ function App() {
     // Only on mount (and when the deployment first loads) — not on every
     // history change, or a fresh "sent" entry would get double-tracked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leashCtx]);
+  }, [ulyssesCtx]);
 
   const ownerKeyHash =
     laceState.status === "connected"
@@ -103,21 +103,21 @@ function App() {
   const isOwner = ownerKeyHash !== null && record !== null && record.deployment.owners.includes(ownerKeyHash);
 
   if (!online) {
-    return <FullScreenNotice title="Sin conexión">Reconectate a internet para usar Leash.</FullScreenNotice>;
+    return <FullScreenNotice title="Sin conexión">Reconectate a internet para usar Ulysses.</FullScreenNotice>;
   }
 
   async function refreshWallet() {
-    if (!leashCtx) return;
-    setWallet(await readWallet(leashCtx));
+    if (!ulyssesCtx) return;
+    setWallet(await readWallet(ulyssesCtx));
   }
 
   async function toggleFreeze() {
-    if (!leashCtx || !record || laceState.status !== "connected" || !ownerKeyHash) return;
+    if (!ulyssesCtx || !record || laceState.status !== "connected" || !ownerKeyHash) return;
     setAdminError(null);
     try {
-      const current = await activeRules(leashCtx);
+      const current = await activeRules(ulyssesCtx);
       const to = wallet?.frozen ? unfreezeRules(current) : freezeRules(current);
-      const built = await buildUpdateRules(leashCtx, {
+      const built = await buildUpdateRules(ulyssesCtx, {
         owner: laceState.wallet,
         ownerKeyHash,
         from: current,
@@ -128,23 +128,23 @@ function App() {
       await refreshWallet();
     } catch (err) {
       setAdminError(
-        err instanceof LeashError ? err.message : err instanceof Error ? err.message : "No se pudo firmar con Lace.",
+        err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "No se pudo firmar con Lace.",
       );
     }
   }
 
   async function closeWallet() {
-    if (!leashCtx || laceState.status !== "connected" || !ownerKeyHash) return;
+    if (!ulyssesCtx || laceState.status !== "connected" || !ownerKeyHash) return;
     setAdminError(null);
     try {
-      const current = await activeRules(leashCtx);
-      const built = await buildClose(leashCtx, { owner: laceState.wallet, ownerKeyHash, rules: current });
+      const current = await activeRules(ulyssesCtx);
+      const built = await buildClose(ulyssesCtx, { owner: laceState.wallet, ownerKeyHash, rules: current });
       await built.sign();
       await built.submit();
       await refreshWallet();
     } catch (err) {
       setAdminError(
-        err instanceof LeashError ? err.message : err instanceof Error ? err.message : "No se pudo cerrar la wallet.",
+        err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "No se pudo cerrar la wallet.",
       );
     }
   }
@@ -152,7 +152,7 @@ function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>Leash</h1>
+        <h1>Ulysses</h1>
         <WalletConnect state={laceState} onConnect={connect} />
       </header>
 
@@ -176,7 +176,7 @@ function App() {
         </div>
       )}
 
-      {record && leashCtx && agentKey.state.status === "ready" && (
+      {record && ulyssesCtx && agentKey.state.status === "ready" && (
         <ApprovalBanner
           queue={approvals.queue}
           onApprove={async (req) => {
@@ -184,7 +184,7 @@ function App() {
             try {
               const built = await buildBigPayment(
                 {
-                  leashCtx,
+                  ulyssesCtx,
                   record,
                   wallet,
                   agentWallet: agentKey.state.wallet,
@@ -209,7 +209,7 @@ function App() {
                   confirmation: "sent",
                 });
                 trackConfirmation(
-                  { leashCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
+                  { ulyssesCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
                   txHash,
                 );
               } else {
@@ -224,14 +224,14 @@ function App() {
                   confirmation: "sent",
                 });
                 trackConfirmation(
-                  { leashCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
+                  { ulyssesCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
                   built.txHash,
                 );
               }
               await refreshWallet();
             } catch (err) {
-              const clause = err instanceof LeashError ? err.reason : "unknown";
-              const message = err instanceof LeashError ? err.message : err instanceof Error ? err.message : "Error.";
+              const clause = err instanceof UlyssesError ? err.reason : "unknown";
+              const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error.";
               triggerClause(clause);
               appendHistory({
                 id: `rej-${Date.now().toString(16)}`,
@@ -263,7 +263,7 @@ function App() {
 
       {adminError && <div className="notice notice-error">{adminError}</div>}
 
-      {record && leashCtx && (
+      {record && ulyssesCtx && (
         <main className="columns">
           <ContractColumn
             wallet={wallet}
@@ -274,7 +274,7 @@ function App() {
           />
           {agentKey.state.status === "ready" ? (
             <ChatSection
-              leashCtx={leashCtx}
+              ulyssesCtx={ulyssesCtx}
               record={record}
               wallet={wallet}
               agentWalletState={agentKey.state}
@@ -296,9 +296,9 @@ function App() {
         </main>
       )}
 
-      {settingsOpen && record && leashCtx && (
+      {settingsOpen && record && ulyssesCtx && (
         <SettingsModal
-          leashCtx={leashCtx}
+          ulyssesCtx={ulyssesCtx}
           record={record}
           wallet={wallet}
           ownerKeyHash={ownerKeyHash}
@@ -312,7 +312,7 @@ function App() {
 }
 
 function ChatSection({
-  leashCtx,
+  ulyssesCtx,
   record,
   wallet,
   agentWalletState,
@@ -321,17 +321,17 @@ function ChatSection({
   onClauseTriggered,
   approvals,
 }: {
-  leashCtx: NonNullable<ReturnType<typeof makeLeashContext>>;
+  ulyssesCtx: NonNullable<ReturnType<typeof makeUlyssesContext>>;
   record: DeploymentRecord;
   wallet: WalletState | null;
   agentWalletState: Extract<AgentKeyState, { status: "ready" }>;
   onWalletChange: (wallet: WalletState) => void;
   onHistoryChange: () => void;
-  onClauseTriggered: (clause: LeashFailure) => void;
+  onClauseTriggered: (clause: UlyssesFailure) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
 }) {
-  const chat = useLeashChat({
-    leashCtx,
+  const chat = useUlyssesChat({
+    ulyssesCtx,
     record,
     wallet,
     agentWallet: agentWalletState.wallet,

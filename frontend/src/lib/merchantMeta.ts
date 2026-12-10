@@ -3,10 +3,10 @@ export interface MerchantMeta {
   category: string;
 }
 
-const STORAGE_KEY = "leash.merchantMeta.v1";
+const STORAGE_KEY = "ulysses.merchantMeta.v1";
 
 // Seeded once from the loaded deployment's named `merchants` map (clima-api,
-// datos-api, gpu-api) — see src/leash/deployment.ts. Starts empty so the app
+// datos-api, gpu-api) — see src/ulysses/deployment.ts. Starts empty so the app
 // never shows stale names before a deployment has loaded.
 let seed: Record<string, MerchantMeta> = {};
 

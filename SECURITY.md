@@ -1,14 +1,14 @@
 # Security
 
-Leash is a hackathon project built on a beta library. **Neither Leash nor the
+Ulysses is a hackathon project built on a beta library. **Neither Ulysses nor the
 contracts-library is audited.** Do not use it with real funds yet.
 
 ## Threat model
 
-Leash assumes the agent will be compromised: prompt injection, a leaked key, a
+Ulysses assumes the agent will be compromised: prompt injection, a leaked key, a
 buggy loop. The ledger, not the agent, enforces the rules. The full model, with
 every attack and the test that shows it fails, is in
-[`spec/leash.md`](spec/leash.md) §7.
+[`spec/ulysses.md`](spec/ulysses.md) §7.
 
 | If an attacker holds | The most they can do |
 |---|---|
@@ -23,7 +23,7 @@ every attack and the test that shows it fails, is in
 The MCP server, the x402 client and the request queue are not trusted by the
 validators: they make the wallet usable and they answer an attack early, but
 the limit is on chain. What they add, and what they deliberately lack
-([`spec/leash.md`](spec/leash.md) §9):
+([`spec/ulysses.md`](spec/ulysses.md) §9):
 
 - **No owner action in the MCP server.** It holds the agent key only. The agent
   can ask (an approval) and can stop itself (a freeze); changing rules,
@@ -34,7 +34,7 @@ the limit is on chain. What they add, and what they deliberately lack
   from its bytes; the agent's note is displayed apart, as unverified text.
   Links are built from the app URL in the deployment record, never from a tool
   argument.
-- **`leash_fetch` is not an open HTTP client.** It only reaches the paid
+- **`ulysses_fetch` is not an open HTTP client.** It only reaches the paid
   services registered in the deployment record, each tied to its merchant
   address, over https, without redirects, up to `max_ada` per call. That closes
   SSRF, exfiltration through a URL and a foreign page charging a listed
@@ -54,7 +54,7 @@ the limit is on chain. What they add, and what they deliberately lack
 ## Trust assumptions
 
 - The recovery address is a separate, cold wallet.
-- The protocol fee Settings is controlled by the Leash treasury key. A fee
+- The protocol fee Settings is controlled by the Ulysses treasury key. A fee
   change only applies after the Settings delay, and `protocol_fee` caps the
   rate at 10 %.
 - The contracts-library smart wallet and Settings behave as specified
@@ -76,7 +76,7 @@ changed because of them: the freeze must add exactly one entry (an update that
 adds nothing would let a stolen key respend the wallet every block), only
 merchant slots listed in the factory limits qualify (never a cap, whose made-up
 state could not be removed later), the value and address must not change, a
-slot registered ahead of time by a stranger cannot block a freeze, `leash_fetch`
+slot registered ahead of time by a stranger cannot block a freeze, `ulysses_fetch`
 was narrowed from "any URL" to registered services, and the automatic freeze
 only reacts to addresses that arrived through those services (attacks A36 to
 A47).
@@ -87,14 +87,14 @@ A47).
   deposit does not carry the wallet NFT and stays locked.
 - Budgets are in ADA: tokens cannot leave through payments, only on close.
 - Replacing a cap starts the new cap's counter at zero. To prevent abuse,
-  `leash_admin` only lets a cap be removed when it has not spent anything in
+  `ulysses_admin` only lets a cap be removed when it has not spent anything in
   the current period.
-- Reference scripts stay locked forever at the `leash_limits` address, with
+- Reference scripts stay locked forever at the `ulysses_limits` address, with
   their min-UTxO ADA.
 - Rotating or revoking the agent key waits for the wallet config Settings
   delay; freezing is immediate.
 - In the demo the agent key lives in the browser. With the MCP server it lives
-  in a file on the user's machine (`~/.leash/agent.key`, mode 600; on Windows
+  in a file on the user's machine (`~/.ulysses/agent.key`, mode 600; on Windows
   the folder's own permissions apply), readable by anything running as that
   user. Keep only fee money on that key. If it leaks: freeze first, then rotate.
 - A stolen agent key can freeze the wallet, or get in the way of an owner's

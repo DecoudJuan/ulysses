@@ -1,10 +1,10 @@
-import type { LeashProvider } from "leash-off-chain";
+import type { UlyssesProvider } from "ulysses-off-chain";
 
 // Browser-safe counterpart of off-chain/src/node.ts's waitForTx (that one's
 // Node-only). Polls until the provider indexes the tx, or the timeout
 // passes — the UI shouldn't claim "Aceptada" before the chain confirms it.
 export async function waitForTxConfirmation(
-  provider: LeashProvider,
+  provider: UlyssesProvider,
   txHash: string,
   timeoutMs = 120_000,
 ): Promise<boolean> {

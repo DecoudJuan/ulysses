@@ -1,6 +1,6 @@
-# Off-chain component (MeshJS + contracts-library, beta): Leash transaction
+# Off-chain component (MeshJS + contracts-library, beta): Ulysses transaction
 # builders, the terminal CLI and the preprod deploy script.
-# Part of leash
+# Part of ulysses
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
 # range of @contracts-library/meshjs. Re-run the devnet tests before bumping
@@ -45,7 +45,7 @@ close: _install
     @npx tsx src/cli.ts close
 
 # Deploy the protocol fee and the demo wallet on preprod; writes
-# ../deployments/preprod.json. Keys stay in LEASH_KEYS_FILE (outside the repo).
+# ../deployments/preprod.json. Keys stay in ULYSSES_KEYS_FILE (outside the repo).
 deploy-preprod: _install
     @npx tsx scripts/deploy-preprod.ts
 

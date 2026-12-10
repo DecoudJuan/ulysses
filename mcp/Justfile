@@ -1,6 +1,6 @@
-# MCP package component: builds the npm package `leash-wallet` from
+# MCP package component: builds the npm package `ulysses-wallet` from
 # off-chain/src (one bundled file, dependencies pinned exactly).
-# Part of leash. Publishing happens in CI (.github/workflows/publish-mcp.yml),
+# Part of ulysses. Publishing happens in CI (.github/workflows/publish-mcp.yml),
 # with npm provenance.
 
 _install:

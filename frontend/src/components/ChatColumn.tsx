@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { useLeashChat } from "../agent/useLeashChat";
+import type { useUlyssesChat } from "../agent/useUlyssesChat";
 
-type Chat = ReturnType<typeof useLeashChat>;
+type Chat = ReturnType<typeof useUlyssesChat>;
 
 export function ChatColumn({ chat }: { chat: Chat }) {
   const [draft, setDraft] = useState("");

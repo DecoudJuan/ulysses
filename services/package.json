@@ -1,8 +1,8 @@
 {
-  "name": "leash-services",
+  "name": "ulysses-services",
   "private": true,
   "version": "0.1.0",
-  "description": "Cloudflare Worker: the x402 demo services and the request queue of Leash",
+  "description": "Cloudflare Worker: the x402 demo services and the request queue of Ulysses",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {

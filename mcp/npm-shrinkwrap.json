@@ -1,11 +1,11 @@
 {
-  "name": "leash-wallet",
+  "name": "ulysses-wallet",
   "version": "0.2.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
-      "name": "leash-wallet",
+      "name": "ulysses-wallet",
       "version": "0.2.0",
       "license": "Apache-2.0",
       "dependencies": {
@@ -18,7 +18,7 @@
         "zod": "4.6.7"
       },
       "bin": {
-        "leash-wallet": "dist/bin.js"
+        "ulysses-wallet": "dist/bin.js"
       },
       "devDependencies": {
         "esbuild": "^0.25.0"

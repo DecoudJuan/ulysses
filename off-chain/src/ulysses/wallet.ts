@@ -1,5 +1,5 @@
 /**
- * Leash: read a wallet and build its transactions.
+ * Ulysses: read a wallet and build its transactions.
  *
  * Every builder returns an UNSIGNED `BuiltTx` from a Mesh `TxBuilder`. The
  * payer signs it (`await built.sign()`, `await built.submit()`), or a frontend
@@ -46,11 +46,11 @@ import {
   feeFor,
   assignSlots,
   initialRuleData,
-  LEASH_WALLET_TOKEN_NAME,
+  ULYSSES_WALLET_TOKEN_NAME,
   protocolFeeSettings,
-  type LeashDeployment,
-  type LeashScripts,
-  leashScripts,
+  type UlyssesDeployment,
+  type UlyssesScripts,
+  ulyssesScripts,
   LOVELACE_PER_ADA,
   MAX_CLAUSES,
   MERCHANT_SLOTS,
@@ -59,12 +59,12 @@ import {
 } from "./scripts.js";
 import { referenceScripts, type ScriptSource, source } from "./refs.js";
 
-export type LeashProvider = IFetcher & ISubmitter;
+export type UlyssesProvider = IFetcher & ISubmitter;
 
-export interface LeashContext {
-  provider: LeashProvider;
+export interface UlyssesContext {
+  provider: UlyssesProvider;
   network: NetworkInput;
-  deployment: LeashDeployment;
+  deployment: UlyssesDeployment;
 }
 
 /** How far back a transaction's validity starts, so the node accepts it now. */
@@ -117,7 +117,7 @@ function decodeWalletDatum(cbor: string, networkId: 0 | 1): ChainRule[] {
  * the factory menus (the contract enforces it), and a merchant list is the
  * rule's own data.
  */
-function rulesFromChain(s: LeashScripts, onChain: ChainRule[]): (ChainRule & { rule: Rule | null })[] {
+function rulesFromChain(s: UlyssesScripts, onChain: ChainRule[]): (ChainRule & { rule: Rule | null })[] {
   return onChain.map((r) => {
     const cap = s.capMenu.find((c) => c.hash === r.hash);
     const big = s.bigPaymentMenu.find((b) => b.hash === r.hash);
@@ -149,22 +149,22 @@ async function findUnit(provider: IFetcher, address: string, unit: string): Prom
   return found && cleanUtxo(found);
 }
 
-export async function walletUtxo(ctx: LeashContext, s = leashScripts(ctx.deployment)): Promise<UTxO> {
+export async function walletUtxo(ctx: UlyssesContext, s = ulyssesScripts(ctx.deployment)): Promise<UTxO> {
   const utxo = await findUnit(ctx.provider, s.walletAddress, s.walletUnit);
-  if (!utxo) throw new LeashError("closed", "The wallet is closed or not created yet.");
+  if (!utxo) throw new UlyssesError("closed", "The wallet is closed or not created yet.");
   return utxo;
 }
 
-async function limitsUtxo(ctx: LeashContext, s: LeashScripts): Promise<UTxO> {
+async function limitsUtxo(ctx: UlyssesContext, s: UlyssesScripts): Promise<UTxO> {
   const utxo = await findUnit(ctx.provider, s.limitsAddress, s.limitsUnit);
-  if (!utxo) throw new LeashError("unknown", "Factory limits UTxO not found.");
+  if (!utxo) throw new UlyssesError("unknown", "Factory limits UTxO not found.");
   return utxo;
 }
 
-async function settingsUtxo(ctx: LeashContext, s: LeashScripts): Promise<UTxO> {
+async function settingsUtxo(ctx: UlyssesContext, s: UlyssesScripts): Promise<UTxO> {
   const utxos = await ctx.provider.fetchAddressUTxOs(s.settingsAddress, s.settingsPolicy + "73657474696e6773");
   const utxo = utxos.find((u) => u.output.plutusData !== undefined);
-  if (!utxo) throw new LeashError("unknown", "Wallet settings UTxO not found.");
+  if (!utxo) throw new UlyssesError("unknown", "Wallet settings UTxO not found.");
   return cleanUtxo(utxo);
 }
 
@@ -193,11 +193,11 @@ export interface WalletState {
  * compatibility and ignored: the chain is the only source of the rules.
  */
 export async function readWallet(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   _rules?: Rule[],
   now = Date.now(),
 ): Promise<WalletState> {
-  const s = leashScripts(ctx.deployment);
+  const s = ulyssesScripts(ctx.deployment);
   const utxo = await walletUtxo(ctx, s);
   const matched = rulesFromChain(s, decodeWalletDatum(utxo.output.plutusData!, ctx.deployment.networkId));
 
@@ -226,7 +226,7 @@ export async function readWallet(
 
 // ------------------------------------------------------------------ errors
 
-export type LeashFailure =
+export type UlyssesFailure =
   | "cap"
   | "merchant"
   | "self"
@@ -237,7 +237,7 @@ export type LeashFailure =
   | "closed"
   | "unknown";
 
-const CLAUSE_MESSAGES: Record<LeashFailure, string> = {
+const CLAUSE_MESSAGES: Record<UlyssesFailure, string> = {
   cap: "Over the budget of this period.",
   merchant: "That address is not an allowed merchant.",
   self: "The agent cannot pay itself.",
@@ -260,7 +260,7 @@ export function clauseFromFailure(
   message: string,
   rules: { hash: string; rule: Rule }[],
   p: { to: string; agentAddress?: string },
-): LeashFailure {
+): UlyssesFailure {
   const match = /Reward\[(\d+)\]/.exec(message);
   if (!match) return "unknown";
   const sorted = [...rules].sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
@@ -288,14 +288,14 @@ function causeMessage(err: unknown): string {
   return parts.join(" | ");
 }
 
-export class LeashError extends Error {
+export class UlyssesError extends Error {
   constructor(
-    readonly reason: LeashFailure,
+    readonly reason: UlyssesFailure,
     message: string,
     readonly cause?: unknown,
   ) {
     super(message);
-    this.name = "LeashError";
+    this.name = "UlyssesError";
   }
 }
 
@@ -303,7 +303,7 @@ export class LeashError extends Error {
 export function precheckPayment(
   state: WalletState,
   p: { to: string; lovelace: bigint; agentAddress: string; ownerSigned?: boolean },
-): LeashFailure | null {
+): UlyssesFailure | null {
   if (state.frozen) return "frozen";
   if (sameAddress(p.to, p.agentAddress)) return "self";
   if (!state.merchants.some((m) => sameAddress(m, p.to))) return "merchant";
@@ -326,12 +326,12 @@ function keyHashOf(address: string): string {
 
 // ------------------------------------------------------------------ builders
 
-function builderFor(ctx: LeashContext): TxBuilder {
+function builderFor(ctx: UlyssesContext): TxBuilder {
   return new TxBuilder({ network: ctx.network, provider: ctx.provider });
 }
 
 /** Rebuild the wallet datum for `rules` (with slots), keeping the state of kept caps. */
-function datumFor(s: LeashScripts, rules: Rule[], onChain: ChainRule[]): WalletDatum {
+function datumFor(s: UlyssesScripts, rules: Rule[], onChain: ChainRule[]): WalletDatum {
   return {
     spenders: rules.map((rule) => {
       const hash = s.ruleHash(rule);
@@ -343,11 +343,11 @@ function datumFor(s: LeashScripts, rules: Rule[], onChain: ChainRule[]): WalletD
   };
 }
 
-async function chainState(ctx: LeashContext, s: LeashScripts) {
+async function chainState(ctx: UlyssesContext, s: UlyssesScripts) {
   const wallet = await walletUtxo(ctx, s);
   const onChain = decodeWalletDatum(wallet.output.plutusData!, ctx.deployment.networkId);
   const rules = rulesFromChain(s, onChain).map((r) => {
-    if (!r.rule) throw new LeashError("unknown", `Rule ${r.hash} is not in the factory menus.`);
+    if (!r.rule) throw new UlyssesError("unknown", `Rule ${r.hash} is not in the factory menus.`);
     return r.rule;
   });
   return { wallet, onChain, rules };
@@ -369,8 +369,8 @@ export interface PayInput {
 }
 
 /** A payment from the wallet, signed by the agent. */
-export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx> {
-  const s = leashScripts(ctx.deployment);
+export async function buildPay(ctx: UlyssesContext, p: PayInput): Promise<BuiltTx> {
+  const s = ulyssesScripts(ctx.deployment);
   const builder = builderFor(ctx);
   // The rules come from the chain: what the wallet enforces is what we invoke.
   const [{ wallet, onChain, rules }, settings] = await Promise.all([chainState(ctx, s), settingsUtxo(ctx, s)]);
@@ -400,10 +400,10 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
   const feeParts = [];
   if (rules.some((r) => r.kind === "fee")) {
     const protocol = ctx.deployment.protocol;
-    if (!protocol) throw new LeashError("unknown", "Fee rule without a protocol deployment.");
+    if (!protocol) throw new UlyssesError("unknown", "Fee rule without a protocol deployment.");
     const fee = protocolFeeSettings(protocol, ctx.deployment.networkId);
     const feeSettings = await findUnit(ctx.provider, fee.address, fee.unit);
-    if (!feeSettings) throw new LeashError("unknown", "Protocol fee settings not found.");
+    if (!feeSettings) throw new UlyssesError("unknown", "Protocol fee settings not found.");
     feeParts.push(
       referenceInput({ utxo: feeSettings }),
       output({
@@ -439,7 +439,7 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
       rules.map((rule) => ({ hash: s.ruleHash(rule), rule })),
       { to: p.to, agentAddress: await p.agent.getChangeAddress().catch(() => undefined) },
     );
-    throw new LeashError(reason, CLAUSE_MESSAGES[reason], err);
+    throw new UlyssesError(reason, CLAUSE_MESSAGES[reason], err);
   }
 }
 
@@ -474,8 +474,8 @@ export interface AdminInput {
   now?: number;
 }
 
-/** Owner authorization: limits as reference input, the owner's signature, `leash_admin` invoked. */
-async function adminParts(ctx: LeashContext, s: LeashScripts, ownerKeyHash: string, refs: Map<string, UTxO>) {
+/** Owner authorization: limits as reference input, the owner's signature, `ulysses_admin` invoked. */
+async function adminParts(ctx: UlyssesContext, s: UlyssesScripts, ownerKeyHash: string, refs: Map<string, UTxO>) {
   return [
     referenceInput({ utxo: await limitsUtxo(ctx, s) }),
     guard.pubKey({ keyHash: ownerKeyHash }),
@@ -485,7 +485,7 @@ async function adminParts(ctx: LeashContext, s: LeashScripts, ownerKeyHash: stri
 
 /** Replace the wallet's rules with `to`, in one `UpdatePermissions`. */
 export async function buildUpdateRules(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   p: AdminInput & {
     /** Ignored: the current rules are read from the chain. Kept for compatibility. */
     from?: Rule[];
@@ -494,7 +494,7 @@ export async function buildUpdateRules(
     overClauseLimit?: boolean;
   },
 ): Promise<BuiltTx> {
-  const s = leashScripts(ctx.deployment);
+  const s = ulyssesScripts(ctx.deployment);
   const builder = builderFor(ctx);
   const { wallet, onChain, rules: from } = await chainState(ctx, s);
   const to = assignSlots(from, p.to);
@@ -502,7 +502,7 @@ export async function buildUpdateRules(
   const refs = await referenceScripts(ctx.provider, s.limitsAddress);
 
   if (to.length > MAX_CLAUSES && !p.overClauseLimit) {
-    throw new LeashError("admin", `At most ${MAX_CLAUSES} clauses: every payment runs all of them.`);
+    throw new UlyssesError("admin", `At most ${MAX_CLAUSES} clauses: every payment runs all of them.`);
   }
   const fromHashes = new Set(from.map((r) => s.ruleHash(r)));
   const toHashes = new Set(to.map((r) => s.ruleHash(r)));
@@ -531,20 +531,20 @@ export async function buildUpdateRules(
       { payer: p.owner },
     );
   } catch (err) {
-    throw new LeashError("admin", "The factory limits rejected this change.", err);
+    throw new UlyssesError("admin", "The factory limits rejected this change.", err);
   }
 }
 
 /**
  * Freeze the wallet as the AGENT, with no owner: add one empty merchant slot.
- * `leash_admin` lets the wallet's members do exactly this and nothing else, so
+ * `ulysses_admin` lets the wallet's members do exactly this and nothing else, so
  * the agent can stop itself (a suspected prompt injection, a leaked key) but can
  * never undo it: unfreezing removes a rule, which only owners can do. The agent
  * pays the fee and the 2 ADA deposit of the slot; the owner gets the deposit
  * back when unfreezing.
  */
 export async function buildAgentFreeze(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   p: {
     agent: TxWallet;
     agentKeyHash: string;
@@ -558,7 +558,7 @@ export async function buildAgentFreeze(
     now?: number;
   },
 ): Promise<BuiltTx> {
-  const s = leashScripts(ctx.deployment);
+  const s = ulyssesScripts(ctx.deployment);
   const builder = builderFor(ctx);
   const [{ wallet, onChain, rules }, settings, limits] = await Promise.all([
     chainState(ctx, s),
@@ -566,11 +566,11 @@ export async function buildAgentFreeze(
     limitsUtxo(ctx, s),
   ]);
   if (rules.some((r) => r.kind === "merchants" && r.merchants.length === 0)) {
-    throw new LeashError("frozen", "The wallet is already frozen.");
+    throw new UlyssesError("frozen", "The wallet is already frozen.");
   }
   const taken = new Set(rules.flatMap((r) => (r.kind === "merchants" ? [r.slot] : [])));
   const slot = MERCHANT_SLOTS.find((n) => !taken.has(n));
-  if (slot === undefined) throw new LeashError("admin", "No free merchant slot to freeze with.");
+  if (slot === undefined) throw new UlyssesError("admin", "No free merchant slot to freeze with.");
   const freeze: Rule = { kind: "merchants", merchants: [], slot };
   const script = s.ruleScript(freeze);
   const refs = await referenceScripts(ctx.provider, s.limitsAddress);
@@ -600,7 +600,7 @@ export async function buildAgentFreeze(
       { payer: p.agent },
     );
   } catch (err) {
-    throw new LeashError("admin", "The wallet refused the freeze (is this key still its agent?).", err);
+    throw new UlyssesError("admin", "The wallet refused the freeze (is this key still its agent?).", err);
   }
 }
 
@@ -611,10 +611,10 @@ export function isAlreadyRegistered(err: unknown): boolean {
 
 /** Close the wallet: everything goes to `to` (only the recovery address passes). */
 export async function buildClose(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   p: AdminInput & { /** Ignored: read from the chain. */ rules?: Rule[]; to?: string },
 ): Promise<BuiltTx> {
-  const s = leashScripts(ctx.deployment);
+  const s = ulyssesScripts(ctx.deployment);
   const builder = builderFor(ctx);
   const { wallet, rules } = await chainState(ctx, s);
   const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
@@ -635,23 +635,23 @@ export async function buildClose(
         mint.plutus({
           script: source(s.wallet, refs),
           redeemer: { data: walletBurnRedeemer() },
-          assets: { [LEASH_WALLET_TOKEN_NAME]: -1n },
+          assets: { [ULYSSES_WALLET_TOKEN_NAME]: -1n },
         }),
         output({ address: p.to ?? ctx.deployment.recoveryAddress, value: funds }),
       ],
       { payer: p.owner },
     );
   } catch (err) {
-    throw new LeashError("admin", "Closing is only allowed towards the recovery address.", err);
+    throw new UlyssesError("admin", "Closing is only allowed towards the recovery address.", err);
   }
 }
 
 /** Add funds to the wallet. Deposits need an owner's signature (`owner_deposit`). */
 export async function buildDeposit(
-  ctx: LeashContext,
+  ctx: UlyssesContext,
   p: { payer: TxWallet; ownerKeyHash?: string; lovelace: bigint },
 ): Promise<BuiltTx> {
-  const s = leashScripts(ctx.deployment);
+  const s = ulyssesScripts(ctx.deployment);
   const { wallet, onChain, rules } = await chainState(ctx, s);
   const refs = await referenceScripts(ctx.provider, s.limitsAddress);
   const owner = p.ownerKeyHash ?? keyHashOf(await p.payer.getChangeAddress());
@@ -678,6 +678,6 @@ export async function buildDeposit(
 }
 
 /** The wallet's active rules, recovered from the chain alone. */
-export async function activeRules(ctx: LeashContext): Promise<Rule[]> {
-  return (await chainState(ctx, leashScripts(ctx.deployment))).rules;
+export async function activeRules(ctx: UlyssesContext): Promise<Rule[]> {
+  return (await chainState(ctx, ulyssesScripts(ctx.deployment))).rules;
 }

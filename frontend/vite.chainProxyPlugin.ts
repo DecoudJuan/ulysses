@@ -2,9 +2,9 @@ import type { Plugin } from "vite";
 import { handleChainProxy } from "./src/server/chainProxy.js";
 
 // Dev-time counterpart of functions/api/chain/[[path]].ts.
-export function leashChainProxyDevPlugin(): Plugin {
+export function ulyssesChainProxyDevPlugin(): Plugin {
   return {
-    name: "leash-chain-proxy-dev",
+    name: "ulysses-chain-proxy-dev",
     configureServer(server) {
       server.middlewares.use("/api/chain", async (req, res) => {
         try {

@@ -22,7 +22,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import type { LeashDeployment, Rule } from "./leash/scripts.js";
+import type { UlyssesDeployment, Rule } from "./ulysses/scripts.js";
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
@@ -38,14 +38,14 @@ export type ProviderConfig =
   | { kind: "blockfrost-project"; projectId: string }
   | { kind: "koios"; network: Network; token?: string };
 
-export interface LeashEnv {
+export interface UlyssesEnv {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
 }
 
 /** Read `../.env` (network and devnet seam) and `.env.local` (secrets). */
-export function loadEnv(envFiles = ["../.env", ".env.local", ".env"]): LeashEnv {
+export function loadEnv(envFiles = ["../.env", ".env.local", ".env"]): UlyssesEnv {
   for (const path of envFiles) {
     if (existsSync(path)) loadDotenv({ path, override: false });
   }
@@ -84,7 +84,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * The network to build for. A public network is known by name; a local devnet
  * is described as a `customNetwork` with its own slot clock.
  */
-export async function resolveNetwork(env: LeashEnv, provider: ChainProvider): Promise<NetworkInput> {
+export async function resolveNetwork(env: UlyssesEnv, provider: ChainProvider): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
   const yaci = provider as YaciProvider;
   let slotLengthMs = 1000;
@@ -140,26 +140,26 @@ export async function waitForTx(provider: ChainProvider, txHash: string, timeout
 /** What `scripts/deploy-preprod.ts` writes to `deployments/<network>.json`. */
 export interface DeploymentRecord {
   network: Network;
-  deployment: LeashDeployment;
+  deployment: UlyssesDeployment;
   /** The rules currently in the wallet, as the app describes them. */
   rules: Rule[];
   merchants: Record<string, string>;
   roles: { agentAddress: string; recoveryAddress: string; [role: string]: string | null };
   scripts: Record<string, unknown>;
   /**
-   * The Leash app the owner uses (approvals, unfreezing). Links handed to an
+   * The Ulysses app the owner uses (approvals, unfreezing). Links handed to an
    * agent are built from this, never from anything the agent says.
    */
   app?: string;
-  /** The Leash services Worker: the request queue and the paid (x402) services. */
+  /** The Ulysses services Worker: the request queue and the paid (x402) services. */
   services?: {
     url: string;
-    /** Paid service URL of each merchant name; `leash_fetch` goes nowhere else. */
+    /** Paid service URL of each merchant name; `ulysses_fetch` goes nowhere else. */
     x402: Record<string, string>;
   };
 }
 
-/** The services block of a record for a Leash services Worker at `url`. */
+/** The services block of a record for a Ulysses services Worker at `url`. */
 export function servicesAt(url: string): NonNullable<DeploymentRecord["services"]> {
   const base = url.replace(/\/+$/, "");
   return {
@@ -174,12 +174,12 @@ export function servicesAt(url: string): NonNullable<DeploymentRecord["services"
 
 /**
  * Point a record at another app or services Worker (a local `wrangler dev`, a
- * staging deploy) with LEASH_APP_URL and LEASH_SERVICES_URL. These come from
+ * staging deploy) with ULYSSES_APP_URL and ULYSSES_SERVICES_URL. These come from
  * the environment of whoever runs the process, never from a tool argument.
  */
 export function withEndpointOverrides(record: DeploymentRecord): DeploymentRecord {
-  const app = (process.env.LEASH_APP_URL ?? "").trim();
-  const services = (process.env.LEASH_SERVICES_URL ?? "").trim();
+  const app = (process.env.ULYSSES_APP_URL ?? "").trim();
+  const services = (process.env.ULYSSES_SERVICES_URL ?? "").trim();
   return {
     ...record,
     ...(app ? { app: app.replace(/\/+$/, "") } : {}),

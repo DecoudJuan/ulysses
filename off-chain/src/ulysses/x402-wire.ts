@@ -1,5 +1,5 @@
 /**
- * Leash: the x402 wire format for Cardano (protocol version 2), with nothing
+ * Ulysses: the x402 wire format for Cardano (protocol version 2), with nothing
  * else: no Cardano library, so a server (a Cloudflare Worker) can import it.
  * See x402.ts for the paying side and docs/x402-cardano.md for the proposal.
  */

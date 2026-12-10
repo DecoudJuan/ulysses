@@ -51,7 +51,7 @@ export function validateMerchantAddress(
   if (decoded.prefix === "addr") {
     return {
       ok: false,
-      reason: "Esa dirección es de mainnet (addr1…). Leash corre en preprod: necesitás una addr_test1…",
+      reason: "Esa dirección es de mainnet (addr1…). Ulysses corre en preprod: necesitás una addr_test1…",
     };
   }
   if (decoded.prefix !== "addr_test") {

@@ -1,13 +1,13 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import type { MeshWallet } from "@meshsdk/core";
-import type { LeashContext, LeashFailure, WalletState } from "leash-off-chain";
-import type { DeploymentRecord } from "../leash/deployment";
-import { executeLeashTool } from "./executeLeashTool";
+import type { UlyssesContext, UlyssesFailure, WalletState } from "ulysses-off-chain";
+import type { DeploymentRecord } from "../ulysses/deployment";
+import { executeUlyssesTool } from "./executeUlyssesTool";
 import type { useApprovalQueue } from "./useApprovalQueue";
 
-export function useLeashChat(ctx: {
-  leashCtx: LeashContext;
+export function useUlyssesChat(ctx: {
+  ulyssesCtx: UlyssesContext;
   record: DeploymentRecord;
   wallet: WalletState | null;
   agentWallet: MeshWallet;
@@ -15,21 +15,21 @@ export function useLeashChat(ctx: {
   agentAddress: string;
   onWalletChange: (wallet: WalletState) => void;
   onHistoryChange?: () => void;
-  onClauseTriggered?: (clause: LeashFailure) => void;
+  onClauseTriggered?: (clause: UlyssesFailure) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
 }) {
   const chat = useChat({
     transport: new DefaultChatTransport({ api: "/api/chat" }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     onToolCall: async ({ toolCall }) => {
-      const result = await executeLeashTool(
+      const result = await executeUlyssesTool(
         {
           toolName: toolCall.toolName,
           toolCallId: toolCall.toolCallId,
           input: toolCall.input,
         },
         {
-          leashCtx: ctx.leashCtx,
+          ulyssesCtx: ctx.ulyssesCtx,
           record: ctx.record,
           wallet: ctx.wallet,
           agentWallet: ctx.agentWallet,

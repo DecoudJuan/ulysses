@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { LeashDeployment, Rule } from "leash-off-chain";
+import type { UlyssesDeployment, Rule } from "ulysses-off-chain";
 
 // Mirrors off-chain/src/node.ts's DeploymentRecord — the shape
 // `scripts/deploy-preprod.ts` writes to deployments/preprod.json. This is
@@ -26,7 +26,7 @@ const ruleSchema: z.ZodType<Rule> = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fee") }),
 ]);
 
-const leashDeploymentSchema: z.ZodType<LeashDeployment> = z.object({
+const ulyssesDeploymentSchema: z.ZodType<UlyssesDeployment> = z.object({
   owners: z.array(z.string()).min(1),
   ownerThreshold: z.number().int().min(1),
   agentKeyHash: z.string(),
@@ -44,7 +44,7 @@ const leashDeploymentSchema: z.ZodType<LeashDeployment> = z.object({
 const deploymentRecordSchema = z.object({
   network: z.literal("preprod"),
   deployedAt: z.string().optional(),
-  deployment: leashDeploymentSchema,
+  deployment: ulyssesDeploymentSchema,
   rules: z.array(ruleSchema),
   merchants: z.record(z.string(), z.string()),
   roles: z.record(z.string(), z.string().nullable()),
@@ -54,7 +54,7 @@ const deploymentRecordSchema = z.object({
 export interface DeploymentRecord {
   network: "preprod";
   deployedAt?: string;
-  deployment: LeashDeployment;
+  deployment: UlyssesDeployment;
   rules: Rule[];
   merchants: Record<string, string>;
   roles: Record<string, string | null>;

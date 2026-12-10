@@ -31,7 +31,7 @@ export function WalletConnect({
       return (
         <div className="notice notice-error">
           Lace está en la red {state.networkId === 1 ? "mainnet" : `#${state.networkId}`}.
-          Leash corre en preprod: abrí Lace, cambiá la red a preprod (networkId 0) en su
+          Ulysses corre en preprod: abrí Lace, cambiá la red a preprod (networkId 0) en su
           configuración, y volvé a conectar.
         </div>
       );

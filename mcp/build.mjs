@@ -1,4 +1,4 @@
-// Build the npm package: one file with the Leash code (off-chain/src), its
+// Build the npm package: one file with the Ulysses code (off-chain/src), its
 // dependencies left as real, exactly pinned dependencies, plus the record of
 // the demo wallet so the server works with no configuration.
 import { execFileSync } from "node:child_process";

@@ -1,4 +1,4 @@
-import type { LeashFailure } from "leash-off-chain";
+import type { UlyssesFailure } from "ulysses-off-chain";
 
 export type HistoryEntry =
   | {
@@ -16,7 +16,7 @@ export type HistoryEntry =
       kind: "rejected";
       to: string;
       lovelace: bigint;
-      clause: LeashFailure;
+      clause: UlyssesFailure;
       message: string;
     }
   | {
@@ -27,7 +27,7 @@ export type HistoryEntry =
       lovelace: bigint;
     };
 
-const STORAGE_KEY = "leash.history.v1";
+const STORAGE_KEY = "ulysses.history.v1";
 
 // bigint doesn't survive JSON round-trips on its own.
 function serialize(entries: HistoryEntry[]): string {

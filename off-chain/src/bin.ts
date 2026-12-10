@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * The `leash-wallet` command (npm): the MCP server of a Leash wallet.
+ * The `ulysses-wallet` command (npm): the MCP server of a Ulysses wallet.
  *
- *   npx leash-wallet init            create ~/.leash/config.json and an agent key
- *   npx leash-wallet mcp             run the MCP server over stdio (the default)
- *   npx leash-wallet --config <path> ...
+ *   npx ulysses-wallet init            create ~/.ulysses/config.json and an agent key
+ *   npx ulysses-wallet mcp             run the MCP server over stdio (the default)
+ *   npx ulysses-wallet --config <path> ...
  *
  * It only ever holds the agent key. See src/config.ts for the config file.
  */
@@ -12,7 +12,7 @@ import { MeshWallet } from "@meshsdk/core";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { initConfig, loadRuntime } from "./config.js";
-import { createLeashServer, SERVER_VERSION } from "./mcp.js";
+import { createUlyssesServer, SERVER_VERSION } from "./mcp.js";
 import { createProvider, walletFromMnemonic } from "./node.js";
 
 async function init() {
@@ -27,10 +27,10 @@ async function init() {
   console.log(`Agent key hash:    ${agent.keyHash}`);
   console.log("");
   console.log("Next:");
-  console.log("  1. In the Leash app, the owner creates a wallet (or rotates its agent) with that agent address.");
+  console.log("  1. In the Ulysses app, the owner creates a wallet (or rotates its agent) with that agent address.");
   console.log('  2. Put the deployment record of that wallet in the config file ("deployment": "<path>").');
   console.log("  3. Send the agent address a few ADA: it pays the fees. Keep it small, it has no rules of its own.");
-  console.log(`  4. Add the server to your MCP client: { "command": "npx", "args": ["-y", "leash-wallet@${SERVER_VERSION}"] }`);
+  console.log(`  4. Add the server to your MCP client: { "command": "npx", "args": ["-y", "ulysses-wallet@${SERVER_VERSION}"] }`);
 }
 
 async function main() {
@@ -39,13 +39,13 @@ async function main() {
   const command = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--config") ?? "mcp";
   if (command === "init") return init();
   if (command !== "mcp") {
-    console.error("Usage: leash-wallet [init | mcp] [--config <path>]");
+    console.error("Usage: ulysses-wallet [init | mcp] [--config <path>]");
     process.exit(2);
   }
   const rt = await loadRuntime(args);
-  const { server, agentAddress, walletAddress } = await createLeashServer(rt);
+  const { server, agentAddress, walletAddress } = await createUlyssesServer(rt);
   await server.connect(new StdioServerTransport());
-  console.error(`leash MCP server ${SERVER_VERSION} ready (${rt.env.network}, settings from ${rt.source})`);
+  console.error(`ulysses MCP server ${SERVER_VERSION} ready (${rt.env.network}, settings from ${rt.source})`);
   console.error(`  wallet ${walletAddress}`);
   console.error(`  agent  ${agentAddress}`);
 }

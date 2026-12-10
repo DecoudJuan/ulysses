@@ -1,7 +1,7 @@
 {
-  "name": "leash-off-chain",
+  "name": "ulysses-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for leash — importable as a library",
+  "description": "Off-chain GiftCard + contracts-library Settings bindings for ulysses — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

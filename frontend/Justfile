@@ -1,6 +1,6 @@
 # Frontend component (Vite + React + MeshJS) — UI, LLM agent, and the owner
-# flows against the Leash smart wallet.
-# Part of leash. See AGENTS.md at the repo root for the interface contract.
+# flows against the Ulysses smart wallet.
+# Part of ulysses. See AGENTS.md at the repo root for the interface contract.
 
 # Install dependencies only when needed — node_modules is missing, or
 # package.json changed since the last install.

@@ -1,5 +1,5 @@
 /**
- * Leash: read a Cardano transaction straight from its bytes.
+ * Ulysses: read a Cardano transaction straight from its bytes.
  *
  * Whoever is asked to sign or to accept a transaction must not trust what the
  * sender says it does. This module decodes the CBOR itself and reports where

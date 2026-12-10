@@ -1,13 +1,13 @@
-//// `leash_limits`: the factory limits of a Leash wallet, written once and
+//// `ulysses_limits`: the factory limits of a Ulysses wallet, written once and
 //// locked forever.
 ////
-//// A one-shot minting policy mints a single `leash-limits` NFT and sends it,
-//// with the `LeashLimits` datum, to this same script's address. The spend
+//// A one-shot minting policy mints a single `ulysses-limits` NFT and sends it,
+//// with the `UlyssesLimits` datum, to this same script's address. The spend
 //// handler always fails, so that UTxO can never move and its datum can never
-//// change: not by the agent, not by the owners. `leash_admin` reads it as a
+//// change: not by the agent, not by the owners. `ulysses_admin` reads it as a
 //// reference input.
 ////
-//// Why a separate UTxO instead of `leash_admin` parameters: the wallet's script
+//// Why a separate UTxO instead of `ulysses_admin` parameters: the wallet's script
 //// hash depends on its admin, and the cap scripts' hashes depend on the wallet.
 //// Keeping the cap menu in a datum breaks that cycle. This policy only depends
 //// on `seed`.
@@ -19,10 +19,10 @@ use cardano/assets.{PolicyId}
 use cardano/transaction.{
   InlineDatum, Output, OutputReference, Transaction, placeholder,
 }
-use leash/limits.{LeashLimits, limits_token_name, limits_valid}
-use leash/testkit.{ada, input, key_address, owner_key, test_limits}
+use ulysses/limits.{UlyssesLimits, limits_token_name, limits_valid}
+use ulysses/testkit.{ada, input, key_address, owner_key, test_limits}
 
-validator leash_limits(seed: OutputReference) {
+validator ulysses_limits(seed: OutputReference) {
   mint(_redeemer: Data, own_policy: PolicyId, self: Transaction) {
     validate_limits_mint(seed, own_policy, self)
   }
@@ -57,7 +57,7 @@ pub fn validate_limits_mint(
   expect [holder] = holders
   expect Output { address, datum: InlineDatum(raw), reference_script: None, .. }
     = holder
-  expect limits: LeashLimits = raw
+  expect limits: UlyssesLimits = raw
   and {
     list.any(self.inputs, fn(input) { input.output_reference == seed }),
     name == limits_token_name,
@@ -76,7 +76,7 @@ fn seed() -> OutputReference {
 }
 
 fn mint_tx(
-  limits: LeashLimits,
+  limits: UlyssesLimits,
   to: address.Address,
   quantity: Int,
 ) -> Transaction {
@@ -96,7 +96,7 @@ fn mint_tx(
 }
 
 test limits_mint_ok() {
-  leash_limits.mint(
+  ulysses_limits.mint(
     seed(),
     Void,
     policy,
@@ -106,11 +106,11 @@ test limits_mint_ok() {
 
 test limits_mint_needs_seed() fail {
   let tx = mint_tx(test_limits(), address.from_script(policy), 1)
-  leash_limits.mint(seed(), Void, policy, Transaction { ..tx, inputs: [] })
+  ulysses_limits.mint(seed(), Void, policy, Transaction { ..tx, inputs: [] })
 }
 
 test limits_mint_only_one() fail {
-  leash_limits.mint(
+  ulysses_limits.mint(
     seed(),
     Void,
     policy,
@@ -119,7 +119,7 @@ test limits_mint_only_one() fail {
 }
 
 test limits_must_be_locked_at_script() fail {
-  leash_limits.mint(
+  ulysses_limits.mint(
     seed(),
     Void,
     policy,
@@ -128,8 +128,8 @@ test limits_must_be_locked_at_script() fail {
 }
 
 test limits_reject_bad_threshold() fail {
-  let bad = LeashLimits { ..test_limits(), threshold: 2 }
-  leash_limits.mint(
+  let bad = UlyssesLimits { ..test_limits(), threshold: 2 }
+  ulysses_limits.mint(
     seed(),
     Void,
     policy,
@@ -138,8 +138,8 @@ test limits_reject_bad_threshold() fail {
 }
 
 test limits_reject_empty_menu() fail {
-  let bad = LeashLimits { ..test_limits(), cap_menu: [] }
-  leash_limits.mint(
+  let bad = UlyssesLimits { ..test_limits(), cap_menu: [] }
+  ulysses_limits.mint(
     seed(),
     Void,
     policy,
@@ -148,5 +148,5 @@ test limits_reject_empty_menu() fail {
 }
 
 test limits_never_move() fail {
-  leash_limits.spend(seed(), None, Void, seed(), placeholder)
+  ulysses_limits.spend(seed(), None, Void, seed(), placeholder)
 }

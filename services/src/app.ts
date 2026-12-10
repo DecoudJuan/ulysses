@@ -1,5 +1,5 @@
 /**
- * Leash services: one Cloudflare Worker with two things on it.
+ * Ulysses services: one Cloudflare Worker with two things on it.
  *
  * 1. /x402/*  Three demo paid services (clima-api, datos-api, gpu-api) that
  *    charge with x402 on Cardano: they answer 402 with what they accept, take a
@@ -25,7 +25,7 @@ import {
   paidTo,
   type TxView,
   viewTx,
-} from "../../off-chain/src/leash/txview";
+} from "../../off-chain/src/ulysses/txview";
 import {
   fromBase64Json,
   HEADER_PAYMENT,
@@ -38,7 +38,7 @@ import {
   X402_ASSET,
   X402_SCHEME,
   X402_VERSION,
-} from "../../off-chain/src/leash/x402-wire";
+} from "../../off-chain/src/ulysses/x402-wire";
 
 /** The part of a KV namespace this Worker uses. */
 export interface Store {
@@ -480,7 +480,7 @@ export async function handle(request: Request, env: Env, world: World): Promise<
   try {
     if (url.pathname === "/") {
       return json({
-        name: "Leash services",
+        name: "Ulysses services",
         x402: Object.entries(services(env)).map(([path, s]) => ({
           name: s.name,
           url: `${url.origin}/x402/${path}`,
@@ -490,7 +490,7 @@ export async function handle(request: Request, env: Env, world: World): Promise<
           network: env.NETWORK,
         })),
         queue: ["/queue/requests?wallet=", "/queue/notices?wallet="],
-        docs: "https://github.com/DecoudJuan/leash/blob/main/docs/x402-cardano.md",
+        docs: "https://github.com/DecoudJuan/ulysses/blob/main/docs/x402-cardano.md",
       });
     }
     if (url.pathname.startsWith("/x402/") && request.method === "GET") {

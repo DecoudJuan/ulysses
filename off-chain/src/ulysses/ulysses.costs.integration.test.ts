@@ -12,10 +12,10 @@ import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
 import { resolveNetwork, waitForTx } from "../node.js";
-import { deployLeash, deployProtocol } from "./deploy.js";
+import { deployUlysses, deployProtocol } from "./deploy.js";
 import { publishReferenceScripts } from "./refs.js";
-import { leashScripts, type LeashConfig, type Rule } from "./scripts.js";
-import { buildPay, buildUpdateRules, type LeashContext } from "./wallet.js";
+import { ulyssesScripts, type UlyssesConfig, type Rule } from "./scripts.js";
+import { buildPay, buildUpdateRules, type UlyssesContext } from "./wallet.js";
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -23,7 +23,7 @@ for (const path of ["../.env", ".env.local", ".env"]) {
 const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
 // Opt-in: it deploys a wallet and adds clauses one by one (about 3 minutes).
-const canRun = indexerUrl !== "" && hasBundledBlueprint() && process.env.LEASH_MEASURE_COSTS === "1";
+const canRun = indexerUrl !== "" && hasBundledBlueprint() && process.env.ULYSSES_MEASURE_COSTS === "1";
 const ADA = 1_000_000n;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -67,7 +67,7 @@ function units(built: BuiltTx): { mem: number; steps: number } {
   return total;
 }
 
-(canRun ? describe : describe.skip)("Leash payment cost per number of clauses", () => {
+(canRun ? describe : describe.skip)("Ulysses payment cost per number of clauses", () => {
   it("measures execution units until a payment no longer fits", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
     const owner = await newWallet(provider, "5000");
@@ -90,16 +90,16 @@ function units(built: BuiltTx): { mem: number; steps: number } {
       provider, network, networkId: 0, treasury: treasury.wallet, treasuryKeyHash: treasury.keyHash,
       fee: { bps: 30, minLovelace: 1_000_000, address: treasury.address }, applyDelayMs: 0, send,
     });
-    const config: LeashConfig = {
+    const config: UlyssesConfig = {
       protocol, owners: [owner.keyHash], ownerThreshold: 1, agentKeyHash: agent.keyHash,
       recoveryAddress: owner.address, capMenuAda: [100, 200, 400, 800, 1600], intervalMs: 86_400_000, applyDelayMs: 0,
     };
     let rules: Rule[] = [{ kind: "cap", ada: 1600 }, { kind: "merchants", merchants: [merchant.address] }, { kind: "fee" }];
-    const deployment = await deployLeash({
+    const deployment = await deployUlysses({
       provider, network, networkId: 0, owner: owner.wallet, config, rules, depositLovelace: 500n * ADA, send,
     });
-    const ctx: LeashContext = { provider, network, deployment };
-    const s = leashScripts(deployment);
+    const ctx: UlyssesContext = { provider, network, deployment };
+    const s = ulyssesScripts(deployment);
 
     // Extra clauses that never block a 1 tADA payment to `merchant`.
     const extra: Rule[] = [

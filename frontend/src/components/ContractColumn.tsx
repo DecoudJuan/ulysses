@@ -1,4 +1,4 @@
-import type { LeashFailure, WalletState } from "leash-off-chain";
+import type { UlyssesFailure, WalletState } from "ulysses-off-chain";
 import { CLAUSES } from "../lib/clauses";
 import { shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
@@ -12,7 +12,7 @@ export function ContractColumn({
   onOpenSettings,
 }: {
   wallet: WalletState | null;
-  activeClause: LeashFailure | null;
+  activeClause: UlyssesFailure | null;
   canAdminister: boolean;
   onToggleFreeze: () => void;
   onOpenSettings: () => void;

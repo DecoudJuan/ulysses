@@ -86,7 +86,7 @@
     "settingsAddress": "addr_test1wqp6dzdkrehf6tsue9a6gs28c6sdrgsdaftw6s44nwjeluq5fhek2",
     "limitsPolicy": "5e05dd2e525ed578bef64f03c77b271dd9d85b38e25d72c7983ea925",
     "limitsAddress": "addr_test1wp0qthfw2f0d27977e8s83mmyuwankzm8r396uk8nql2jfgwa9lae",
-    "leashAdmin": "96f43c5ecbf7f4e9fe96e41bfa672afa8a218dbcc265e5344bc8f5aa",
+    "ulyssesAdmin": "96f43c5ecbf7f4e9fe96e41bfa672afa8a218dbcc265e5344bc8f5aa",
     "capMenu": [
       {
         "ada": 5,

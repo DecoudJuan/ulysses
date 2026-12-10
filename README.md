@@ -1,25 +1,32 @@
-# Leash
+# Ulysses
 
 **On-chain spending rules for AI agents on Cardano.** A business gives its AI
 agents a budget; the Cardano ledger, not the prompt, decides what they can do
 with it.
 
-In May 2026 a post on X with a message hidden in Morse code made an AI agent
-give away around USD 150,000. There was no bug: the agent obeyed. Today a
-business that lets an agent pay has two bad options: hand over the whole key,
-or approve every payment by hand.
+Ulysses wanted to hear the sirens and live. He did not trust himself to resist
+them, so before they were in earshot he had his crew tie him to the mast. He
+heard every word and could not act on any of it. Economists call that a Ulysses
+pact: you bind your future self while you still think clearly.
 
-With Leash, the agent holds a key to a contracts-library smart wallet whose
-rules run on chain:
+An AI agent with money hears sirens too. In May 2026 a post on X with a message
+hidden in Morse code made an AI agent give away around USD 150,000. There was no
+bug: the agent obeyed. Today a business that lets an agent pay has two bad
+options: hand over the whole key, or approve every payment by hand.
+
+Ulysses is the mast. The agent holds a key to a contracts-library smart wallet
+whose rules run on chain, so it can read a prompt injection and still cannot
+pay what the injection asks:
 
 - **Budget per period**: a cap the agent cannot exceed (library rule).
 - **Merchants only**: everything that leaves the wallet reaches an allowed
   merchant; the agent can never pay itself.
-- **Freeze** in one transaction, **big payments** that wait for the owner.
+- **Freeze** in one transaction, by the owner or by the agent itself (which can
+  never unfreeze), and **big payments** that wait for the owner.
 - **Factory limits** that not even the owner can change: a ceiling for the cap
   and a recovery address that receives everything on close. A stolen owner key
   cannot empty the wallet either.
-- **Protocol fee** on every payment (how Leash earns), set in a Settings
+- **Protocol fee** on every payment (how Ulysses earns), set in a Settings
   instance so changes are announced by its delay.
 
 Maximum loss if the agent's key is stolen: one period's budget.
@@ -37,7 +44,7 @@ Built for the Cardano DevX Hackathon 2026 with
 
 | Part | State |
 |---|---|
-| Validators (`merchant_only`, `leash_admin`, `leash_limits`, `protocol_fee`, `big_payment_approval`, `owner_deposit`) | done, unit and property tests |
+| Validators (`merchant_only`, `ulysses_admin`, `ulysses_limits`, `protocol_fee`, `big_payment_approval`, `owner_deposit`) | done, unit and property tests |
 | Off-chain builders (create, pay, change rules, freeze, close, deposit) | done |
 | End-to-end test on a Yaci devnet (every attack in the spec) | passing |
 | Deploy on preprod | done (below) |
@@ -53,36 +60,36 @@ Built for the Cardano DevX Hackathon 2026 with
 
 The hackathon scores five criteria, and only new work is judged. This is where to look for each one.
 
-| Criterion | What Leash does | Where to check |
+| Criterion | What Ulysses does | Where to check |
 |---|---|---|
-| **Technical execution** | Six validators that compose with the contracts-library smart wallet through its withdraw-0 rule framework, shared helpers instead of copies, reference scripts to stay under the 16 KB transaction limit, typed off-chain builders usable from Node and the browser | [`on-chain/validators/`](on-chain/validators/), [`off-chain/src/leash/`](off-chain/src/leash/) |
-| **Innovation** | No agent spending policy exists on Cardano. Leash puts the agent's budget, merchant list and approval threshold on chain, measures value flow instead of destinations (so the agent never needs permission for its own change), and adds factory limits that bound even a stolen owner key. The business model is on chain too: a protocol fee that owners cannot remove | [`spec/leash.md`](spec/leash.md) §4, [pitch](pitch/leash-pitch.pdf) |
+| **Technical execution** | Six validators that compose with the contracts-library smart wallet through its withdraw-0 rule framework, shared helpers instead of copies, reference scripts to stay under the 16 KB transaction limit, typed off-chain builders usable from Node and the browser | [`on-chain/validators/`](on-chain/validators/), [`off-chain/src/ulysses/`](off-chain/src/ulysses/) |
+| **Innovation** | No agent spending policy exists on Cardano. Ulysses puts the agent's budget, merchant list and approval threshold on chain, measures value flow instead of destinations (so the agent never needs permission for its own change), and adds factory limits that bound even a stolen owner key. The business model is on chain too: a protocol fee that owners cannot remove | [`spec/ulysses.md`](spec/ulysses.md) §4, [pitch](pitch/ulysses-pitch.pdf) |
 | **Completion** | Deployed on preprod and used for real: payments, a refused attack and an approved big payment are on cardanoscan. Terminal CLI for every action (the web app is in progress), `just build` and `just test` green, CI on every push | [Preprod deployment](#preprod-deployment), [`ROADMAP.md`](ROADMAP.md) |
-| **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (178 Aiken checks, a property test, and two end-to-end tests on a devnet: one runs every attack and checks which rule refused it, the other drives the MCP server with a scripted client through a prompt injection). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/leash.md`](spec/leash.md) §7, [`SECURITY.md`](SECURITY.md) |
+| **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (178 Aiken checks, a property test, and two end-to-end tests on a devnet: one runs every attack and checks which rule refused it, the other drives the MCP server with a scripted client through a prompt injection). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/ulysses.md`](spec/ulysses.md) §7, [`SECURITY.md`](SECURITY.md) |
 | **Tools** | Generated with cardano-init v0.6.1 (`--contracts-library`, Aiken, MeshJS, Yaci devnet) and its first commit; the contracts-library smart wallet, two Settings instances (wallet config and protocol fee), its `lovelace_spending_period_limit` rule and its `no_hidden_outflows` guard are used as published, through `@contracts-library/meshjs` | [What we reuse](#what-we-reuse-not-judged-and-what-is-new), the first commit of this repository |
 
 ## How it works
 
-Pitch: [`pitch/leash-pitch.pdf`](pitch/leash-pitch.pdf) (who pays, how it earns, why now).
+Pitch: [`pitch/ulysses-pitch.pdf`](pitch/ulysses-pitch.pdf) (who pays, how it earns, why now).
 Roadmap and open work: [`ROADMAP.md`](ROADMAP.md).
 
-Read the full protocol in [`spec/leash.md`](spec/leash.md): actors,
+Read the full protocol in [`spec/ulysses.md`](spec/ulysses.md): actors,
 validators, transactions, invariants, and an attack-by-attack table that
 points to the test proving each attack fails.
 
 | What | Where |
 |---|---|
-| Leash validators | [`on-chain/validators/`](on-chain/validators/) (`merchant_only.ak`, `leash_admin.ak`, `leash_limits.ak`, `protocol_fee.ak`, `big_payment_approval.ak`, `owner_deposit.ak`) |
-| Shared helpers and test fixtures | [`on-chain/lib/leash/`](on-chain/lib/leash/) |
-| Transaction builders | [`off-chain/src/leash/`](off-chain/src/leash/) |
+| Ulysses validators | [`on-chain/validators/`](on-chain/validators/) (`merchant_only.ak`, `ulysses_admin.ak`, `ulysses_limits.ak`, `protocol_fee.ak`, `big_payment_approval.ak`, `owner_deposit.ak`) |
+| Shared helpers and test fixtures | [`on-chain/lib/ulysses/`](on-chain/lib/ulysses/) |
+| Transaction builders | [`off-chain/src/ulysses/`](off-chain/src/ulysses/) |
 | Terminal CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
 | MCP server for any agent | [`off-chain/src/mcp.ts`](off-chain/src/mcp.ts), packaged for npm in [`mcp/`](mcp/) |
-| x402 on Cardano | [`docs/x402-cardano.md`](docs/x402-cardano.md), [`off-chain/src/leash/x402.ts`](off-chain/src/leash/x402.ts) |
+| x402 on Cardano | [`docs/x402-cardano.md`](docs/x402-cardano.md), [`off-chain/src/ulysses/x402.ts`](off-chain/src/ulysses/x402.ts) |
 | Paid demo services and the request queue (Cloudflare Worker) | [`services/`](services/) |
-| A transaction read from its bytes (what the owner is shown before signing) | [`off-chain/src/leash/txview.ts`](off-chain/src/leash/txview.ts) |
+| A transaction read from its bytes (what the owner is shown before signing) | [`off-chain/src/ulysses/txview.ts`](off-chain/src/ulysses/txview.ts) |
 | Security model | [`SECURITY.md`](SECURITY.md) |
 | Cost per number of clauses | [`docs/costs.md`](docs/costs.md) |
-| End-to-end test: every attack on the validators | [`off-chain/src/leash/leash.integration.test.ts`](off-chain/src/leash/leash.integration.test.ts) |
+| End-to-end test: every attack on the validators | [`off-chain/src/ulysses/ulysses.integration.test.ts`](off-chain/src/ulysses/ulysses.integration.test.ts) |
 | End-to-end test: the MCP server, x402, the queue and a prompt injection, with no model | [`off-chain/src/mcp.integration.test.ts`](off-chain/src/mcp.integration.test.ts) |
 
 ### What we reuse (not judged) and what is new
@@ -98,11 +105,11 @@ points to the test proving each attack fails.
 | `@noble/hashes` (blake2b) and `bech32` | MIT |
 | Aiken stdlib v4 and `aiken-lang/fuzz` v3 | Apache-2.0 |
 
-New in this hackathon: the six Leash validators and their tests, the
-`off-chain/src/leash/` builders, the MCP server, the x402 client and services,
+New in this hackathon: the six Ulysses validators and their tests, the
+`off-chain/src/ulysses/` builders, the MCP server, the x402 client and services,
 the request queue, the end-to-end tests, the frontend and the agent.
 
-The cardano-init gift card example was removed: Leash replaces it.
+The cardano-init gift card example was removed: Ulysses replaces it.
 
 ## Quick start
 
@@ -129,10 +136,10 @@ Deployed on 2026-12-10 with `just -f off-chain/Justfile deploy-preprod`. Full re
 
 | Component | Address | Script hash / policy id |
 |---|---|---|
-| Leash wallet (smart wallet) | [addr_test1wzczjf0646…x6g9hy](https://preprod.cardanoscan.io/address/addr_test1wzczjf0646he9r68uzmm006c9tumqpdc8qka8tr2jtxl0lsx6g9hy) | `b02925faaeaf928f47e0b7b7bf582af9b005b8382dd3ac6a92cdf7fe` |
+| Ulysses wallet (smart wallet) | [addr_test1wzczjf0646…x6g9hy](https://preprod.cardanoscan.io/address/addr_test1wzczjf0646he9r68uzmm006c9tumqpdc8qka8tr2jtxl0lsx6g9hy) | `b02925faaeaf928f47e0b7b7bf582af9b005b8382dd3ac6a92cdf7fe` |
 | Wallet config (Settings) | [addr_test1wqp6dzdkre…5fhek2](https://preprod.cardanoscan.io/address/addr_test1wqp6dzdkrehf6tsue9a6gs28c6sdrgsdaftw6s44nwjeluq5fhek2) | `03a689b61e6e9d2e1cc97ba44147c6a0d1a20dea56ed42b59ba59ff0` |
-| Factory limits + reference scripts (`leash_limits`) | [addr_test1wp0qthfw2f…wa9lae](https://preprod.cardanoscan.io/address/addr_test1wp0qthfw2f0d27977e8s83mmyuwankzm8r396uk8nql2jfgwa9lae) | `5e05dd2e525ed578bef64f03c77b271dd9d85b38e25d72c7983ea925` |
-| `leash_admin` |  | `96f43c5ecbf7f4e9fe96e41bfa672afa8a218dbcc265e5344bc8f5aa` |
+| Factory limits + reference scripts (`ulysses_limits`) | [addr_test1wp0qthfw2f…wa9lae](https://preprod.cardanoscan.io/address/addr_test1wp0qthfw2f0d27977e8s83mmyuwankzm8r396uk8nql2jfgwa9lae) | `5e05dd2e525ed578bef64f03c77b271dd9d85b38e25d72c7983ea925` |
+| `ulysses_admin` |  | `96f43c5ecbf7f4e9fe96e41bfa672afa8a218dbcc265e5344bc8f5aa` |
 | `owner_deposit` (depositor rule) |  | `bffe0b0027ec63672e970e0b9dda6a779243ab4bc55c57ab9a1a69cf` |
 | Active rule: Cap 20 tADA per hour |  | `5ba7ad747a9ffc9bc67e6390863fb1e16df15c0d35b977ff1d2dff4b` |
 | Active rule: Merchants, slot 0 (clima-api, datos-api, gpu-api) |  | `0b7dd6722584ab7f0f362ddd52877f7c1faddbbe8621f434bffc6616` |
@@ -176,31 +183,31 @@ just -f off-chain/Justfile rules
 ### From your own agent (MCP)
 
 The MCP server gives any MCP client (Claude Desktop, Cursor, Claude Code, your
-own agent) a Leash wallet to pay from, with its own model. It is an npm package
+own agent) a Ulysses wallet to pay from, with its own model. It is an npm package
 built from [`mcp/`](mcp/) (see its [README](mcp/README.md) for the config file):
 
 ```sh
-npx leash-wallet init     # creates the agent key (a file, mode 600) and prints its address
+npx ulysses-wallet init     # creates the agent key (a file, mode 600) and prints its address
 ```
 
 ```json
-{ "mcpServers": { "leash": { "command": "npx", "args": ["-y", "leash-wallet@0.2.0"] } } }
+{ "mcpServers": { "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.2.0"] } } }
 ```
 
 | Tool | What it does |
 |---|---|
-| `leash_status`, `leash_rules` | Balance, budget left, merchants, paid services; the rules as they are on chain |
-| `leash_quote` | Whether a payment would go through, its fees and which rule would refuse it. Sends nothing |
-| `leash_history` | The wallet's transactions from the chain, and what was refused in this session |
-| `leash_pay` | Pay a merchant, inside the rules |
-| `leash_fetch` | GET a registered paid service and pay its [x402](docs/x402-cardano.md) price, up to `max_ada` |
-| `leash_request_approval` | Sign a big payment and leave it for the owner, with a link to review and sign it |
-| `leash_freeze` | Stop every payment, on chain. The agent cannot undo it |
+| `ulysses_status`, `ulysses_rules` | Balance, budget left, merchants, paid services; the rules as they are on chain |
+| `ulysses_quote` | Whether a payment would go through, its fees and which rule would refuse it. Sends nothing |
+| `ulysses_history` | The wallet's transactions from the chain, and what was refused in this session |
+| `ulysses_pay` | Pay a merchant, inside the rules |
+| `ulysses_fetch` | GET a registered paid service and pay its [x402](docs/x402-cardano.md) price, up to `max_ada` |
+| `ulysses_request_approval` | Sign a big payment and leave it for the owner, with a link to review and sign it |
+| `ulysses_freeze` | Stop every payment, on chain. The agent cannot undo it |
 
 The server holds the agent key and nothing else: there is no owner tool. What a
 service answers reaches the model as third-party data, and a payment to an
 address that came out of such an answer freezes the wallet and notifies the
-owner instead of being sent ([spec §9](spec/leash.md)).
+owner instead of being sent ([spec §9](spec/ulysses.md)).
 
 From the repository, without installing the package:
 
@@ -208,11 +215,11 @@ From the repository, without installing the package:
 just -f off-chain/Justfile mcp         # the server over stdio (AGENT_MNEMONIC in off-chain/.env.local)
 just -f off-chain/Justfile mcp-smoke   # a scripted client: status, quote, a payment, a refusal, history
 just -f services/Justfile dev          # the x402 services and the queue on http://localhost:8787
-LEASH_SERVICES_URL=http://localhost:8787 just -f off-chain/Justfile mcp-smoke   # the same, paying over x402
+ULYSSES_SERVICES_URL=http://localhost:8787 just -f off-chain/Justfile mcp-smoke   # the same, paying over x402
 ```
 
 On Windows with the repository in WSL, use
-`"command": "wsl", "args": ["-d", "Ubuntu", "--", "bash", "-lc", "cd ~/leash/off-chain && npx tsx src/bin.ts mcp"]`.
+`"command": "wsl", "args": ["-d", "Ubuntu", "--", "bash", "-lc", "cd ~/ulysses/off-chain && npx tsx src/bin.ts mcp"]`.
 
 ### Paid services and the request queue (`services/`)
 
@@ -224,9 +231,9 @@ wait for an owner and the agent's notices: a request is stored under the hash
 the Worker computes from its bytes, expires with the transaction and is used
 once.
 
-Deployed for the demo at <https://leash-services.decoudjuanmanuel1.workers.dev> (open it for the list of
+Deployed for the demo at <https://ulysses-services.decoudjuanmanuel1.workers.dev> (open it for the list of
 services; `/x402/clima?city=Rosario` answers `402` with what it accepts). To deploy your own: `npx wrangler login`,
-`npx wrangler kv namespace create leash-queue` (paste the id in `services/wrangler.toml`),
+`npx wrangler kv namespace create ulysses-queue` (paste the id in `services/wrangler.toml`),
 `just -f services/Justfile deploy`, then set `services` and `app` in the deployment record.
 
 ## License

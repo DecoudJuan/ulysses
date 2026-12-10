@@ -1,5 +1,5 @@
 /**
- * Leash from the terminal.
+ * Ulysses from the terminal.
  *
  *   just -f off-chain/Justfile status
  *   just -f off-chain/Justfile pay <merchant name or address> <ada>     (AGENT_MNEMONIC)
@@ -10,8 +10,8 @@
  *   just -f off-chain/Justfile pending | approve <id> | reject <id>      (OWNER_MNEMONIC to approve)
  *   just -f off-chain/Justfile agent-freeze                              (AGENT_MNEMONIC) the agent stops itself
  *
- * Approval requests live in the Leash services queue when the deployment record
- * names one (or LEASH_SERVICES_URL is set), and in a local file otherwise.
+ * Approval requests live in the Ulysses services queue when the deployment record
+ * names one (or ULYSSES_SERVICES_URL is set), and in a local file otherwise.
  *
  * Reads the deployment from deployments/<network>.json and the rules from the chain and the keys from
  * off-chain/.env.local. The agent key can only pay within the rules; the
@@ -25,18 +25,18 @@ import {
   buildAgentFreeze,
   buildClose,
   assignSlots,
-  leashScripts,
+  ulyssesScripts,
   publishReferenceScripts,
   buildPay,
   buildUpdateRules,
-  type LeashContext,
-  LeashError,
+  type UlyssesContext,
+  UlyssesError,
   precheckPayment,
   queueClient,
   readWallet,
   type Rule,
   viewTx,
-} from "./leash/index.js";
+} from "./ulysses/index.js";
 import {
   createProvider,
   type DeploymentRecord,
@@ -69,7 +69,7 @@ async function main() {
   const provider = createProvider(env.provider);
   const network = await resolveNetwork(env, provider);
   const record: DeploymentRecord = loadDeploymentRecord(env.network);
-  const ctx: LeashContext = { provider, network, deployment: record.deployment };
+  const ctx: UlyssesContext = { provider, network, deployment: record.deployment };
   const endpoints = withEndpointOverrides(record);
   const queue = endpoints.services ? queueClient(endpoints.services.url) : null;
   const walletAddress = String(record.scripts.walletAddress);
@@ -92,7 +92,7 @@ async function main() {
     const to = change(await activeRules(ctx));
     // Scripts of rules this wallet has never used are published as reference
     // scripts first (owner pays), so payments stay small.
-    const s = leashScripts(record.deployment);
+    const s = ulyssesScripts(record.deployment);
     await publishReferenceScripts(
       { provider, network },
       { payer: owner.wallet, address: s.limitsAddress, scripts: assignSlots(await activeRules(ctx), to).map((r) => s.ruleScript(r)), send: async (b) => { await send(b); return b.txHash; } },
@@ -148,7 +148,7 @@ async function main() {
       const agent = await walletFromMnemonic(words("AGENT_MNEMONIC"), provider, env.networkId);
       const state = await readWallet(ctx, record.rules);
       const clause = precheckPayment(state, { to, lovelace, agentAddress: agent.address, ownerSigned: true });
-      if (clause) throw new LeashError(clause, `This payment would be refused even with an owner: "${clause}" clause.`);
+      if (clause) throw new UlyssesError(clause, `This payment would be refused even with an owner: "${clause}" clause.`);
       const request = await requestApproval(ctx, {
         agent: agent.wallet,
         agentKeyHash: agent.keyHash,
@@ -245,7 +245,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  if (err instanceof LeashError) {
+  if (err instanceof UlyssesError) {
     console.error(`Rejected (${err.reason}): ${err.message}`);
     const cause = err.cause instanceof Error ? err.cause.message : "";
     if (cause) console.error(`  ${cause.split("\n")[0]}`);

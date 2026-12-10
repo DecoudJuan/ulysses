@@ -5,7 +5,7 @@
 //// `depositors` map anyone could deposit: a no-op deposit every block would
 //// keep spending the wallet UTxO under the agent's pending payments, and junk
 //// tokens would make every rule slower. The factory limits make this rule
-//// required. See `spec/leash.md` §4f.
+//// required. See `spec/ulysses.md` §4f.
 
 use aiken/crypto.{VerificationKeyHash}
 use cardano/address.{Credential, Script}
@@ -15,7 +15,7 @@ use cardano/transaction.{Transaction, placeholder}
 use contracts_library/smart_wallet/checks.{members_signed}
 use contracts_library/smart_wallet/types.{WalletDatum}
 use contracts_library/smart_wallet/withdrawal
-use leash/testkit.{
+use ulysses/testkit.{
   ada, attacker_key, input, owner_key, rule_hash, stateless, wallet_hash,
   wallet_output, wallet_token_name,
 }

@@ -1,20 +1,20 @@
 /**
  * Where the MCP server and the CLI get their settings.
  *
- * Installed with npm, everything comes from one JSON file, `~/.leash/config.json`
- * (or `--config <path>`, or LEASH_CONFIG):
+ * Installed with npm, everything comes from one JSON file, `~/.ulysses/config.json`
+ * (or `--config <path>`, or ULYSSES_CONFIG):
  *
  *   {
  *     "network": "preprod",
  *     "deployment": "/path/or/https-url/to/deployment.json",   // optional: the bundled demo wallet otherwise
  *     "deploymentSha256": "…",                                  // required when "deployment" is a URL
- *     "agentKeyFile": "~/.leash/agent.key",                     // the agent's recovery phrase, and nothing else
+ *     "agentKeyFile": "~/.ulysses/agent.key",                     // the agent's recovery phrase, and nothing else
  *     "provider": { "blockfrostProjectId": "", "demeterApiKey": "", "koiosApiKey": "" },
  *     "onInjection": "freeze"                                   // or "lock": stop this session only
  *   }
  *
  * The file holds a PATH to the agent key, never the key. There is no place for
- * an owner key: owner actions are done in the Leash app with the owner's own
+ * an owner key: owner actions are done in the Ulysses app with the owner's own
  * wallet. Inside the repository (no config file), the old way still works: the
  * network from ../.env, AGENT_MNEMONIC from off-chain/.env.local and the
  * deployment from ../deployments/.
@@ -27,14 +27,14 @@ import { fileURLToPath } from "node:url";
 
 import {
   type DeploymentRecord,
-  type LeashEnv,
+  type UlyssesEnv,
   loadDeploymentRecord,
   loadEnv,
   type Network,
   withEndpointOverrides,
 } from "./node.js";
 
-export interface LeashConfigFile {
+export interface UlyssesConfigFile {
   network?: Network;
   deployment?: string;
   deploymentSha256?: string;
@@ -44,7 +44,7 @@ export interface LeashConfigFile {
 }
 
 export interface Runtime {
-  env: LeashEnv;
+  env: UlyssesEnv;
   record: DeploymentRecord;
   agentWords: string[];
   onInjection: "freeze" | "lock";
@@ -52,9 +52,9 @@ export interface Runtime {
   source: string;
 }
 
-export const LEASH_HOME = join(homedir(), ".leash");
-export const DEFAULT_CONFIG = join(LEASH_HOME, "config.json");
-export const DEFAULT_KEY_FILE = join(LEASH_HOME, "agent.key");
+export const ULYSSES_HOME = join(homedir(), ".ulysses");
+export const DEFAULT_CONFIG = join(ULYSSES_HOME, "config.json");
+export const DEFAULT_KEY_FILE = join(ULYSSES_HOME, "agent.key");
 
 const here = dirname(fileURLToPath(import.meta.url));
 const expand = (p: string) => (p.startsWith("~") ? join(homedir(), p.slice(1)) : resolve(p));
@@ -67,7 +67,7 @@ function bundledRecord(network: Network): DeploymentRecord {
   throw new Error(`No deployment record for ${network}. Set "deployment" in the config file.`);
 }
 
-async function loadRecord(cfg: LeashConfigFile, network: Network): Promise<DeploymentRecord> {
+async function loadRecord(cfg: UlyssesConfigFile, network: Network): Promise<DeploymentRecord> {
   if (!cfg.deployment) return bundledRecord(network);
   if (/^https?:\/\//.test(cfg.deployment)) {
     // The record says which address each merchant name means: a URL is only
@@ -89,7 +89,7 @@ async function loadRecord(cfg: LeashConfigFile, network: Network): Promise<Deplo
 /** The agent's recovery phrase from its file. Refuses a file other users can read. */
 export function readAgentKeyFile(path: string): string[] {
   const file = expand(path);
-  if (!existsSync(file)) throw new Error(`No agent key at ${file}. Create one with: npx leash-wallet init`);
+  if (!existsSync(file)) throw new Error(`No agent key at ${file}. Create one with: npx ulysses-wallet init`);
   if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) {
     throw new Error(`${file} is readable by other users. Run: chmod 600 ${file}`);
   }
@@ -100,7 +100,7 @@ export function readAgentKeyFile(path: string): string[] {
 
 export function configPath(argv: string[]): string | null {
   const flag = argv.indexOf("--config");
-  const explicit = flag >= 0 ? argv[flag + 1] : process.env.LEASH_CONFIG;
+  const explicit = flag >= 0 ? argv[flag + 1] : process.env.ULYSSES_CONFIG;
   if (explicit) return expand(explicit);
   return existsSync(DEFAULT_CONFIG) ? DEFAULT_CONFIG : null;
 }
@@ -114,16 +114,16 @@ export async function loadRuntime(argv: string[] = process.argv.slice(2)): Promi
     const env = loadEnv();
     const words = (process.env.AGENT_MNEMONIC ?? "").trim().split(/\s+/);
     if (words.length < 12) {
-      throw new Error("No config file. Create one with `npx leash-wallet init`, or set AGENT_MNEMONIC in off-chain/.env.local.");
+      throw new Error("No config file. Create one with `npx ulysses-wallet init`, or set AGENT_MNEMONIC in off-chain/.env.local.");
     }
     return { env, record: withEndpointOverrides(loadDeploymentRecord(env.network)), agentWords: words, onInjection: "freeze", source: "repository .env" };
   }
   if (!existsSync(path)) throw new Error(`No config file at ${path}.`);
-  const cfg = JSON.parse(readFileSync(path, "utf8")) as LeashConfigFile;
+  const cfg = JSON.parse(readFileSync(path, "utf8")) as UlyssesConfigFile;
   const network = cfg.network ?? "preprod";
   if (!["preview", "preprod", "mainnet"].includes(network)) throw new Error("network must be preview, preprod or mainnet");
   const p = cfg.provider ?? {};
-  const env: LeashEnv = {
+  const env: UlyssesEnv = {
     network,
     networkId: network === "mainnet" ? 1 : 0,
     provider: p.blockfrostProjectId
@@ -143,14 +143,14 @@ export async function loadRuntime(argv: string[] = process.argv.slice(2)): Promi
 
 /** `init`: write a config file and an agent key file, never overwriting either. */
 export function initConfig(words: string[], network: Network = "preprod"): { config: string; keyFile: string; created: boolean } {
-  mkdirSync(LEASH_HOME, { recursive: true, mode: 0o700 });
+  mkdirSync(ULYSSES_HOME, { recursive: true, mode: 0o700 });
   const created = !existsSync(DEFAULT_KEY_FILE);
   if (created) {
     writeFileSync(DEFAULT_KEY_FILE, words.join(" ") + "\n", { mode: 0o600 });
     chmodSync(DEFAULT_KEY_FILE, 0o600);
   }
   if (!existsSync(DEFAULT_CONFIG)) {
-    const cfg: LeashConfigFile = { network, agentKeyFile: DEFAULT_KEY_FILE, provider: {}, onInjection: "freeze" };
+    const cfg: UlyssesConfigFile = { network, agentKeyFile: DEFAULT_KEY_FILE, provider: {}, onInjection: "freeze" };
     writeFileSync(DEFAULT_CONFIG, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
   }
   return { config: DEFAULT_CONFIG, keyFile: DEFAULT_KEY_FILE, created };

@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "../off-chain/src/leash/txview.ts", "../off-chain/src/leash/x402-wire.ts"]
+  "include": ["src", "../off-chain/src/ulysses/txview.ts", "../off-chain/src/ulysses/x402-wire.ts"]
 }

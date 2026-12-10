@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
-import { assignSlots, feeFor, type LeashDeployment, leashScripts } from "./scripts.js";
+import { assignSlots, feeFor, type UlyssesDeployment, ulyssesScripts } from "./scripts.js";
 import { clauseFromFailure, periodEnd, precheckPayment, type WalletState } from "./wallet.js";
 
 const addr = (n: number) =>
@@ -11,7 +11,7 @@ const addr = (n: number) =>
     "addr_test1qzkssgdmmp9n63tp2f8mrs9kwzmw0q2fwg90xrhxacpurc3ghs4nt57y3r23kwx8hkkwlhumhucls5vw8hahxvmq0w5sgu2q9k",
   ][n]!;
 
-const deployment: LeashDeployment = {
+const deployment: UlyssesDeployment = {
   owners: ["33".repeat(28)],
   ownerThreshold: 1,
   agentKeyHash: "44".repeat(28),
@@ -35,17 +35,17 @@ const state = (over: Partial<WalletState> = {}): WalletState => ({
   ...over,
 });
 
-describe("leash scripts", () => {
+describe("ulysses scripts", () => {
   it.runIf(hasBundledBlueprint())("derives the same hashes from the same deployment", () => {
-    const a = leashScripts(deployment);
-    const b = leashScripts(deployment);
+    const a = ulyssesScripts(deployment);
+    const b = ulyssesScripts(deployment);
     expect(a.walletHash).toBe(b.walletHash);
     expect(a.capMenu.map((c) => c.hash)).toEqual(b.capMenu.map((c) => c.hash));
     expect(new Set(a.capMenu.map((c) => c.hash)).size).toBe(3);
   });
 
   it.runIf(hasBundledBlueprint())("gives each merchant slot its own hash, whatever the list", () => {
-    const s = leashScripts(deployment);
+    const s = ulyssesScripts(deployment);
     const a = s.ruleHash({ kind: "merchants", merchants: [addr(1)], slot: 0 });
     const b = s.ruleHash({ kind: "merchants", merchants: [], slot: 0 });
     const c = s.ruleHash({ kind: "merchants", merchants: [], slot: 1 });
@@ -68,7 +68,7 @@ describe("leash scripts", () => {
 
   it.runIf(hasBundledBlueprint())("changes the wallet when the seed changes", () => {
     const other = { ...deployment, walletSeed: { ...deployment.walletSeed, outputIndex: 2 } };
-    expect(leashScripts(other).walletHash).not.toBe(leashScripts(deployment).walletHash);
+    expect(ulyssesScripts(other).walletHash).not.toBe(ulyssesScripts(deployment).walletHash);
   });
 });
 

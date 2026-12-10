@@ -6,9 +6,9 @@ import { handleAgentChat, type AgentEnv } from "./src/server/agentRoute.js";
 // inside the Vite dev server's own Node process instead of Cloudflare's
 // edge, so LLM_API_KEY (loaded from .env.local, never VITE_-prefixed) never
 // reaches the browser either way.
-export function leashAgentDevPlugin(env: AgentEnv): Plugin {
+export function ulyssesAgentDevPlugin(env: AgentEnv): Plugin {
   return {
-    name: "leash-agent-dev-proxy",
+    name: "ulysses-agent-dev-proxy",
     configureServer(server) {
       server.middlewares.use("/api/chat", async (req, res) => {
         if (req.method !== "POST") {

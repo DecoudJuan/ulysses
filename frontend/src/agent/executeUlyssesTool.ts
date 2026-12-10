@@ -2,17 +2,17 @@ import { deserializeAddress, type MeshWallet } from "@meshsdk/core";
 import {
   activeRules,
   buildPay,
-  LeashError,
+  UlyssesError,
   precheckPayment,
   readWallet,
-  type LeashContext,
-  type LeashFailure,
+  type UlyssesContext,
+  type UlyssesFailure,
   type Rule,
   type WalletState,
-} from "leash-off-chain";
-import type { DeploymentRecord } from "../leash/deployment";
-import { resolveService, SERVICE_PRICE_ADA, UNLISTED_ATTACKER_ADDRESS } from "../leash/demoServices";
-import { waitForTxConfirmation } from "../leash/waitForTx";
+} from "ulysses-off-chain";
+import type { DeploymentRecord } from "../ulysses/deployment";
+import { resolveService, SERVICE_PRICE_ADA, UNLISTED_ATTACKER_ADDRESS } from "../ulysses/demoServices";
+import { waitForTxConfirmation } from "../ulysses/waitForTx";
 import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { beginPay, checkPayGuard, endPay } from "./payGuard";
@@ -24,7 +24,7 @@ export interface ToolCallLike {
 }
 
 export interface ToolExecutionContext {
-  leashCtx: LeashContext;
+  ulyssesCtx: UlyssesContext;
   record: DeploymentRecord;
   wallet: WalletState | null;
   agentWallet: MeshWallet;
@@ -33,7 +33,7 @@ export interface ToolExecutionContext {
   onWalletChange: (wallet: WalletState) => void;
   onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => void;
   onHistoryChange?: () => void;
-  onClauseTriggered?: (clause: LeashFailure) => void;
+  onClauseTriggered?: (clause: UlyssesFailure) => void;
 }
 
 export interface ToolExecutionResult {
@@ -56,7 +56,7 @@ async function rulesFor(ctx: ToolExecutionContext): Promise<Rule[]> {
     const missing = ctx.wallet.rules.filter((r) => r.rule === null);
     if (missing.length === 0) return ctx.wallet.rules.map((r) => r.rule!);
   }
-  return activeRules(ctx.leashCtx);
+  return activeRules(ctx.ulyssesCtx);
 }
 
 function resolveMerchant(input: string, record: DeploymentRecord, merchants: string[]): string | null {
@@ -69,7 +69,7 @@ function resolveMerchant(input: string, record: DeploymentRecord, merchants: str
 
 function reject(
   ctx: ToolExecutionContext,
-  clause: LeashFailure,
+  clause: UlyssesFailure,
   to: string,
   lovelace: bigint,
   message: string,
@@ -98,7 +98,7 @@ async function payWithGuards(
   ctx: ToolExecutionContext,
   toolCallId: string,
 ): Promise<ToolExecutionResult> {
-  const wallet = ctx.wallet ?? (await readWallet(ctx.leashCtx));
+  const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
 
   const guard = checkPayGuard(to, lovelace);
   if (!guard.ok) return { errorText: guard.reason };
@@ -120,7 +120,7 @@ async function payWithGuards(
   return runPayment(to, lovelace, ctx);
 }
 
-const CLAUSE_PRECHECK_MESSAGES: Record<LeashFailure, string> = {
+const CLAUSE_PRECHECK_MESSAGES: Record<UlyssesFailure, string> = {
   cap: "Ese pago supera lo que queda del tope de hoy.",
   merchant: "Ese comercio no está en la lista de comercios permitidos.",
   self: "No se puede pagar a sí misma ni a la llave del agente.",
@@ -132,13 +132,13 @@ const CLAUSE_PRECHECK_MESSAGES: Record<LeashFailure, string> = {
   unknown: "La wallet rechazó este pago.",
 };
 
-export async function executeLeashTool(
+export async function executeUlyssesTool(
   call: ToolCallLike,
   ctx: ToolExecutionContext,
 ): Promise<ToolExecutionResult> {
   switch (call.toolName) {
     case "get_balance": {
-      const wallet = await readWallet(ctx.leashCtx);
+      const wallet = await readWallet(ctx.ulyssesCtx);
       ctx.onWalletChange(wallet);
       const agentFeeBalance = BigInt(await ctx.agentWallet.getLovelace());
       return {
@@ -151,7 +151,7 @@ export async function executeLeashTool(
     }
 
     case "get_rules": {
-      const wallet = await readWallet(ctx.leashCtx);
+      const wallet = await readWallet(ctx.ulyssesCtx);
       ctx.onWalletChange(wallet);
       return {
         output: {
@@ -181,7 +181,7 @@ export async function executeLeashTool(
     case "pay": {
       const input = call.input as { merchant: string; amountAda: number };
       const lovelace = adaToLovelace(input.amountAda);
-      const wallet = ctx.wallet ?? (await readWallet(ctx.leashCtx));
+      const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
 
       const merchant = resolveMerchant(input.merchant, ctx.record, wallet.merchants);
       if (!merchant) {
@@ -248,7 +248,7 @@ export async function runPayment(
   beginPay(to, lovelace);
   try {
     const rules = await rulesFor(ctx);
-    const built = await buildPay(ctx.leashCtx, {
+    const built = await buildPay(ctx.ulyssesCtx, {
       agent: ctx.agentWallet,
       agentKeyHash: ctx.agentKeyHash,
       rules,
@@ -270,12 +270,12 @@ export async function runPayment(
     ctx.onHistoryChange?.();
     trackConfirmation(ctx, built.txHash);
 
-    const wallet = await readWallet(ctx.leashCtx, rules);
+    const wallet = await readWallet(ctx.ulyssesCtx, rules);
     ctx.onWalletChange(wallet);
     return { output: { status: "sent", txHash: built.txHash } };
   } catch (err) {
-    const clause = err instanceof LeashError ? err.reason : "unknown";
-    const message = err instanceof LeashError ? err.message : err instanceof Error ? err.message : "Error desconocido.";
+    const clause = err instanceof UlyssesError ? err.reason : "unknown";
+    const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error desconocido.";
     ctx.onClauseTriggered?.(clause);
     appendHistory({
       id: `rej-${Date.now().toString(16)}`,
@@ -300,9 +300,9 @@ export async function buildBigPayment(
 ) {
   // Always fresh here, not rulesFor(ctx): rules may have changed in the time
   // between the agent proposing this and the owner clicking approve.
-  const rules = await activeRules(ctx.leashCtx);
+  const rules = await activeRules(ctx.ulyssesCtx);
   const ownerKeyHash = deserializeAddress(p.ownerAddress).pubKeyHash;
-  const built = await buildPay(ctx.leashCtx, {
+  const built = await buildPay(ctx.ulyssesCtx, {
     agent: ctx.agentWallet,
     agentKeyHash: ctx.agentKeyHash,
     rules,
@@ -318,7 +318,7 @@ export async function buildBigPayment(
 // just upgrades the history entry to "confirmed"/"unconfirmed" once the
 // chain settles it, same requirement as the owner-signed paths in App.tsx.
 export function trackConfirmation(ctx: ToolExecutionContext, txHash: string): void {
-  waitForTxConfirmation(ctx.leashCtx.provider, txHash).then((confirmed) => {
+  waitForTxConfirmation(ctx.ulyssesCtx.provider, txHash).then((confirmed) => {
     updateHistory(txHash, { confirmation: confirmed ? "confirmed" : "unconfirmed" });
     ctx.onHistoryChange?.();
   });

@@ -1,4 +1,4 @@
-//// Leash: fixtures for the validator tests. Not used by any validator.
+//// Ulysses: fixtures for the validator tests. Not used by any validator.
 
 use aiken/crypto.{ScriptHash, VerificationKeyHash}
 use aiken/interval
@@ -12,7 +12,7 @@ use contracts_library/smart_wallet/types.{WalletConfig, WalletDatum}
 use contracts_library/smart_wallet/withdrawal_scripts/lovelace_spending_period_limit_logic.{
   SpendingPeriodState,
 }
-use leash/limits.{LeashLimits, limits_token_name}
+use ulysses/limits.{UlyssesLimits, limits_token_name}
 
 pub const wallet_hash: ScriptHash =
   #"11111111111111111111111111111111111111111111111111111111"
@@ -20,7 +20,7 @@ pub const wallet_hash: ScriptHash =
 pub const other_wallet_hash: ScriptHash =
   #"12121212121212121212121212121212121212121212121212121212"
 
-pub const wallet_token_name = "leash-wallet"
+pub const wallet_token_name = "ulysses-wallet"
 
 pub const limits_policy: ScriptHash =
   #"22222222222222222222222222222222222222222222222222222222"
@@ -169,8 +169,8 @@ pub fn menu() -> List<ScriptHash> {
   [cap_small, cap_big]
 }
 
-pub fn test_limits() -> LeashLimits {
-  LeashLimits {
+pub fn test_limits() -> UlyssesLimits {
+  UlyssesLimits {
     owners: [owner_key],
     threshold: 1,
     wallet_policy: wallet_hash,
@@ -235,8 +235,8 @@ pub fn freeze_tx(
   }
 }
 
-/// The limits UTxO as `leash_limits` locks it.
-pub fn limits_input(datum: LeashLimits) -> Input {
+/// The limits UTxO as `ulysses_limits` locks it.
+pub fn limits_input(datum: UlyssesLimits) -> Input {
   input(
     7,
     Output {

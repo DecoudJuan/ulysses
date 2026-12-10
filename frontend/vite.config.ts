@@ -2,8 +2,8 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
-import { leashAgentDevPlugin } from './vite.agentPlugin.js'
-import { leashChainProxyDevPlugin } from './vite.chainProxyPlugin.js'
+import { ulyssesAgentDevPlugin } from './vite.agentPlugin.js'
+import { ulyssesChainProxyDevPlugin } from './vite.chainProxyPlugin.js'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
-    // leash-off-chain is a symlinked local package (file:../off-chain) with
+    // ulysses-off-chain is a symlinked local package (file:../off-chain) with
     // its own node_modules; without this, Vite resolves some of its deps
     // (e.g. buffer, pulled in by @meshsdk/core-cst) against *that* tree
     // instead of frontend's, and ends up with two inconsistent resolutions
@@ -34,8 +34,8 @@ export default defineConfig(({ mode }) => {
       nodePolyfills({
         globals: { Buffer: true, global: true, process: true },
       }),
-      leashAgentDevPlugin({ LLM_API_KEY: env.LLM_API_KEY ?? '', LLM_MODEL: env.LLM_MODEL ?? '' }),
-      leashChainProxyDevPlugin(),
+      ulyssesAgentDevPlugin({ LLM_API_KEY: env.LLM_API_KEY ?? '', LLM_MODEL: env.LLM_MODEL ?? '' }),
+      ulyssesChainProxyDevPlugin(),
     ],
     test: {
       environment: 'jsdom',

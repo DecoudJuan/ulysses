@@ -1,8 +1,8 @@
-import type { LeashContext } from "leash-off-chain";
+import type { UlyssesContext } from "ulysses-off-chain";
 import { getChainProvider } from "./provider";
 import type { DeploymentRecord } from "./deployment";
 
-export function makeLeashContext(record: DeploymentRecord): LeashContext {
+export function makeUlyssesContext(record: DeploymentRecord): UlyssesContext {
   return {
     provider: getChainProvider(),
     network: "preprod",

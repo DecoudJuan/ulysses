@@ -4,7 +4,7 @@
 //// Rule: a spend that makes the wallet lose more than `threshold` lovelace also
 //// needs `owner_threshold` owner signatures. Small payments go through with the
 //// agent's key alone. The owner's signature only adds an approval: every other
-//// rule of the wallet still runs. See `spec/leash.md` §4c.
+//// rule of the wallet still runs. See `spec/ulysses.md` §4c.
 
 use aiken/crypto.{VerificationKeyHash}
 use cardano/address.{Credential, Script}
@@ -13,8 +13,8 @@ use cardano/certificate.{Certificate}
 use cardano/transaction.{Transaction}
 use contracts_library/smart_wallet/checks.{members_signed}
 use contracts_library/smart_wallet/withdrawal
-use leash/flow
-use leash/testkit.{
+use ulysses/flow
+use ulysses/testkit.{
   ada, agent, merchant, owner_key, pay, rule_hash, spend_tx, stateless,
 }
 

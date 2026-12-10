@@ -1,12 +1,12 @@
 /**
- * Deploy the Leash demo on preprod and write deployments/preprod.json.
+ * Deploy the Ulysses demo on preprod and write deployments/preprod.json.
  *
- *   LEASH_KEYS_FILE=<path outside the repo> FUNDER_ENV=<env file with MNEMONIC> \
+ *   ULYSSES_KEYS_FILE=<path outside the repo> FUNDER_ENV=<env file with MNEMONIC> \
  *   LACE_OWNER_ADDRESS=<addr_test1...> npx tsx scripts/deploy-preprod.ts
  *
  * - FUNDER_ENV holds the MNEMONIC of the wallet that funds everything. It is
  *   also the recovery address of the demo wallet.
- * - LEASH_KEYS_FILE stores the mnemonics of the roles this script creates
+ * - ULYSSES_KEYS_FILE stores the mnemonics of the roles this script creates
  *   (demo owner, agent, treasury, demo merchants). It is created if missing and
  *   must never be committed. No secret is printed.
  * - LACE_OWNER_ADDRESS (optional) is added as a second owner (1 of 2), so the
@@ -26,9 +26,9 @@ import {
 } from "@meshsdk/core";
 import { config as loadDotenv } from "dotenv";
 
-import { deployLeash, deployProtocol } from "../src/leash/deploy.js";
+import { deployUlysses, deployProtocol } from "../src/ulysses/deploy.js";
 import { createProvider, type DeploymentRecord, loadEnv, servicesAt } from "../src/node.js";
-import { assignSlots, leashScripts, type Rule } from "../src/leash/scripts.js";
+import { assignSlots, ulyssesScripts, type Rule } from "../src/ulysses/scripts.js";
 
 const ROLES = ["owner", "agent", "treasury", "merchantClima", "merchantDatos", "merchantGpu"] as const;
 type Role = (typeof ROLES)[number];
@@ -46,7 +46,7 @@ function brew(): string[] {
 
 async function main() {
   loadDotenv({ path: ".env.local" });
-  const keysFile = required("LEASH_KEYS_FILE");
+  const keysFile = required("ULYSSES_KEYS_FILE");
   const funderEnv = loadDotenv({ path: required("FUNDER_ENV"), processEnv: {} }).parsed ?? {};
   const funderWords = (funderEnv.MNEMONIC ?? "").trim().split(/\s+/);
   if (funderWords.length < 12) throw new Error("FUNDER_ENV has no MNEMONIC");
@@ -133,7 +133,7 @@ async function main() {
   ];
 
   console.log("Creating the demo wallet");
-  const deployment = await deployLeash({
+  const deployment = await deployUlysses({
     provider,
     network,
     networkId: 0,
@@ -153,14 +153,14 @@ async function main() {
     send,
   });
 
-  const s = leashScripts(deployment);
+  const s = ulyssesScripts(deployment);
   // Where the app and the services Worker live: from the environment, or kept
   // from the record this deploy replaces.
   const previous: Partial<DeploymentRecord> = existsSync("../deployments/preprod.json")
     ? JSON.parse(readFileSync("../deployments/preprod.json", "utf8"))
     : {};
-  const app = (process.env.LEASH_APP_URL ?? "").trim() || previous.app;
-  const servicesUrl = (process.env.LEASH_SERVICES_URL ?? "").trim() || previous.services?.url;
+  const app = (process.env.ULYSSES_APP_URL ?? "").trim() || previous.app;
+  const servicesUrl = (process.env.ULYSSES_SERVICES_URL ?? "").trim() || previous.services?.url;
   const record = {
     network: "preprod",
     deployedAt: new Date().toISOString(),
@@ -183,7 +183,7 @@ async function main() {
       settingsAddress: s.settingsAddress,
       limitsPolicy: s.limitsPolicy,
       limitsAddress: s.limitsAddress,
-      leashAdmin: s.adminHash,
+      ulyssesAdmin: s.adminHash,
       capMenu: s.capMenu,
       rules: assignSlots([], rules).map((r) => ({ rule: r, hash: s.ruleHash(r) })),
       ownerDeposit: s.depositHash,

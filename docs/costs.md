@@ -2,7 +2,7 @@
 
 Every payment runs every rule in the wallet (rules compose with AND), so each
 clause adds execution units and fee. Measured on a Yaci devnet on 2026-12-10
-with `LEASH_MEASURE_COSTS=1 npx vitest run src/leash/leash.costs.integration.test.ts`
+with `ULYSSES_MEASURE_COSTS=1 npx vitest run src/ulysses/ulysses.costs.integration.test.ts`
 (from `off-chain/`, with a devnet running). Each row is a real 1 tADA payment;
 the three base clauses are the cap, the merchant list and the protocol fee.
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { deserializeAddress, MeshWallet } from "@meshsdk/core";
-import { getChainProvider } from "../leash/provider";
+import { getChainProvider } from "../ulysses/provider";
 
-const STORAGE_KEY = "leash.agentMnemonic";
+const STORAGE_KEY = "ulysses.agentMnemonic";
 
 export type AgentKeyState =
   | { status: "loading" }

@@ -1,9 +1,9 @@
 /**
- * Leash: the request queue between an agent and its owner (client side).
+ * Ulysses: the request queue between an agent and its owner (client side).
  *
  * The agent cannot do owner actions. It can leave two things for the owner:
  * a payment it already signed that also needs the owner's signature, and a
- * notice ("I froze the wallet, this is why"). Both go to the Leash services
+ * notice ("I froze the wallet, this is why"). Both go to the Ulysses services
  * Worker (services/), which keeps no secrets: it stores a request under the
  * hash of the transaction's bytes and a notice under the key that signed it.
  *

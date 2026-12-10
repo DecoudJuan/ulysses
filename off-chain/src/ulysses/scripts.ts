@@ -1,5 +1,5 @@
 /**
- * Leash: every script of one wallet, derived from its deployment record.
+ * Ulysses: every script of one wallet, derived from its deployment record.
  *
  * Pure: no network access. The same record always yields the same hashes, so a
  * frontend can show addresses and a reader can recompute any rule script from
@@ -27,8 +27,8 @@ import {
 
 import { findValidator, getBlueprint } from "./blueprint.js";
 
-export const LEASH_LIMITS_TOKEN_NAME = stringToHex("leash-limits");
-export const LEASH_WALLET_TOKEN_NAME = stringToHex("leash-wallet");
+export const ULYSSES_LIMITS_TOKEN_NAME = stringToHex("ulysses-limits");
+export const ULYSSES_WALLET_TOKEN_NAME = stringToHex("ulysses-wallet");
 export const LOVELACE_PER_ADA = 1_000_000;
 
 /**
@@ -43,7 +43,7 @@ export type Ref = { txHash: string; outputIndex: number };
 
 /**
  * The protocol's fee settings: a contracts-library Settings instance owned by
- * the Leash treasury, whose current value is `FeeConfig { bps, min_fee, address }`.
+ * the Ulysses treasury, whose current value is `FeeConfig { bps, min_fee, address }`.
  */
 export interface ProtocolDeployment {
   seed: Ref;
@@ -80,7 +80,7 @@ export function feeFor(lovelace: bigint, fee: ProtocolDeployment["fee"]): bigint
 }
 
 /** What the owner chooses when creating a wallet. */
-export interface LeashConfig {
+export interface UlyssesConfig {
   /** Owner key hashes and how many must sign an admin action. */
   owners: string[];
   ownerThreshold: number;
@@ -105,7 +105,7 @@ export const MERCHANT_SLOTS = [0, 1, 2] as const;
 export const DEFAULT_BIG_PAYMENT_MENU_ADA = [5, 10, 20, 50];
 
 /** A deployed wallet: its config plus the one-shot seeds that fix its hashes. */
-export interface LeashDeployment extends LeashConfig {
+export interface UlyssesDeployment extends UlyssesConfig {
   networkId: 0 | 1;
   settingsSeed: Ref;
   limitsSeed: Ref;
@@ -137,7 +137,7 @@ function refToData(ref: Ref): Data {
 }
 
 /** Every script of a deployment, plus helpers for rule scripts. */
-export function leashScripts(d: LeashDeployment) {
+export function ulyssesScripts(d: UlyssesDeployment) {
   const bp = getBlueprint();
   const ownerAuth: Credential = { kind: "key", hash: d.owners[0]! };
 
@@ -151,12 +151,12 @@ export function leashScripts(d: LeashDeployment) {
   const settingsPolicy = scriptHash(settings);
 
   const limits = v3(
-    applyParamsToScript(findValidator(bp, "leash_limits.mint"), [refToData(d.limitsSeed)], "Mesh"),
+    applyParamsToScript(findValidator(bp, "ulysses_limits.mint"), [refToData(d.limitsSeed)], "Mesh"),
   );
   const limitsPolicy = scriptHash(limits);
 
   const admin = v3(
-    applyParamsToScript(findValidator(bp, "leash_admin.withdraw"), [limitsPolicy], "Mesh"),
+    applyParamsToScript(findValidator(bp, "ulysses_admin.withdraw"), [limitsPolicy], "Mesh"),
   );
   const adminHash = scriptHash(admin);
 
@@ -164,7 +164,7 @@ export function leashScripts(d: LeashDeployment) {
     seedUtxo: d.walletSeed,
     settingsPolicy,
     settingsTokenName: SETTINGS_TOKEN_NAME,
-    walletTokenName: LEASH_WALLET_TOKEN_NAME,
+    walletTokenName: ULYSSES_WALLET_TOKEN_NAME,
     admin: { kind: "script", hash: adminHash },
   });
   const walletHash = scriptHash(wallet);
@@ -173,7 +173,7 @@ export function leashScripts(d: LeashDeployment) {
   const capScript = (ada: number) =>
     lovelaceSpendingPeriodLimitScript({
       wallet: walletCredential,
-      walletTokenName: LEASH_WALLET_TOKEN_NAME,
+      walletTokenName: ULYSSES_WALLET_TOKEN_NAME,
       interval: d.intervalMs,
       maxSpend: ada * LOVELACE_PER_ADA,
     });
@@ -182,7 +182,7 @@ export function leashScripts(d: LeashDeployment) {
     v3(
       applyParamsToScript(
         findValidator(bp, "merchant_only.withdraw"),
-        [credentialToData(walletCredential), LEASH_WALLET_TOKEN_NAME, slot],
+        [credentialToData(walletCredential), ULYSSES_WALLET_TOKEN_NAME, slot],
         "Mesh",
       ),
     );
@@ -191,7 +191,7 @@ export function leashScripts(d: LeashDeployment) {
   const depositScript = v3(
     applyParamsToScript(
       findValidator(bp, "owner_deposit.withdraw"),
-      [credentialToData(walletCredential), LEASH_WALLET_TOKEN_NAME, d.owners, d.ownerThreshold],
+      [credentialToData(walletCredential), ULYSSES_WALLET_TOKEN_NAME, d.owners, d.ownerThreshold],
       "Mesh",
     ),
   );
@@ -203,7 +203,7 @@ export function leashScripts(d: LeashDeployment) {
         findValidator(bp, "big_payment_approval.withdraw"),
         [
           credentialToData(walletCredential),
-          LEASH_WALLET_TOKEN_NAME,
+          ULYSSES_WALLET_TOKEN_NAME,
           thresholdAda * LOVELACE_PER_ADA,
           d.owners,
           d.ownerThreshold,
@@ -218,7 +218,7 @@ export function leashScripts(d: LeashDeployment) {
     return v3(
       applyParamsToScript(
         findValidator(bp, "protocol_fee.withdraw"),
-        [credentialToData(walletCredential), LEASH_WALLET_TOKEN_NAME, feePolicy, SETTINGS_TOKEN_NAME],
+        [credentialToData(walletCredential), ULYSSES_WALLET_TOKEN_NAME, feePolicy, SETTINGS_TOKEN_NAME],
         "Mesh",
       ),
     );
@@ -246,12 +246,12 @@ export function leashScripts(d: LeashDeployment) {
   const merchantSlots = MERCHANT_SLOTS.map((slot) => ({ slot, hash: scriptHash(merchantScript(slot)) }));
   const feeHash = feePolicy ? scriptHash(feeScript()) : null;
 
-  /** The `LeashLimits` datum stored by `leash_limits`. */
+  /** The `UlyssesLimits` datum stored by `ulysses_limits`. */
   const limitsDatum: Data = mConStr0([
     d.owners,
     d.ownerThreshold,
     walletHash,
-    LEASH_WALLET_TOKEN_NAME,
+    ULYSSES_WALLET_TOKEN_NAME,
     capMenu.map((c) => c.hash),
     [...(feeHash ? [feeHash] : []), depositHash],
     [...merchantSlots.map((m) => m.hash), ...bigPaymentMenu.map((b) => b.hash)],
@@ -269,14 +269,14 @@ export function leashScripts(d: LeashDeployment) {
     limits,
     limitsPolicy,
     limitsAddress: scriptAddress(limits, d.networkId),
-    limitsUnit: limitsPolicy + LEASH_LIMITS_TOKEN_NAME,
+    limitsUnit: limitsPolicy + ULYSSES_LIMITS_TOKEN_NAME,
     limitsDatum,
     admin,
     adminHash,
     wallet,
     walletHash,
     walletAddress: scriptAddress(wallet, d.networkId),
-    walletUnit: walletHash + LEASH_WALLET_TOKEN_NAME,
+    walletUnit: walletHash + ULYSSES_WALLET_TOKEN_NAME,
     capMenu,
     bigPaymentMenu,
     merchantSlots,
@@ -291,7 +291,7 @@ export function leashScripts(d: LeashDeployment) {
   };
 }
 
-export type LeashScripts = ReturnType<typeof leashScripts>;
+export type UlyssesScripts = ReturnType<typeof ulyssesScripts>;
 
 /** The initial `Data` a rule stores in the wallet datum when it is added. */
 export function initialRuleData(rule: Rule): Data {

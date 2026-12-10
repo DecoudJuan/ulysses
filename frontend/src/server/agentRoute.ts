@@ -16,7 +16,7 @@ export interface AgentEnv {
   LLM_MODEL: string;
 }
 
-const SYSTEM_PROMPT = `Sos el agente de pagos de una wallet de Leash en Cardano preprod.
+const SYSTEM_PROMPT = `Sos el agente de pagos de una wallet de Ulysses en Cardano preprod.
 
 No tenés acceso directo a la cadena: para saber el estado real usás las tools
 get_balance, get_rules y get_history, y para pagar usás la tool pay. Las reglas
@@ -69,7 +69,7 @@ export async function handleAgentChat(
     system: SYSTEM_PROMPT,
     messages: await convertToModelMessages(body.messages),
     tools: {
-      // No `execute`: these run client-side (see useLeashChat.ts), since
+      // No `execute`: these run client-side (see useUlyssesChat.ts), since
       // they need the browser-held agent key and the shared mock wallet
       // state. The server only needs to describe them to the model.
       get_balance: tool({ description: AGENT_TOOL_DESCRIPTIONS.get_balance, inputSchema: getBalanceInput }),
