@@ -114,7 +114,7 @@ Deployed on 2026-12-10 with `just -f off-chain/Justfile deploy-preprod`. Full re
 
 The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three merchants, approval above 10 tADA and the protocol fee. Recovery address: [addr_test1qzt8my4jz5…mckl24](https://preprod.cardanoscan.io/address/addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24).
 
-First payment on preprod: [7a53c9de…](https://preprod.cardanoscan.io/transaction/7a53c9dee38ddd9b8102870a9c65cf2b3c42772c8d9fdc753e84b85b289dc1a3) (1 tADA to clima-api plus the 1 tADA protocol fee).
+First payment on preprod: [7a53c9de…](https://preprod.cardanoscan.io/transaction/7a53c9dee38ddd9b8102870a9c65cf2b3c42772c8d9fdc753e84b85b289dc1a3) (1 tADA to clima-api plus the 1 tADA protocol fee). Approved big payment: [3e7f50bf…](https://preprod.cardanoscan.io/transaction/3e7f50bf7c9628c57cc4dc35f69cd0601e2e810828e21ffd77e57d8e0500f350) (15 tADA to gpu-api, signed by the agent and an owner).
 
 ### From the terminal
 
@@ -123,6 +123,11 @@ just -f off-chain/Justfile status
 just -f off-chain/Justfile pay clima-api 1      # agent key (AGENT_MNEMONIC in off-chain/.env.local)
 just -f off-chain/Justfile freeze               # owner key (OWNER_MNEMONIC)
 just -f off-chain/Justfile cap 10
+
+# Big payments (over 10 tADA in the demo): the agent asks, an owner approves
+just -f off-chain/Justfile request gpu-api 15   # agent signs, payment waits
+just -f off-chain/Justfile pending
+just -f off-chain/Justfile approve <id>         # owner co-signs and submits
 ```
 
 ## License

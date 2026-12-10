@@ -157,6 +157,7 @@ ledger-level case on a Yaci devnet
 | A26 | Owner drops the protocol fee | I9 | `cannot_remove_required_rule`, e2e |
 | A27 | Pay without the protocol fee | I13 | `missing_fee_rejected` |
 | A28 | Tamper with a rule's data on a spend | library + rule | `rejects_rewritten_rule_data` |
+| A22 | Big payment without the owner, or split to dodge the threshold | I12, I1 (the cap still bounds split payments) | `big_payment_without_owner_rejected`, `big_payment_with_owner_ok`, e2e |
 | A29 | Fake factory limits | `leash_admin` reads them only at the limits script with its NFT | `rejects_missing_limits`, `rejects_limits_at_wrong_address` |
 
 Property test: `prop_accepts_iff_merchant_covers_loss` checks, for random
