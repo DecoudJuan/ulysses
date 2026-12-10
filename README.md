@@ -50,7 +50,7 @@ Built for the Cardano DevX Hackathon 2026 with
 | Deploy on preprod | done (below) |
 | Big payment approval, agent key rotation, refusal reasons | done |
 | The agent can freeze its own wallet, on chain, and never unfreeze it | done |
-| MCP server as an npm package (`mcp/`): quote, history, pay, x402 fetch, ask for approval, freeze | done; publishing needs the npm login |
+| MCP server as an npm package (`mcp/`): quote, history, pay, x402 fetch, ask for approval, freeze | built and tested, runs from the repository; not published on npm yet |
 | x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
 | Request queue between agent and owner (Worker + KV) | done, same Worker |
 | Layered answer to prompt injection, end to end on a devnet with no model in the loop | passing |
@@ -186,12 +186,16 @@ The MCP server gives any MCP client (Claude Desktop, Cursor, Claude Code, your
 own agent) a Ulysses wallet to pay from, with its own model. It is an npm package
 built from [`mcp/`](mcp/) (see its [README](mcp/README.md) for the config file):
 
+> **Not on npm yet.** The package is built and tested but has not been published, so do not run
+> `npx ulysses-wallet`: until this notice is gone, that name on npm is not ours. Use it from this repository.
+
 ```sh
-npx ulysses-wallet init     # creates the agent key (a file, mode 600) and prints its address
+just build-on-chain && just -f mcp/Justfile build   # builds mcp/dist/bin.js
+node mcp/dist/bin.js init     # creates the agent key (a file, mode 600) and prints its address
 ```
 
 ```json
-{ "mcpServers": { "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.2.0"] } } }
+{ "mcpServers": { "ulysses": { "command": "node", "args": ["/path/to/ulysses/mcp/dist/bin.js"] } } }
 ```
 
 | Tool | What it does |

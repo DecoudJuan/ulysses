@@ -89,7 +89,7 @@ async function loadRecord(cfg: UlyssesConfigFile, network: Network): Promise<Dep
 /** The agent's recovery phrase from its file. Refuses a file other users can read. */
 export function readAgentKeyFile(path: string): string[] {
   const file = expand(path);
-  if (!existsSync(file)) throw new Error(`No agent key at ${file}. Create one with: npx ulysses-wallet init`);
+  if (!existsSync(file)) throw new Error(`No agent key at ${file}. Create one with the `init` command`);
   if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) {
     throw new Error(`${file} is readable by other users. Run: chmod 600 ${file}`);
   }
@@ -114,7 +114,7 @@ export async function loadRuntime(argv: string[] = process.argv.slice(2)): Promi
     const env = loadEnv();
     const words = (process.env.AGENT_MNEMONIC ?? "").trim().split(/\s+/);
     if (words.length < 12) {
-      throw new Error("No config file. Create one with `npx ulysses-wallet init`, or set AGENT_MNEMONIC in off-chain/.env.local.");
+      throw new Error("No config file. Create one with the `init` command, or set AGENT_MNEMONIC in off-chain/.env.local.");
     }
     return { env, record: withEndpointOverrides(loadDeploymentRecord(env.network)), agentWords: words, onInjection: "freeze", source: "repository .env" };
   }

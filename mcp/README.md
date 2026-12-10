@@ -10,6 +10,12 @@ key is stolen, the most it can lose is what is left of the period's budget, and 
 
 Preprod only for now. Not audited.
 
+> **Not on npm yet.** The package is built and tested but has not been published, so do not run
+> `npx ulysses-wallet`: until this notice is gone, that name on npm is not ours. Use it from this repository.
+> Build it with `just build-on-chain && just -f mcp/Justfile build` and replace `npx ulysses-wallet` below
+> with `node /path/to/ulysses/mcp/dist/bin.js` (and `npx -y ulysses-wallet@0.2.0` in a client config with
+> `"command": "node", "args": ["/path/to/ulysses/mcp/dist/bin.js"]`).
+
 ## Tools
 
 | Tool | What it does | Moves funds |
