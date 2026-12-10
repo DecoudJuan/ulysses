@@ -162,6 +162,7 @@ pub fn test_limits() -> LeashLimits {
     wallet_policy: wallet_hash,
     wallet_token_name,
     cap_menu: menu(),
+    required_rules: [],
     recovery: recovery(),
   }
 }

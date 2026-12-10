@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "../contract.js";
 import { resolveNetwork, waitForTx } from "../node.js";
-import { deployLeash } from "./deploy.js";
+import { deployLeash, deployProtocol } from "./deploy.js";
 import type { LeashConfig, Rule } from "./scripts.js";
 import { buildClose, buildPay, buildUpdateRules, type LeashContext, readWallet } from "./wallet.js";
 
@@ -23,6 +23,13 @@ const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
 const canRun = indexerUrl !== "" && hasBundledBlueprint();
 const ADA = 1_000_000n;
+
+async function lovelaceAt(provider: YaciProvider, address: string): Promise<bigint> {
+  return (await provider.fetchAddressUTxOs(address))
+    .flatMap((u) => u.output.amount)
+    .filter((a) => a.unit === "lovelace")
+    .reduce((sum, a) => sum + BigInt(a.quantity), 0n);
+}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,6 +60,7 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     const merchant = await newWallet(provider);
     const attacker = await newWallet(provider);
     const recovery = await newWallet(provider);
+    const treasury = await newWallet(provider, "100");
 
     const network = await resolveNetwork(
       {
@@ -77,7 +85,20 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
       return built.txHash;
     };
 
+    const protocol = await deployProtocol({
+      provider,
+      network,
+      networkId: 0,
+      treasury: treasury.wallet,
+      treasuryKeyHash: treasury.keyHash,
+      fee: { bps: 30, minLovelace: 1_000_000, address: treasury.address },
+      applyDelayMs: 0,
+      send,
+    });
+    const treasuryBefore = await lovelaceAt(provider, treasury.address);
+
     const config: LeashConfig = {
+      protocol,
       owners: [owner.keyHash],
       ownerThreshold: 1,
       agentKeyHash: agent.keyHash,
@@ -88,7 +109,8 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     };
     const cap20: Rule = { kind: "cap", ada: 20 };
     const shops: Rule = { kind: "merchants", merchants: [merchant.address] };
-    let rules: Rule[] = [cap20, shops];
+    const fee: Rule = { kind: "fee" };
+    let rules: Rule[] = [cap20, shops, fee];
 
     const deployment = await deployLeash({
       provider,
@@ -110,6 +132,12 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     let state = await readWallet(ctx, rules);
     expect(state.cap?.spentThisPeriod).toBe(5n * ADA);
     expect(state.merchants).toEqual([merchant.address]);
+    // The protocol fee (minimum 1 tADA) reached the treasury.
+    expect((await lovelaceAt(provider, treasury.address)) - treasuryBefore).toBe(1n * ADA);
+    // The owner cannot drop the protocol fee.
+    await expect(
+      buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [cap20, shops] }),
+    ).rejects.toThrow();
 
     // A1: prompt injection, pay an unlisted address.
     await expect(pay(attacker.address, 5n)).rejects.toThrow();
@@ -131,18 +159,18 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     await expect(pay(merchant.address, 1n)).rejects.toThrow();
 
     // Unfreeze, and pay again.
-    await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [cap20, shops] }));
-    rules = [cap20, shops];
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [cap20, shops, fee] }));
+    rules = [cap20, shops, fee];
     await send(await pay(merchant.address, 2n));
 
     // A13 / A17: a stolen owner key raises the cap to 1000 or drops every cap.
     await expect(
-      buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [{ kind: "cap", ada: 1000 }, shops] }),
+      buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [{ kind: "cap", ada: 1000 }, shops, fee] }),
     ).rejects.toThrow();
-    await expect(buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [shops] })).rejects.toThrow();
+    await expect(buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [shops, fee] })).rejects.toThrow();
     // Swapping a cap that already spent this period would reset its budget.
     await expect(
-      buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [{ kind: "cap", ada: 40 }, shops] }),
+      buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [{ kind: "cap", ada: 40 }, shops, fee] }),
     ).rejects.toThrow();
 
     // A14: close and take everything elsewhere.

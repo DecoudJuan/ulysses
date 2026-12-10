@@ -12,7 +12,13 @@ import {
   type Data,
   deserializeAddress,
   deserializeDatum,
+  certificate,
   guard,
+  mConStr0,
+  mint,
+  type PlutusScript,
+  spend,
+  withdrawal,
   type IFetcher,
   type ISubmitter,
   type NetworkInput,
@@ -26,21 +32,28 @@ import {
 import {
   slotStart,
   spendingPeriodStateToData,
-  walletCloseParts,
-  walletDepositParts,
-  walletSpendParts,
-  walletUpdatePermissionsParts,
+  walletBurnRedeemer,
+  walletCloseRedeemer,
   type WalletDatum,
+  walletDatumToData,
+  walletDepositRedeemer,
+  walletSpendRedeemer,
+  walletUpdatePermissionsRedeemer,
 } from "@contracts-library/meshjs";
 
 import {
+  feeFor,
   initialRuleData,
+  LEASH_WALLET_TOKEN_NAME,
+  protocolFeeSettings,
   type LeashDeployment,
   type LeashScripts,
   leashScripts,
   LOVELACE_PER_ADA,
   type Rule,
+  scriptHash,
 } from "./scripts.js";
+import { referenceScripts, type ScriptSource, source } from "./refs.js";
 
 export type LeashProvider = IFetcher & ISubmitter;
 
@@ -282,26 +295,70 @@ export async function buildPay(ctx: LeashContext, p: PayInput): Promise<BuiltTx>
     a.unit === "lovelace" ? { unit: "lovelace", quantity: (walletLovelace - p.lovelace).toString() } : a,
   );
 
+  // The protocol fee: paid by the agent, sized from the outflow.
+  const feeParts = [];
+  if (p.rules.some((r) => r.kind === "fee")) {
+    const protocol = ctx.deployment.protocol;
+    if (!protocol) throw new LeashError("unknown", "Fee rule without a protocol deployment.");
+    const fee = protocolFeeSettings(protocol, ctx.deployment.networkId);
+    const feeSettings = await findUnit(ctx.provider, fee.address, fee.unit);
+    if (!feeSettings) throw new LeashError("unknown", "Protocol fee settings not found.");
+    feeParts.push(
+      referenceInput({ utxo: feeSettings }),
+      output({
+        address: protocol.fee.address,
+        value: { lovelace: feeFor(p.lovelace, protocol.fee) },
+      }),
+    );
+  }
+
+  const refs = await referenceScripts(ctx.provider, s.limitsAddress);
+  const datumData = walletDatumToData(datum);
   try {
     return await builder.build(
-      walletSpendParts({
-        script: s.wallet,
-        walletUtxo: wallet,
-        settingsUtxo: settings,
-        datum,
-        payoutAddress: p.to,
-        payoutAmount: [{ unit: "lovelace", quantity: p.lovelace.toString() }],
-        changeAmount: change,
-        signers: [p.agentKeyHash, ...(p.extraSigners ?? [])],
-        spenderScripts: p.rules.map((r) => s.ruleScript(r)),
-        validFrom: from,
-        validUntil: until,
-      }),
+      [
+        ...feeParts,
+        [p.agentKeyHash, ...(p.extraSigners ?? [])].map((keyHash) => guard.pubKey({ keyHash })),
+        p.rules.map((r) => invoke(source(s.ruleScript(r), refs))),
+        validity({ from, until }),
+        spend.plutus({
+          utxo: wallet,
+          script: source(s.wallet, refs),
+          redeemer: { data: walletSpendRedeemer() },
+        }),
+        referenceInput({ utxo: settings }),
+        output({ address: p.to, value: { lovelace: p.lovelace } }),
+        output({ label: "wallet", address: wallet.output.address, value: change, datum: { type: "inline", data: datumData } }),
+      ],
       { payer: p.agent },
     );
   } catch (err) {
     throw new LeashError("unknown", "The wallet's rules rejected this payment.", err);
   }
+}
+
+const UNIT = mConStr0([]);
+
+export function invoke(script: ScriptSource) {
+  return withdrawal.plutus({ script, redeemer: { data: UNIT }, amount: 0n });
+}
+
+function stakeOf(script: PlutusScript) {
+  return { type: "SCRIPT" as const, value: scriptHash(script) };
+}
+
+export function register(script: PlutusScript, refs: Map<string, UTxO>) {
+  return certificate.stakeRegistration({
+    stake: stakeOf(script),
+    witness: { plutus: source(script, refs), redeemer: { data: UNIT } },
+  });
+}
+
+function deregister(script: PlutusScript, refs: Map<string, UTxO>) {
+  return certificate.stakeDeregistration({
+    stake: stakeOf(script),
+    witness: { plutus: source(script, refs), redeemer: { data: UNIT } },
+  });
 }
 
 export interface AdminInput {
@@ -312,8 +369,12 @@ export interface AdminInput {
 }
 
 /** Owner authorization: limits as reference input, the owner's signature, `leash_admin` invoked. */
-async function adminParts(ctx: LeashContext, s: LeashScripts, ownerKeyHash: string) {
-  return [referenceInput({ utxo: await limitsUtxo(ctx, s) }), guard.pubKey({ keyHash: ownerKeyHash })];
+async function adminParts(ctx: LeashContext, s: LeashScripts, ownerKeyHash: string, refs: Map<string, UTxO>) {
+  return [
+    referenceInput({ utxo: await limitsUtxo(ctx, s) }),
+    guard.pubKey({ keyHash: ownerKeyHash }),
+    invoke(source(s.admin, refs)),
+  ];
 }
 
 /** Replace the wallet's rules with `to`, in one `UpdatePermissions`. */
@@ -326,6 +387,7 @@ export async function buildUpdateRules(
   const wallet = await walletUtxo(ctx, s);
   const onChain = decodeWalletDatum(wallet.output.plutusData!);
   const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
+  const refs = await referenceScripts(ctx.provider, s.limitsAddress);
 
   const fromHashes = new Set(p.from.map((r) => s.ruleHash(r)));
   const toHashes = new Set(p.to.map((r) => s.ruleHash(r)));
@@ -335,16 +397,20 @@ export async function buildUpdateRules(
   try {
     return await builder.build(
       [
-        ...(await adminParts(ctx, s, owner)),
+        ...(await adminParts(ctx, s, owner, refs)),
         validity({ from: slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS) }),
-        walletUpdatePermissionsParts({
-          script: s.wallet,
-          walletUtxo: wallet,
-          newDatum: datumFor(s, p.to, onChain),
-          admin: { kind: "script", hash: s.adminHash },
-          authorizer: { scriptCbor: s.admin.code },
-          registerScripts: added.map((r) => s.ruleScript(r)),
-          deregisterScripts: removed.map((r) => s.ruleScript(r)),
+        removed.map((r) => deregister(s.ruleScript(r), refs)),
+        added.map((r) => register(s.ruleScript(r), refs)),
+        spend.plutus({
+          utxo: wallet,
+          script: source(s.wallet, refs),
+          redeemer: { data: (tx) => walletUpdatePermissionsRedeemer(tx.output("wallet")) },
+        }),
+        output({
+          label: "wallet",
+          address: wallet.output.address,
+          value: wallet.output.amount,
+          datum: { type: "inline", data: walletDatumToData(datumFor(s, p.to, onChain)) },
         }),
       ],
       { payer: p.owner },
@@ -363,19 +429,23 @@ export async function buildClose(
   const builder = builderFor(ctx);
   const wallet = await walletUtxo(ctx, s);
   const owner = p.ownerKeyHash ?? keyHashOf(await p.owner.getChangeAddress());
+  const refs = await referenceScripts(ctx.provider, s.limitsAddress);
   const funds = wallet.output.amount.filter((a) => a.unit !== s.walletUnit);
 
   try {
     return await builder.build(
       [
-        ...(await adminParts(ctx, s, owner)),
-        walletCloseParts({
-          script: s.wallet,
-          walletTokenName: s.walletUnit.slice(56),
-          walletUtxo: wallet,
-          admin: { kind: "script", hash: s.adminHash },
-          authorizer: { scriptCbor: s.admin.code },
-          deregisterScripts: p.rules.map((r) => s.ruleScript(r)),
+        ...(await adminParts(ctx, s, owner, refs)),
+        p.rules.map((r) => deregister(s.ruleScript(r), refs)),
+        spend.plutus({
+          utxo: wallet,
+          script: source(s.wallet, refs),
+          redeemer: { data: walletCloseRedeemer() },
+        }),
+        mint.plutus({
+          script: source(s.wallet, refs),
+          redeemer: { data: walletBurnRedeemer() },
+          assets: { [LEASH_WALLET_TOKEN_NAME]: -1n },
         }),
         output({ address: p.to ?? ctx.deployment.recoveryAddress, value: funds }),
       ],
@@ -393,6 +463,7 @@ export async function buildDeposit(
 ): Promise<BuiltTx> {
   const s = leashScripts(ctx.deployment);
   const wallet = await walletUtxo(ctx, s);
+  const refs = await referenceScripts(ctx.provider, s.limitsAddress);
   const onChain = decodeWalletDatum(wallet.output.plutusData!);
   const datum: WalletDatum = {
     spenders: onChain.map((r) => ({
@@ -401,13 +472,21 @@ export async function buildDeposit(
     })),
     depositors: [],
   };
+  const lovelace = lovelaceOf(wallet.output.amount) + p.lovelace;
   return builderFor(ctx).build(
-    walletDepositParts({
-      script: s.wallet,
-      walletUtxo: wallet,
-      datum,
-      deposit: [{ unit: "lovelace", quantity: p.lovelace.toString() }],
-    }),
+    [
+      spend.plutus({
+        utxo: wallet,
+        script: source(s.wallet, refs),
+        redeemer: { data: (tx) => walletDepositRedeemer(tx.output("wallet")) },
+      }),
+      output({
+        label: "wallet",
+        address: wallet.output.address,
+        value: wallet.output.amount.map((a) => (a.unit === "lovelace" ? { unit: "lovelace", quantity: lovelace.toString() } : a)),
+        datum: { type: "inline", data: walletDatumToData(datum) },
+      }),
+    ],
     { payer: p.payer },
   );
 }

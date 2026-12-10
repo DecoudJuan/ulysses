@@ -29,12 +29,16 @@ import {
   launchParts,
   registerWithdrawalScript,
   walletConfigToData,
-  walletMintParts,
+  walletDatumToData,
+  walletMintRedeemer,
 } from "@contracts-library/meshjs";
 import { guard } from "@meshsdk/core";
 
 import {
+  feeConfigData,
   initialRuleData,
+  type ProtocolDeployment,
+  protocolFeeSettings,
   LEASH_LIMITS_TOKEN_NAME,
   LEASH_WALLET_TOKEN_NAME,
   type LeashConfig,
@@ -43,7 +47,8 @@ import {
   type Ref,
   type Rule,
 } from "./scripts.js";
-import { buildDeposit, cleanUtxo, type LeashProvider } from "./wallet.js";
+import { buildDeposit, cleanUtxo, invoke, type LeashProvider, register } from "./wallet.js";
+import { publishReferenceScripts, referenceScripts, source } from "./refs.js";
 
 export interface DeployInput {
   provider: LeashProvider;
@@ -92,6 +97,7 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
             nextApply: null,
           },
           applyAuth: { kind: "key", hash: config.owners[0]! },
+          minUtxoLovelace: 3_000_000n,
           networkId: input.networkId,
         }),
         output({ address: ownerAddress, value: { lovelace: 5_000_000n } }),
@@ -133,6 +139,18 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
     ),
   );
 
+  // Reference scripts, cited by every later transaction (see refs.ts).
+  await publishReferenceScripts(
+    { provider, network },
+    {
+      payer: owner,
+      address: s.limitsAddress,
+      scripts: [s.wallet, s.admin, ...input.rules.map((r) => s.ruleScript(r))],
+      send: input.send,
+    },
+  );
+  const refs = await referenceScripts(provider, s.limitsAddress);
+
   // 3. The wallet, with its first rules, authorized by leash_admin.
   const found = (await provider.fetchAddressUTxOs(s.limitsAddress, s.limitsUnit))[0];
   const limitsUtxo = found && cleanUtxo(found);
@@ -142,18 +160,28 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
       [
         referenceInput({ utxo: limitsUtxo }),
         guard.pubKey({ keyHash: config.owners[0]! }),
-        walletMintParts({
-          script: s.wallet,
-          walletTokenName: LEASH_WALLET_TOKEN_NAME,
-          seedUtxo: walletSeed,
+        // Same parts as the library's walletMintParts, with room for a larger
+        // datum: its fixed 1.5 tADA is below the min-UTxO once a wallet has
+        // three or more rules.
+        invoke(source(s.admin, refs)),
+        input.rules.map((r) => register(s.ruleScript(r), refs)),
+        mint.plutus({
+          script: source(s.wallet, refs),
+          redeemer: { data: (tx) => walletMintRedeemer(tx.output("wallet")) },
+          assets: { [LEASH_WALLET_TOKEN_NAME]: 1n },
+        }),
+        spend.pubKey({ utxo: walletSeed }),
+        output({
+          label: "wallet",
+          address: s.walletAddress,
+          value: { lovelace: 5_000_000n, [s.walletUnit]: 1n },
           datum: {
-            spenders: input.rules.map((r) => ({ scriptHash: s.ruleHash(r), data: initialRuleData(r) })),
-            depositors: [],
+            type: "inline",
+            data: walletDatumToData({
+              spenders: input.rules.map((r) => ({ scriptHash: s.ruleHash(r), data: initialRuleData(r) })),
+              depositors: [],
+            }),
           },
-          admin: { kind: "script", hash: s.adminHash },
-          authorizer: { scriptCbor: s.admin.code },
-          registerScripts: input.rules.map((r) => s.ruleScript(r)),
-          networkId: input.networkId,
         }),
       ],
       { payer: owner },
@@ -167,4 +195,45 @@ export async function deployLeash(input: DeployInput): Promise<LeashDeployment> 
     );
   }
   return deployment;
+}
+
+/**
+ * Launch the protocol fee settings (once for the whole protocol, by the Leash
+ * treasury). Changing the fee later goes through Settings propose/apply, so it
+ * only takes effect after `applyDelayMs`.
+ */
+export async function deployProtocol(input: {
+  provider: LeashProvider;
+  network: NetworkInput;
+  networkId: 0 | 1;
+  treasury: TxWallet;
+  treasuryKeyHash: string;
+  fee: ProtocolDeployment["fee"];
+  applyDelayMs: number;
+  send: (built: BuiltTx) => Promise<string>;
+}): Promise<ProtocolDeployment> {
+  const [seed] = await ownerUtxos(input.provider, input.treasury);
+  if (!seed) throw new Error("The treasury wallet has no UTxOs");
+  const protocol: ProtocolDeployment = {
+    seed: ref(seed),
+    authKeyHash: input.treasuryKeyHash,
+    applyDelayMs: input.applyDelayMs,
+    fee: input.fee,
+  };
+  const { script } = protocolFeeSettings(protocol, input.networkId);
+  const builder = new TxBuilder({ network: input.network, provider: input.provider });
+  await input.send(
+    await builder.build(
+      launchParts({
+        script,
+        seedUtxo: seed,
+        datum: { current: feeConfigData(input.fee), next: null, nextApply: null },
+        applyAuth: { kind: "key", hash: input.treasuryKeyHash },
+        minUtxoLovelace: 3_000_000n,
+        networkId: input.networkId,
+      }),
+      { payer: input.treasury },
+    ),
+  );
+  return protocol;
 }

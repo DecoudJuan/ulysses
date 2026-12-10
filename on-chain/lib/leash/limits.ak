@@ -23,6 +23,9 @@ pub type LeashLimits {
   /// must always carry at least one of them, so the largest entry is the ceiling
   /// of what the wallet can lose per period.
   cap_menu: List<ScriptHash>,
+  /// Rules the wallet must always carry (e.g. the protocol fee). Nobody can
+  /// remove them.
+  required_rules: List<ScriptHash>,
   /// Where the funds go when the wallet is closed.
   recovery: Address,
 }

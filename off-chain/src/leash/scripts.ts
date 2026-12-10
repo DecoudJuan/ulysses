@@ -35,6 +35,44 @@ export const LOVELACE_PER_ADA = 1_000_000;
 /** A UTxO reference. */
 export type Ref = { txHash: string; outputIndex: number };
 
+/**
+ * The protocol's fee settings: a contracts-library Settings instance owned by
+ * the Leash treasury, whose current value is `FeeConfig { bps, min_fee, address }`.
+ */
+export interface ProtocolDeployment {
+  seed: Ref;
+  authKeyHash: string;
+  applyDelayMs: number;
+  /** Snapshot of the fee, used to size the fee output (the chain enforces it). */
+  fee: { bps: number; minLovelace: number; address: string };
+}
+
+/** The Settings script that holds the protocol fee. */
+export function protocolFeeSettings(p: ProtocolDeployment, networkId: 0 | 1) {
+  const auth: Credential = { kind: "key", hash: p.authKeyHash };
+  const script = settingsScript({
+    seedUtxo: p.seed,
+    proposeAuth: auth,
+    applyAuth: auth,
+    applyDelay: p.applyDelayMs,
+    settingsTokenName: SETTINGS_TOKEN_NAME,
+  });
+  const policy = scriptHash(script);
+  return { script, policy, address: scriptAddress(script, networkId), unit: policy + SETTINGS_TOKEN_NAME };
+}
+
+/** The `FeeConfig` value stored in the protocol settings. */
+export function feeConfigData(fee: ProtocolDeployment["fee"]): Data {
+  return mConStr0([fee.bps, fee.minLovelace, addressToData(fee.address)]);
+}
+
+/** The fee owed for a payment, as `protocol_fee` computes it. */
+export function feeFor(lovelace: bigint, fee: ProtocolDeployment["fee"]): bigint {
+  const pct = (lovelace * BigInt(fee.bps)) / 10_000n;
+  const min = BigInt(fee.minLovelace);
+  return pct > min ? pct : min;
+}
+
 /** What the owner chooses when creating a wallet. */
 export interface LeashConfig {
   /** Owner key hashes and how many must sign an admin action. */
@@ -50,6 +88,8 @@ export interface LeashConfig {
   intervalMs: number;
   /** Minimum ms between proposing and applying a change to the agent key. */
   applyDelayMs: number;
+  /** The protocol fee, required by the factory limits when present. */
+  protocol?: ProtocolDeployment;
 }
 
 /** A deployed wallet: its config plus the one-shot seeds that fix its hashes. */
@@ -64,7 +104,8 @@ export interface LeashDeployment extends LeashConfig {
 export type Rule =
   | { kind: "cap"; ada: number }
   | { kind: "merchants"; merchants: string[] }
-  | { kind: "bigPayment"; thresholdAda: number };
+  | { kind: "bigPayment"; thresholdAda: number }
+  | { kind: "fee" };
 
 function blueprint(): Blueprint {
   if (bundledBlueprint === null) {
@@ -159,6 +200,18 @@ export function leashScripts(d: LeashDeployment) {
       ),
     );
 
+  const feePolicy = d.protocol ? protocolFeeSettings(d.protocol, d.networkId).policy : null;
+  const feeScript = () => {
+    if (!feePolicy) throw new Error("This deployment has no protocol fee");
+    return v3(
+      applyParamsToScript(
+        findValidator(bp, "protocol_fee.withdraw"),
+        [credentialToData(walletCredential), LEASH_WALLET_TOKEN_NAME, feePolicy, SETTINGS_TOKEN_NAME],
+        "Mesh",
+      ),
+    );
+  };
+
   const ruleScript = (rule: Rule): PlutusScript => {
     switch (rule.kind) {
       case "cap":
@@ -167,6 +220,8 @@ export function leashScripts(d: LeashDeployment) {
         return merchantScript(rule.merchants);
       case "bigPayment":
         return bigPaymentScript(rule.thresholdAda);
+      case "fee":
+        return feeScript();
     }
   };
 
@@ -179,6 +234,7 @@ export function leashScripts(d: LeashDeployment) {
     walletHash,
     LEASH_WALLET_TOKEN_NAME,
     capMenu.map((c) => c.hash),
+    feePolicy ? [scriptHash(feeScript())] : [],
     addressToData(d.recoveryAddress),
   ]);
 
@@ -200,6 +256,8 @@ export function leashScripts(d: LeashDeployment) {
     capMenu,
     ruleScript,
     ruleHash: (rule: Rule) => scriptHash(ruleScript(rule)),
+    /** Rules every wallet of this deployment must keep. */
+    requiredRules: (feePolicy ? [{ kind: "fee" }] : []) as Rule[],
   };
 }
 

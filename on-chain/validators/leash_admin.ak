@@ -69,7 +69,10 @@ pub fn authorize(self: Transaction, limits: LeashLimits) -> Bool {
     } else if minted == 1 {
       // Creating the wallet: it starts with a cap from the menu.
       expect Some(new_datum) = find_wallet_datum(self.outputs, wallet, limits)
-      has_menu_cap(new_datum, limits.cap_menu)
+      has_menu_cap(new_datum, limits.cap_menu) && has_required(
+        new_datum,
+        limits,
+      )
     } else {
       // UpdatePermissions on an existing wallet.
       expect minted == 0
@@ -81,6 +84,7 @@ pub fn authorize(self: Transaction, limits: LeashLimits) -> Bool {
       expect Some(new_datum) = find_wallet_datum(self.outputs, wallet, limits)
       and {
         has_menu_cap(new_datum, limits.cap_menu),
+        has_required(new_datum, limits),
         removed_caps_idle(self, old_datum, new_datum, limits.cap_menu),
       }
     },
@@ -107,6 +111,12 @@ fn closes_to_recovery(
 /// At least one spender of the wallet is a cap from the menu.
 fn has_menu_cap(datum: WalletDatum, menu: List<ScriptHash>) -> Bool {
   list.any(pairs.keys(datum.spenders), fn(hash) { list.has(menu, hash) })
+}
+
+/// Every required rule (e.g. the protocol fee) is still in the wallet.
+fn has_required(datum: WalletDatum, limits: LeashLimits) -> Bool {
+  let keys = pairs.keys(datum.spenders)
+  list.all(limits.required_rules, fn(hash) { list.has(keys, hash) })
 }
 
 /// Every menu cap removed by this update has not spent anything in the current
@@ -385,6 +395,25 @@ test close_with_treasury_donation_rejected() fail {
     Transaction {
       ..close_tx([pay(recovery(), ada(100))]),
       treasury_donation: Some(4_000_000),
+    },
+  )
+}
+
+test cannot_remove_required_rule() fail {
+  // The protocol fee rule is required by the factory limits.
+  let with_fee = LeashLimits {
+    ..test_limits(),
+    required_rules: [merchant_rule],
+  }
+  run(
+    Transaction {
+      ..update_tx(
+        base(),
+        [Pair(cap_big, cap_state(period_end(), 0))],
+        [owner_key],
+        now,
+      ),
+      reference_inputs: [limits_input(with_fee)],
     },
   )
 }
