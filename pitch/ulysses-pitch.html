@@ -448,15 +448,15 @@ aside.note { display: none; }
   <!-- 10 · Unit economics and break-even -->
   <section class="scene" id="s10" data-x="7500" data-y="3400">
     <p class="kicker">Unit economics</p>
-    <h2 class="h2">40,500 payments a month pay for the team.</h2>
+    <h2 class="h2">20,500 payments a month pay for the team.</h2>
     <table class="calc" style="margin-top: 32px">
       <tr data-step="1"><td>Revenue per payment, at the minimum</td><td class="r">1 ADA = USD 0.20</td></tr>
       <tr data-step="1"><td>Our variable cost per payment</td><td class="r">about 0 <span style="color: var(--muted)">(the agent pays the network)</span></td></tr>
       <tr data-step="2"><td>Infrastructure: static app, Worker, indexer</td><td class="r">USD 100 / month</td></tr>
-      <tr data-step="2"><td>Two engineers, USD 4,000 each</td><td class="r">USD 8,000 / month</td></tr>
-      <tr class="total" data-step="3"><td>Break-even: 8,100 / 0.20</td><td class="r">40,500 payments / month</td></tr>
+      <tr data-step="2"><td>Two engineers, USD 2,000 each</td><td class="r">USD 4,000 / month</td></tr>
+      <tr class="total" data-step="3"><td>Break-even: 4,100 / 0.20</td><td class="r">20,500 payments / month</td></tr>
     </table>
-    <p class="value" data-step="4" style="margin-top: 40px">That is <b>40 businesses with 5 agents each, paying about 7 times a day.</b></p>
+    <p class="value" data-step="4" style="margin-top: 40px">That is <b>20 businesses with 5 agents each, paying about 7 times a day.</b></p>
     <p class="assume" data-step="4">Assumptions: ADA at USD 0.20; every payment at the 1 ADA minimum (bigger payments earn more). Infrastructure alone breaks even at 500 payments. Not included: the one-off external audit, and the owner&#39;s setup cost (scene 12).</p>
     <aside class="note">Today the whole stack runs on free tiers (Cloudflare Pages and Workers, keyless Koios); USD 100 is a paid indexer plan and headroom. ADA at USD 0.20: exchange snapshots from August 2026 (USD 0.19 to 0.20); revenue moves one to one with the ADA price until stablecoin budgets ship.</aside>
   </section>
@@ -471,7 +471,7 @@ aside.note { display: none; }
       <div class="plan" data-step="3"><div class="name">Ambitious</div><ul><li>200 businesses</li><li>10 agents each</li><li>250 payments per agent</li></ul><div class="price">USD 100k<small>500,000 payments</small></div></div>
     </div>
     <p class="assume" data-step="4">ADA at USD 0.20, 1 ADA per payment. Payments above 333 ADA earn 0.3 % instead, so bigger prepaid top-ups raise these figures. Not counted: a paid plan for teams.</p>
-    <aside class="note">For scale: 68.3 million agent payments in Q3 2026 across all chains (Allium, via Fireblocks, Nov 2026), most of them micropayments that Ulysses does not target. Engineers at USD 4,000 each is our rate in Argentina.</aside>
+    <aside class="note">For scale: 68.3 million agent payments in Q3 2026 across all chains (Allium, via Fireblocks, Nov 2026), most of them micropayments that Ulysses does not target. Engineers at USD 2,000 each: a lean founding team in Argentina.</aside>
   </section>
 
   <!-- 12 · Where it does not fit yet -->
