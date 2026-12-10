@@ -89,7 +89,7 @@ async function loadRecord(cfg: UlyssesConfigFile, network: Network): Promise<Dep
 /** The agent's recovery phrase from its file. Refuses a file other users can read. */
 export function readAgentKeyFile(path: string): string[] {
   const file = expand(path);
-  if (!existsSync(file)) throw new Error(`No agent key at ${file}. Create one with the `init` command`);
+  if (!existsSync(file)) throw new Error(`No agent key at ${file}. Create one with the init command.`);
   if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) {
     throw new Error(`${file} is readable by other users. Run: chmod 600 ${file}`);
   }
