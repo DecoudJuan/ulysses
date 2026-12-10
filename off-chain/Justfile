@@ -73,6 +73,10 @@ mcp: _install
 mcp-smoke: _install
     @npx tsx scripts/mcp-smoke.ts
 
+# Rewrite the README's deployment table from deployments/preprod.json.
+readme-addresses: _install
+    @npx tsx scripts/readme-addresses.ts
+
 # Balances of the demo wallet, its roles and its reference scripts.
 balances: _install
     @npx tsx scripts/balances.ts

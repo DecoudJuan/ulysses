@@ -67,6 +67,16 @@ build: build-on-chain build-off-chain build-services build-mcp build-frontend
 test: build-on-chain test-on-chain test-off-chain test-services test-integration test-frontend
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
+# Publish the frontend to Cloudflare Pages (project `ulysses`), with the current
+# deployments/preprod.json. Needs `npx wrangler login` once. The agent chat also
+# needs the Pages secrets LLM_API_KEY and LLM_MODEL
+# (`npx wrangler pages secret put LLM_API_KEY --project-name ulysses`).
+frontend-deploy:
+    @mkdir -p frontend/public/deployments
+    @cp deployments/preprod.json frontend/public/deployments/preprod.json
+    @just -f frontend/Justfile build
+    cd frontend && npx wrangler pages deploy dist --project-name ulysses --branch main
+
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean

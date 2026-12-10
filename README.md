@@ -54,7 +54,7 @@ Built for the Cardano DevX Hackathon 2026 with
 | x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
 | Request queue between agent and owner (Worker + KV) | done, same Worker |
 | Layered answer to prompt injection, end to end on a devnet with no model in the loop | passing |
-| Frontend with the agent | in progress |
+| Frontend with the agent | live at <https://ulysses-7qg.pages.dev> |
 
 ## Judging criteria and what we did for each
 
@@ -64,7 +64,7 @@ The hackathon scores five criteria, and only new work is judged. This is where t
 |---|---|---|
 | **Technical execution** | Six validators that compose with the contracts-library smart wallet through its withdraw-0 rule framework, shared helpers instead of copies, reference scripts to stay under the 16 KB transaction limit, typed off-chain builders usable from Node and the browser | [`on-chain/validators/`](on-chain/validators/), [`off-chain/src/ulysses/`](off-chain/src/ulysses/) |
 | **Innovation** | No agent spending policy exists on Cardano. Ulysses puts the agent's budget, merchant list and approval threshold on chain, measures value flow instead of destinations (so the agent never needs permission for its own change), and adds factory limits that bound even a stolen owner key. The business model is on chain too: a protocol fee that owners cannot remove | [`spec/ulysses.md`](spec/ulysses.md) §4, [pitch](pitch/ulysses-pitch.pdf) |
-| **Completion** | Deployed on preprod and used for real: payments, a refused attack and an approved big payment are on cardanoscan. Terminal CLI for every action (the web app is in progress), `just build` and `just test` green, CI on every push | [Preprod deployment](#preprod-deployment), [`ROADMAP.md`](ROADMAP.md) |
+| **Completion** | Deployed on preprod and used for real: payments, a refused attack and an approved big payment are on cardanoscan. A web app, a terminal CLI for every action, an MCP server on npm and a Worker with paid services, all live; `just build` and `just test` green, CI on every push | [Preprod deployment](#preprod-deployment), [`ROADMAP.md`](ROADMAP.md) |
 | **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (178 Aiken checks, a property test, and two end-to-end tests on a devnet: one runs every attack and checks which rule refused it, the other drives the MCP server with a scripted client through a prompt injection). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/ulysses.md`](spec/ulysses.md) §7, [`SECURITY.md`](SECURITY.md) |
 | **Tools** | Generated with cardano-init v0.6.1 (`--contracts-library`, Aiken, MeshJS, Yaci devnet) and its first commit; the contracts-library smart wallet, two Settings instances (wallet config and protocol fee), its `lovelace_spending_period_limit` rule and its `no_hidden_outflows` guard are used as published, through `@contracts-library/meshjs` | [What we reuse](#what-we-reuse-not-judged-and-what-is-new), the first commit of this repository |
 
@@ -132,35 +132,47 @@ Public networks read chain data from your own provider key, Blockfrost
 
 ## Preprod deployment
 
-Deployed on 2026-12-10 with `just -f off-chain/Justfile deploy-preprod`. Full record: [`deployments/preprod.json`](deployments/preprod.json).
+<!-- addresses:start -->
+Deployed on 2026-12-10 with `just -f off-chain/Justfile deploy-preprod`. Full record: [`deployments/preprod.json`](deployments/preprod.json). This table is written by `just -f off-chain/Justfile readme-addresses`.
 
 | Component | Address | Script hash / policy id |
 |---|---|---|
-| Ulysses wallet (smart wallet) | [addr_test1wzczjf0646…x6g9hy](https://preprod.cardanoscan.io/address/addr_test1wzczjf0646he9r68uzmm006c9tumqpdc8qka8tr2jtxl0lsx6g9hy) | `b02925faaeaf928f47e0b7b7bf582af9b005b8382dd3ac6a92cdf7fe` |
-| Wallet config (Settings) | [addr_test1wqp6dzdkre…5fhek2](https://preprod.cardanoscan.io/address/addr_test1wqp6dzdkrehf6tsue9a6gs28c6sdrgsdaftw6s44nwjeluq5fhek2) | `03a689b61e6e9d2e1cc97ba44147c6a0d1a20dea56ed42b59ba59ff0` |
-| Factory limits + reference scripts (`ulysses_limits`) | [addr_test1wp0qthfw2f…wa9lae](https://preprod.cardanoscan.io/address/addr_test1wp0qthfw2f0d27977e8s83mmyuwankzm8r396uk8nql2jfgwa9lae) | `5e05dd2e525ed578bef64f03c77b271dd9d85b38e25d72c7983ea925` |
-| `ulysses_admin` |  | `96f43c5ecbf7f4e9fe96e41bfa672afa8a218dbcc265e5344bc8f5aa` |
-| `owner_deposit` (depositor rule) |  | `bffe0b0027ec63672e970e0b9dda6a779243ab4bc55c57ab9a1a69cf` |
-| Active rule: Cap 20 tADA per hour |  | `5ba7ad747a9ffc9bc67e6390863fb1e16df15c0d35b977ff1d2dff4b` |
-| Active rule: Merchants, slot 0 (clima-api, datos-api, gpu-api) |  | `0b7dd6722584ab7f0f362ddd52877f7c1faddbbe8621f434bffc6616` |
-| Active rule: Approval above 10 tADA |  | `62455d55e497fcfe9cddefdada6c395c8d7db70cd107c2483eab3126` |
-| Active rule: Protocol fee (0.3 %, min 1 tADA) |  | `93146fa53b71678024ea9dae7827ea43337c6e0510490fd04307f3a4` |
-| Cap menu: 5 tADA per hour (library `lovelace_spending_period_limit`) |  | `ec8cc250f97a0317cb6c2c49802b9b73800699df10525ff3330a149b` |
-| Cap menu: 10 tADA per hour (library `lovelace_spending_period_limit`) |  | `157af872486b9b72dbf3d8d1fd778b4a890f1c946e8f15ed60938ec3` |
-| Cap menu: 20 tADA per hour (library `lovelace_spending_period_limit`) |  | `5ba7ad747a9ffc9bc67e6390863fb1e16df15c0d35b977ff1d2dff4b` |
-| Cap menu: 40 tADA per hour (library `lovelace_spending_period_limit`) |  | `1b0ef692e06ec4274179c71be5e26a407429cc8dd6d879864ff61405` |
-| Cap menu: 80 tADA per hour (library `lovelace_spending_period_limit`) |  | `c4b1b16d2b201f4673a8cafb4b91197124c5a2fae4af075b09afa726` |
-| Rule menu: merchant slot 0 |  | `0b7dd6722584ab7f0f362ddd52877f7c1faddbbe8621f434bffc6616` |
-| Rule menu: merchant slot 1 |  | `6ce6a7d85e4a0a5c0b90186b99bee70285bd0f33ebc73ffdcfbc7d87` |
-| Rule menu: merchant slot 2 |  | `61440bc0d1638a0436021b41f8b0ea9d1f0059d2152737b25644cbe8` |
-| Rule menu: approval above 5 tADA |  | `e8814a22439a4371e1eb1ed245d0773b160cda306d3032c22bfa565d` |
-| Rule menu: approval above 10 tADA |  | `62455d55e497fcfe9cddefdada6c395c8d7db70cd107c2483eab3126` |
-| Rule menu: approval above 20 tADA |  | `5996092b166c27f28e0092ac2784867a9a64ad8efa642a8ce549261f` |
-| Rule menu: approval above 50 tADA |  | `c9a3e58a3e2e5f8cf6a2a67f7cbbe46c40f7d27889bd19e1d4741501` |
+| Ulysses wallet (smart wallet) | [addr_test1wrwvrq4d5c…ecex4w](https://preprod.cardanoscan.io/address/addr_test1wrwvrq4d5c5c5geget3uvnmwsz7v5eazazgv4mqcyencj8qecex4w) | `dcc182ada6298a2328cae3c64f6e80bcca67a2e890caec182667891c` |
+| Wallet config (Settings) | [addr_test1wpyspujnuv…m6c2ek](https://preprod.cardanoscan.io/address/addr_test1wpyspujnuv9zsttlrangdzavk9awx0glwly2nf3sgje39asm6c2ek) | `4900f253e30a282d7f1f66868bacb17ae33d1f77c8a9a63044b312f6` |
+| Factory limits + reference scripts (`ulysses_limits`) | [addr_test1wzd0qsn4hp…hfj5vz](https://preprod.cardanoscan.io/address/addr_test1wzd0qsn4hp77kzcmqxg4jute7jhk7tx8jdpdskd9j3ggymghfj5vz) | `9af04275b87deb0b1b0191597179f4af6f2cc79342d859a59450826d` |
+| `ulysses_admin` |  | `4eddca96005c30a46d9bacd7d3e46396bf088a7ee93cea33330af8d3` |
+| `owner_deposit` (depositor rule) |  | `7380486c80df03a2827b7060a49ae369bf2598a00ae4053f1eb930cd` |
+| Active rule: Cap 20 tADA per hour |  | `9d74e5069e988dc6847bd722012502928e7d5a78ed7e0c7d3fd1b1d0` |
+| Active rule: Merchants, slot 0 (clima-api, datos-api, gpu-api) |  | `fcff2ddda032271f2bcf4b459f652019171b3d1d878b49aa379bf684` |
+| Active rule: Approval above 10 tADA |  | `c6cf2ec48727dc4c44ec82ce987b804494be1b6b993171166405a8fa` |
+| Active rule: Protocol fee (0.3 %, min 1 tADA) |  | `917a7307616cfac57b4c08266e4f4b1f8deb081be7708eb3a7475032` |
+| Cap menu: 5 tADA per hour (library `lovelace_spending_period_limit`) |  | `8a1e726507000134ce0edc2d9acdf9119c83b84e8181d21f2f915a83` |
+| Cap menu: 10 tADA per hour (library `lovelace_spending_period_limit`) |  | `883f3af02e57b5dfc53710adfd5c9eaaa2ea911c97d5493ec9cb87f3` |
+| Cap menu: 20 tADA per hour (library `lovelace_spending_period_limit`) |  | `9d74e5069e988dc6847bd722012502928e7d5a78ed7e0c7d3fd1b1d0` |
+| Cap menu: 40 tADA per hour (library `lovelace_spending_period_limit`) |  | `48150066c19f0761f7f341e89bf1a1b35b9d1445c7fc931652f47241` |
+| Cap menu: 80 tADA per hour (library `lovelace_spending_period_limit`) |  | `9b0a3a5ac6dea0466bf111b5a7162362ff80a10105f92e07014f8f12` |
+| Rule menu: merchant slot 0 (the agent may add it empty, to freeze) |  | `fcff2ddda032271f2bcf4b459f652019171b3d1d878b49aa379bf684` |
+| Rule menu: merchant slot 1 (the agent may add it empty, to freeze) |  | `025aec1dddd1ccbe62baf68f349a83d11a442150dfff0ac69acfa4e6` |
+| Rule menu: merchant slot 2 (the agent may add it empty, to freeze) |  | `c90b5d4aec93cecd36b7e64ff33c0b7d44c5242166cb4804f1cfbb61` |
+| Rule menu: approval above 5 tADA |  | `38df0d1435df2e4f7b33752f1c6e49f13f1c3dc869843c57954d9241` |
+| Rule menu: approval above 10 tADA |  | `c6cf2ec48727dc4c44ec82ce987b804494be1b6b993171166405a8fa` |
+| Rule menu: approval above 20 tADA |  | `ef5c6da283939a317e63c8ded901f3773400120b0a7a75c2bc2c976f` |
+| Rule menu: approval above 50 tADA |  | `55c9107bd60cff7425019546d414e71aa607e1341299dc51aa5eb54b` |
+<!-- addresses:end -->
 
 The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three merchants, approval above 10 tADA, the protocol fee and owner-only deposits. Recovery address: [addr_test1qzt8my4jz5…mckl24](https://preprod.cardanoscan.io/address/addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24).
 
-On preprod: [a payment](https://preprod.cardanoscan.io/transaction/bef2ab08a213a9bad8761229f6fbb5e7abbd37017705e60a2a823ebdd5ade5ff) of 1 tADA to clima-api plus the protocol fee, and a payment to an unlisted address refused by the merchant rule. Earlier deployments (before the security review) also showed an approved big payment and payments through the MCP server.
+Live, all on preprod:
+
+- **Web app:** <https://ulysses-7qg.pages.dev>
+- **Paid services (x402) and request queue:** <https://ulysses-services.decoudjuanmanuel1.workers.dev>
+- **MCP server:** `npx -y ulysses-wallet@0.2.0` ([npm](https://www.npmjs.com/package/ulysses-wallet))
+
+On chain: [a payment made by the MCP server over x402](https://preprod.cardanoscan.io/transaction/d0f02a35464fe7119262dbefaa064e326a8fd5f12c429e815b4bd416d163b518)
+(the agent asked clima-api for the weather, the service answered `402`, the wallet paid 1 tADA plus the protocol
+fee and the service delivered), and in the same session a payment to an unlisted address refused before anything
+was sent. Earlier deployments (before the security review and before the agent could freeze itself) also showed an
+approved big payment.
 
 ### From the terminal
 
