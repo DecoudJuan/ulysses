@@ -1057,3 +1057,33 @@
 .lp-hero h1 {
   text-shadow: 0 2px 30px rgb(0 0 0 / 0.55);
 }
+
+/* Section links glide instead of jumping (sections land below the floating bar). */
+html:has(.lp) {
+  scroll-behavior: smooth;
+}
+.lp section[id] {
+  scroll-margin-top: 90px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.lp) {
+    scroll-behavior: auto;
+  }
+}
+/* Floating bar: room between the links and the logo. */
+.lp-navbar.is-floating .lp-nav {
+  width: min(1320px, 100%);
+  column-gap: 28px;
+}
+.lp-navbar.is-floating .lp-links {
+  gap: 20px;
+  font-size: 13.5px;
+}
+.lp-navbar .lp-links a {
+  white-space: nowrap;
+}
+@media (max-width: 1240px) {
+  .lp-navbar.is-floating .lp-links a[target] {
+    display: none;
+  }
+}
