@@ -10,20 +10,21 @@ import { freezeRules, unfreezeRules } from "./ulysses/rules";
 import { UNLISTED_ATTACKER_ADDRESS, SERVICE_PRICE_ADA } from "./ulysses/demoServices";
 import { seedMerchantMetaFromRecord } from "./lib/merchantMeta";
 import { WalletConnect } from "./components/WalletConnect";
-import { ContractColumn } from "./components/ContractColumn";
-import { ChatColumn } from "./components/ChatColumn";
+import { AgentStage, ChatColumn } from "./components/ChatColumn";
+import { RulesPane, type EditSection } from "./components/RulesPane";
+import { DebugPanel } from "./components/DebugPanel";
 import { HistoryColumn } from "./components/HistoryColumn";
 import { AllowanceCard } from "./components/AllowanceCard";
-import { ApprovalBanner } from "./components/ApprovalBanner";
 import { SettingsModal } from "./components/SettingsModal";
 import { FreezeToggle } from "./components/FreezeToggle";
-import type { AttackKind } from "./components/AttackerPanel";
+import type { AttackKind } from "./components/DebugPanel";
 import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
-import { useApprovalQueue } from "./agent/useApprovalQueue";
+import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
 import { buildBigPayment, runPayment, trackConfirmation, type ToolExecutionContext } from "./agent/executeUlyssesTool";
 import type { AgentState } from "./components/AgentDotMatrix";
+import type { ReactNode } from "react";
 
 
 /**
@@ -50,7 +51,7 @@ function App() {
   const [walletError, setWalletError] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [, setHistoryVersion] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocus, setSettingsFocus] = useState<EditSection | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [paymentInFlight, setPaymentInFlight] = useState(false);
   const [activeClause, setActiveClause] = useState<UlyssesFailure | null>(null);
@@ -243,61 +244,9 @@ function App() {
     setHistoryVersion((v) => v + 1); // force a re-render even if already on "agente"
   }
 
-  const loadingWallet = ulyssesCtx !== null && agentAddress !== null && wallet === null && !walletError;
+  async function approveRequest(req: ApprovalRequest) {
+    if (!ulyssesCtx || !record) return;
 
-  const baseAgentState: AgentState = wallet?.frozen
-    ? "pausado"
-    : activeClause
-      ? "bloqueado"
-      : celebrating
-        ? "feliz"
-        : paymentInFlight
-          ? "pagando"
-          : "reposo";
-
-  return (
-    <div className="app">
-      <header className="app-header">
-        <h1>Ulysses</h1>
-        <div className="app-header-right">
-          <WalletConnect state={laceState} onConnect={connect} />
-          {record && wallet && <FreezeToggle frozen={wallet.frozen} canToggle={isOwner} onToggle={toggleFreeze} />}
-        </div>
-      </header>
-
-      <DeploymentBanner load={deploymentLoad} />
-
-      {walletError && (
-        <div className="notice notice-error">
-          No pudimos leer la red: {walletError}{" "}
-          <button className="btn btn-link" onClick={refreshWallet}>
-            Reintentar
-          </button>
-        </div>
-      )}
-
-      {record && agentKey.state.status !== "ready" && (
-        <div className="notice">
-          {agentKey.state.status === "loading" && "Cargando la llave del agente…"}
-          {agentKey.state.status === "none" && "No hay llave del agente configurada todavía."}
-          {agentKey.state.status === "error" && `Error con la llave del agente: ${agentKey.state.message}`}
-        </div>
-      )}
-
-      {record && agentKey.state.status === "ready" && agentKey.state.seededFromEnv && (
-        <div className="notice notice-warn">
-          Llave del agente cargada desde .env.local para desarrollo — vive en localStorage del navegador, sólo
-          para esta demo.{" "}
-          <button className="btn btn-link" onClick={agentKey.clearKey}>
-            Borrar llave
-          </button>
-        </div>
-      )}
-
-      {record && ulyssesCtx && agentKey.state.status === "ready" && (
-        <ApprovalBanner
-          queue={approvals.queue}
-          onApprove={async (req) => {
             if (agentKey.state.status !== "ready" || laceState.status !== "connected") return;
             try {
               const built = await buildBigPayment(
@@ -357,8 +306,10 @@ function App() {
               approvals.resolve(req.id);
               setHistoryVersion((v) => v + 1);
             }
-          }}
-          onReject={(req) => {
+          
+  }
+
+  function rejectRequest(req: ApprovalRequest) {
             appendHistory({
               id: `rejowner-${Date.now().toString(16)}`,
               at: Date.now(),
@@ -368,63 +319,137 @@ function App() {
             });
             approvals.resolve(req.id);
             setHistoryVersion((v) => v + 1);
-          }}
-        />
-      )}
+          
+  }
 
-      {adminError && <div className="notice notice-error">{adminError}</div>}
+  const loadingWallet = ulyssesCtx !== null && agentAddress !== null && wallet === null && !walletError;
+
+  const baseAgentState: AgentState = wallet?.frozen
+    ? "pausado"
+    : activeClause
+      ? "bloqueado"
+      : celebrating
+        ? "feliz"
+        : paymentInFlight
+          ? "pagando"
+          : "reposo";
+
+  const rulesPane: ReactNode = record ? (
+    <RulesPane
+      wallet={wallet}
+      intervalMs={record.deployment.intervalMs}
+      ceilingAda={Math.max(...record.deployment.capMenuAda)}
+      activeClause={activeClause}
+      shake={shake}
+      approvals={approvals.queue}
+      canEdit={isOwner}
+      onApprove={approveRequest}
+      onReject={rejectRequest}
+      onEdit={(section) => setSettingsFocus(section)}
+    />
+  ) : null;
+
+  return (
+    <div className="app">
+      <header className="app-header glass">
+        <div className="brand">
+          <span className="brand-mark well" aria-hidden="true">
+            <span />
+          </span>
+          <div>
+            <h1>Ulysses</h1>
+            <span className="brand-tag">El contrato que tu agente no puede romper</span>
+          </div>
+        </div>
+        <div className="app-header-right">
+          <WalletConnect
+            state={laceState}
+            onConnect={connect}
+            walletAddress={(record?.scripts.walletAddress as string | undefined) ?? null}
+          />
+          {record && wallet && <FreezeToggle frozen={wallet.frozen} canToggle={isOwner} onToggle={toggleFreeze} />}
+          <DebugPanel
+            canPay={agentKey.state.status === "ready"}
+            busy={attackBusy}
+            onScenario={onSuggest}
+            onAttack={runAttackerPayment}
+          />
+        </div>
+      </header>
+
+      <div className="notices">
+        <DeploymentBanner load={deploymentLoad} />
+        {walletError && (
+          <div className="notice notice-error">
+            No pudimos leer la red: {walletError}{" "}
+            <button className="btn btn-link" onClick={refreshWallet}>
+              Reintentar
+            </button>
+          </div>
+        )}
+        {record && agentKey.state.status === "error" && (
+          <div className="notice notice-error">Error con la llave del agente: {agentKey.state.message}</div>
+        )}
+        {adminError && (
+          <div className="notice notice-error">
+            {adminError}{" "}
+            <button className="btn btn-link" onClick={() => setAdminError(null)}>
+              Cerrar
+            </button>
+          </div>
+        )}
+      </div>
 
       {record && ulyssesCtx && (
-        <>
-<main className="columns">
-            <div className="agent-row">
-              {agentKey.state.status === "ready" ? (
-                <ChatSection
-                  ulyssesCtx={ulyssesCtx}
-                  record={record}
-                  wallet={wallet}
-                  agentWalletState={agentKey.state}
-                  baseAgentState={baseAgentState}
-                  onWalletChange={setWallet}
-                  onHistoryChange={() => setHistoryVersion((v) => v + 1)}
-                  onPaymentPhaseChange={setPaymentInFlight}
-                  onPaymentSucceeded={triggerCelebrate}
-                  onClauseTriggered={triggerClause}
-                  approvals={approvals}
-                />
-              ) : (
-                <ChatColumnPlaceholder />
-              )}
-              <ContractColumn
-                wallet={wallet}
-                activeClause={activeClause}
-                shake={shake}
-                canAdminister={isOwner}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onClose={closeWallet}
-                onAttack={runAttackerPayment}
-                attackBusy={attackBusy}
-              />
-            </div>
-            <div className="ops-row">
-              <HistoryColumn entries={loadHistory()} loading={loadingWallet} onSuggest={onSuggest} />
-              <section className="column budget-column" data-column="presupuesto">
-                <AllowanceCard wallet={wallet} agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null} />
-              </section>
-            </div>
-          </main>
-        </>
+        <main className="columns">
+          {agentKey.state.status === "ready" ? (
+            <ChatSection
+              ulyssesCtx={ulyssesCtx}
+              record={record}
+              wallet={wallet}
+              agentWalletState={agentKey.state}
+              baseAgentState={baseAgentState}
+              onWalletChange={setWallet}
+              onHistoryChange={() => setHistoryVersion((v) => v + 1)}
+              onPaymentPhaseChange={setPaymentInFlight}
+              onPaymentSucceeded={triggerCelebrate}
+              onClauseTriggered={triggerClause}
+              approvals={approvals}
+              rules={rulesPane}
+            />
+          ) : (
+            <AgentStage agentState={baseAgentState} rules={rulesPane}>
+              <div className="stage-log">
+                <div className="log-empty">
+                  <p>
+                    {agentKey.state.status === "loading"
+                      ? "Cargando la llave del agente…"
+                      : "Este navegador no tiene la llave del agente. Las reglas y el historial se leen igual de la cadena."}
+                  </p>
+                </div>
+              </div>
+            </AgentStage>
+          )}
+          <div className="ops-row">
+            <HistoryColumn entries={loadHistory()} loading={loadingWallet} onSuggest={onSuggest} />
+            <section className="panel glass budget-column" data-column="presupuesto" aria-label="Presupuesto">
+              <AllowanceCard wallet={wallet} agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null} />
+            </section>
+          </div>
+        </main>
       )}
 
-      {settingsOpen && record && ulyssesCtx && (
+      {settingsFocus && record && ulyssesCtx && (
         <SettingsModal
           ulyssesCtx={ulyssesCtx}
           record={record}
           wallet={wallet}
           ownerKeyHash={ownerKeyHash}
           laceWallet={laceState.status === "connected" ? laceState.wallet : null}
+          focus={settingsFocus}
           onWalletChange={setWallet}
-          onClose={() => setSettingsOpen(false)}
+          onCloseWallet={closeWallet}
+          onClose={() => setSettingsFocus(null)}
         />
       )}
     </div>
@@ -448,6 +473,7 @@ function ChatSection({
   onPaymentSucceeded,
   onClauseTriggered,
   approvals,
+  rules,
 }: {
   ulyssesCtx: NonNullable<ReturnType<typeof makeUlyssesContext>>;
   record: DeploymentRecord;
@@ -460,6 +486,7 @@ function ChatSection({
   onPaymentSucceeded: () => void;
   onClauseTriggered: (clause: UlyssesFailure) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
+  rules: ReactNode;
 }) {
   const chat = useUlyssesChat({
     ulyssesCtx,
@@ -490,18 +517,7 @@ function ChatSection({
   // from the parent all take precedence over "the model is thinking".
   const agentState: AgentState = baseAgentState === "reposo" && chat.status !== "ready" ? "pensando" : baseAgentState;
 
-  return <ChatColumn chat={chat} history={loadHistory()} agentState={agentState} onSuggest={(t) => chat.sendMessage({ text: t })} />;
-}
-
-function ChatColumnPlaceholder() {
-  return (
-    <section className="column chat-column" data-column="agente">
-      <header className="column-header">
-        <h2>Agente</h2>
-      </header>
-      <p className="muted small">Esperando la llave del agente para poder operar.</p>
-    </section>
-  );
+  return <ChatColumn chat={chat} history={loadHistory()} agentState={agentState} rules={rules} />;
 }
 
 function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {
