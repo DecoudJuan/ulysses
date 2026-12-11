@@ -397,7 +397,7 @@ function App() {
         <div className="app-header-right">
           <WalletConnect
             state={laceState}
-            onConnect={connect}
+            onConnect={() => connect()}
             walletAddress={(record?.scripts.walletAddress as string | undefined) ?? null}
           />
           {record && wallet && <FreezeToggle frozen={wallet.frozen} canToggle={isOwner} onToggle={toggleFreeze} />}

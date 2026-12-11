@@ -19,7 +19,7 @@ function laceProvider(): Cip30 | undefined {
 }
 
 /** Lace injects window.cardano a moment after the page loads; wait for it briefly. */
-async function waitForLace(ms = 2500): Promise<Cip30 | undefined> {
+async function waitForLace(ms = 8000): Promise<Cip30 | undefined> {
   const start = Date.now();
   while (Date.now() - start < ms) {
     const lace = laceProvider();
@@ -32,7 +32,10 @@ async function waitForLace(ms = 2500): Promise<Cip30 | undefined> {
 export function useLaceWallet() {
   const [state, setState] = useState<LaceConnectionState>({ status: "idle" });
 
-  const connect = useCallback(async () => {
+  // `auto`: the silent reconnect after a reload. A failure there leaves the
+  // remembered connection alone (Lace may still be unlocking); only a manual
+  // attempt that fails, or Desconectar, forgets it.
+  const connect = useCallback(async (auto = false) => {
     setState({ status: "connecting" });
     try {
       const wallet = await BrowserWallet.enable("lace");
@@ -47,6 +50,10 @@ export function useLaceWallet() {
       setState({ status: "connected", address, lovelace, wallet });
       localStorage.setItem(REMEMBER_KEY, "1");
     } catch (err) {
+      if (auto) {
+        setState({ status: "idle" });
+        return;
+      }
       localStorage.removeItem(REMEMBER_KEY);
       setState({
         status: "error",
@@ -60,6 +67,7 @@ export function useLaceWallet() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      if (localStorage.getItem(REMEMBER_KEY) === "1") setState({ status: "connecting" });
       const lace = await waitForLace();
       if (cancelled) return;
       if (!lace) {
@@ -67,8 +75,8 @@ export function useLaceWallet() {
         return;
       }
       if (localStorage.getItem(REMEMBER_KEY) !== "1") return;
-      const enabled = await lace.isEnabled?.().catch(() => false);
-      if (!cancelled && enabled) await connect();
+      // Already authorised for this site: enable() returns without a prompt.
+      if (!cancelled) await connect(true);
     })();
     return () => {
       cancelled = true;
