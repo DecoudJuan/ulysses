@@ -1286,3 +1286,52 @@ html:has(.lp) {
   font-size: clamp(64px, 15.5vw, 250px);
   overflow: hidden;
 }
+
+/* ===== "Why a contract": a black card floating on the paper, growing in ===== */
+#como {
+  border-radius: 0;
+  animation: none;
+}
+#por-que {
+  margin: 0 clamp(12px, 2.5vw, 40px);
+  border-radius: 40px;
+  overflow: hidden;
+  z-index: 6;
+}
+#por-que + #agente,
+#agente {
+  margin-top: 0;
+}
+.lp-light#como + .lp-dark#por-que {
+  margin-top: 0;
+}
+/* Paper behind the card, so white shows on every side of it. */
+#como,
+#agente {
+  background: var(--lp-paper);
+}
+.lp-dark#por-que > .lp-inner:first-child {
+  padding-top: 112px;
+}
+@supports (animation-timeline: view()) {
+  #por-que {
+    animation: lp-card-grow linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 40%;
+  }
+  @keyframes lp-card-grow {
+    from {
+      transform: scale(0.84);
+      border-radius: 64px;
+    }
+    to {
+      transform: scale(1);
+      border-radius: 40px;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #por-que {
+    animation: none !important;
+  }
+}

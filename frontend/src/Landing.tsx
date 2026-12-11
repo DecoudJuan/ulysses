@@ -219,12 +219,11 @@ export function Landing() {
   // Scrolling down hides the brand name (only the logo stays); scrolling up brings it back.
   const [compact, setCompact] = useState(false);
   useEffect(() => {
-    let last = window.scrollY;
     const onScroll = () => {
       const y = window.scrollY;
       setFloating(y > 60);
-      if (Math.abs(y - last) > 6) setCompact(y > 160 && y > last);
-      last = y;
+      // The brand name only shows at the very top.
+      setCompact(y > 60);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });

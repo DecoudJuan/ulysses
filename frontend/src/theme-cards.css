@@ -1268,3 +1268,19 @@ html[data-backdrop] .app .visitor-note {
   align-items: center;
   z-index: 2;
 }
+
+/* The contract card is as tall as twelve clauses, whether 9 or 12 are in force;
+   below it the column stays empty. */
+@media (min-width: 1024px) {
+  .app .contract-card {
+    align-self: start;
+    height: auto;
+  }
+}
+.app .contract-card .contract-lines {
+  min-height: calc(12 * 37px);
+  flex: none;
+}
+.app .contract-hint {
+  margin-top: 4px;
+}
