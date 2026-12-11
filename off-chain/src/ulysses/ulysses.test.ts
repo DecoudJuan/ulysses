@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
-import { assignSlots, feeFor, type UlyssesDeployment, ulyssesScripts } from "./scripts.js";
-import { clauseFromFailure, periodEnd, precheckPayment, type WalletState } from "./wallet.js";
+import { adaToLovelace, assignSlots, feeFor, merchantCapsData, type UlyssesDeployment, ulyssesScripts } from "./scripts.js";
+import {
+  clauseFromFailure,
+  payValidity,
+  periodEnd,
+  precheckPayment,
+  registeredHashesIn,
+  registrationPlan,
+  type WalletState,
+} from "./wallet.js";
 
 const addr = (n: number) =>
   // Any valid preprod key address works for hashing; these only differ in the key.
@@ -128,6 +136,47 @@ describe("per-payment and per-merchant caps", () => {
     const fail = (i: number) => `Script failed: Reward[${i}]`;
     expect(clauseFromFailure(fail(0), rules, { to: addr(1) })).toBe("paymentCap");
     expect(clauseFromFailure(fail(1), rules, { to: addr(1) })).toBe("merchantCap");
+  });
+});
+
+describe("review fixes", () => {
+  const hash = "ab".repeat(28);
+
+  it("re-registers only the credentials somebody registered ahead of time", () => {
+    expect(registrationPlan(hash)).toEqual(["register"]);
+    expect(registrationPlan(hash, ["cd".repeat(28)])).toEqual(["register"]);
+    expect(registrationPlan(hash, [hash])).toEqual(["deregister", "register"]);
+  });
+
+  it("reads the registered script hash from the ledger's refusal", () => {
+    const err = new Error("submit failed", {
+      cause: new Error(`ConwayCertsFailure (CertFailure (DelegFailure (StakeKeyRegisteredDELEG (ScriptHashObj (ScriptHash "${hash.toUpperCase()}")))))`),
+    });
+    expect(registeredHashesIn(err)).toEqual([hash]);
+    expect(registeredHashesIn(new Error("ValueNotConservedUTxO"))).toEqual([]);
+  });
+
+  it("keeps merchant caps and the per-payment bound in whole lovelace", () => {
+    expect(adaToLovelace(0.1)).toBe(100_000);
+    expect(adaToLovelace(2.3)).toBe(2_300_000);
+    expect(() => merchantCapsData(0, [{ merchant: addr(1), maxLovelace: 2_300_000.0000000005, spent: 0 }])).toThrow();
+    expect(() => merchantCapsData(0, [{ merchant: addr(1), maxLovelace: 2_300_000, spent: 0 }])).not.toThrow();
+  });
+
+  it("never starts a payment's validity before the current period", () => {
+    const hour = 3_600_000;
+    const start = 10 * hour;
+    // Thirty seconds into the period: backdating 60 s would land in the previous one.
+    const early = payValidity(start + 30_000, hour, 600_000);
+    expect(early.from).toBe(start);
+    expect(early.until).toBeGreaterThan(start + 30_000);
+    expect(periodEnd(early.from, hour)).toBe(start + hour);
+    // Mid-period: the usual 60 s backdate, ending before the period does.
+    const mid = payValidity(start + 1_800_000, hour, 600_000);
+    expect(mid.from).toBe(start + 1_740_000);
+    expect(mid.until).toBe(start + 2_340_000);
+    const late = payValidity(start + hour - 5_000, hour, 600_000);
+    expect(late.until).toBe(start + hour - 1_000);
   });
 });
 

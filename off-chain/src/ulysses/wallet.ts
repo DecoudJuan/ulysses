@@ -57,6 +57,7 @@ import {
   type Rule,
   scriptHash,
   merchantCapsData,
+  adaToLovelace,
 } from "./scripts.js";
 import { referenceScripts, type ScriptSource, source } from "./refs.js";
 
@@ -198,6 +199,19 @@ function lovelaceOf(amount: Asset[]): bigint {
   return BigInt(amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
 }
 
+/**
+ * The validity range of a payment: from a little before `now` (so the node
+ * accepts it at once) but never before the current period starts, and ending
+ * inside that period. Backdating across a period boundary would put the range
+ * in the previous period, whose end has already passed: every payment in the
+ * first minute of a period would fail.
+ */
+export function payValidity(now: number, intervalMs: number, windowMs: number): { from: number; until: number } {
+  const start = periodEnd(now, intervalMs) - intervalMs;
+  const from = Math.max(now - VALIDITY_BACKDATE_MS, start);
+  return { from, until: Math.min(from + windowMs, start + intervalMs - 1_000) };
+}
+
 /** End of the spending period that contains `time`. */
 export function periodEnd(time: number, intervalMs: number): number {
   return (Math.floor(time / intervalMs) + 1) * intervalMs;
@@ -258,7 +272,7 @@ export async function readWallet(
     merchants: allowed,
     frozen: merchantRules.some((m) => m.length === 0),
     bigPaymentThreshold: big.length ? BigInt(Math.min(...big) * LOVELACE_PER_ADA) : null,
-    paymentCap: perPayment.length ? BigInt(Math.min(...perPayment) * LOVELACE_PER_ADA) : null,
+    paymentCap: perPayment.length ? BigInt(adaToLovelace(Math.min(...perPayment))) : null,
     merchantCaps,
     rules: matched,
   };
@@ -408,7 +422,7 @@ function datumFor(s: UlyssesScripts, rules: Rule[], onChain: ChainRule[]): Walle
         : kept?.merchantCaps
           ? merchantCapsData(
               kept.merchantCaps.period,
-              kept.merchantCaps.caps.map((c) => ({ merchant: c.merchant, ada: c.max / LOVELACE_PER_ADA, spent: c.spent })),
+              kept.merchantCaps.caps.map((c) => ({ merchant: c.merchant, maxLovelace: c.max, spent: c.spent })),
             )
           : initialRuleData(rule);
       return { scriptHash: hash, data };
@@ -449,9 +463,10 @@ export async function buildPay(ctx: UlyssesContext, p: PayInput): Promise<BuiltT
   // The rules come from the chain: what the wallet enforces is what we invoke.
   const [{ wallet, onChain, rules }, settings] = await Promise.all([chainState(ctx, s), settingsUtxo(ctx, s)]);
 
-  const from = slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS);
-  const end = periodEnd(from, ctx.deployment.intervalMs);
   const window = p.validForMs ?? (typeof ctx.network === "string" ? VALIDITY_WINDOW_MS : DEVNET_VALIDITY_WINDOW_MS);
+  const range = payValidity(p.now ?? Date.now(), ctx.deployment.intervalMs, window);
+  const from = slotStart(builder, range.from);
+  const end = periodEnd(from, ctx.deployment.intervalMs);
   const until = Math.min(from + window, end - 1_000);
 
   const datum = datumFor(s, rules, onChain);
@@ -467,7 +482,7 @@ export async function buildPay(ctx: UlyssesContext, p: PayInput): Promise<BuiltT
           end,
           chain.merchantCaps.caps.map((c) => ({
             merchant: c.merchant,
-            ada: c.max / LOVELACE_PER_ADA,
+            maxLovelace: c.max,
             spent:
               (continuing ? c.spent : 0) + (paymentCredentialOf(c.merchant) === to ? Number(p.lovelace) : 0),
           })),
@@ -583,6 +598,14 @@ export async function buildUpdateRules(
     to: Rule[];
     /** Measurements only: skip the MAX_CLAUSES check. */
     overClauseLimit?: boolean;
+    /**
+     * Script hashes of added rules whose credential somebody registered ahead
+     * of time (a legacy registration needs no witness, spec §8): each is
+     * unregistered and registered again in this transaction, as
+     * `buildAgentFreeze` does. `sendUpdateRules` fills it from the ledger's
+     * refusal.
+     */
+    reregister?: string[];
   },
 ): Promise<BuiltTx> {
   const s = ulyssesScripts(ctx.deployment);
@@ -606,7 +629,11 @@ export async function buildUpdateRules(
         ...(await adminParts(ctx, s, owner, refs)),
         validity({ from: slotStart(builder, (p.now ?? Date.now()) - VALIDITY_BACKDATE_MS) }),
         removed.map((r) => deregister(s.ruleScript(r), refs)),
-        added.map((r) => register(s.ruleScript(r), refs)),
+        added.flatMap((r) =>
+          registrationPlan(s.ruleHash(r), p.reregister).map((step) =>
+            step === "deregister" ? deregister(s.ruleScript(r), refs) : register(s.ruleScript(r), refs),
+          ),
+        ),
         spend.plutus({
           utxo: wallet,
           script: source(s.wallet, refs),
@@ -692,6 +719,40 @@ export async function buildAgentFreeze(
     );
   } catch (err) {
     throw new UlyssesError("admin", "The wallet refused the freeze (is this key still its agent?).", err);
+  }
+}
+
+/** How an added rule's credential is registered: again (after unregistering) if somebody got there first. */
+export function registrationPlan(hash: string, reregister: string[] = []): ("deregister" | "register")[] {
+  return reregister.includes(hash) ? ["deregister", "register"] : ["register"];
+}
+
+/** The script hashes a ledger refusal names as registered already. */
+export function registeredHashesIn(err: unknown): string[] {
+  const message = causeMessage(err);
+  const found = new Set<string>();
+  for (const m of message.matchAll(/(?:Registered|AlreadyRegistered|already registered)[^]*?([0-9a-f]{56})/gi)) {
+    found.add(m[1]!.toLowerCase());
+  }
+  return [...found];
+}
+
+/**
+ * Build, sign and submit a rules update; if the ledger refuses it because a
+ * rule's credential was registered ahead of time, unregister and register that
+ * credential in the same update and try once more.
+ */
+export async function sendUpdateRules<T>(
+  ctx: UlyssesContext,
+  p: Parameters<typeof buildUpdateRules>[1],
+  send: (built: BuiltTx) => Promise<T>,
+): Promise<T> {
+  try {
+    return await send(await buildUpdateRules(ctx, p));
+  } catch (err) {
+    const hashes = isAlreadyRegistered(err) ? registeredHashesIn(err) : [];
+    if (!hashes.length) throw err;
+    return send(await buildUpdateRules(ctx, { ...p, reregister: [...(p.reregister ?? []), ...hashes] }));
   }
 }
 
