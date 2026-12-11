@@ -56,7 +56,7 @@ Built for the Cardano DevX Hackathon 2026 with
 | x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
 | Request queue between agent and owner (Worker + KV) | done, same Worker |
 | Layered answer to prompt injection, end to end on a devnet with no model in the loop | passing |
-| Frontend with the agent | live at <https://ulysses-wallet.pages.dev> (access code) |
+| Frontend with the agent | live at <https://demo-ulysses-wallet.pages.dev> (access code); public site <https://ulysses-wallet.pages.dev> |
 
 ## Judging criteria and what we did for each
 
@@ -140,7 +140,7 @@ history), connects Lace on preprod and lets an owner sign freeze, unfreeze, rule
 changes and big-payment approvals. The chat with the agent needs an
 OpenRouter key in `frontend/.env.local` (`LLM_API_KEY`, see
 [`frontend/.env.example`](frontend/.env.example)); paying as the demo agent also
-needs `AGENT_MNEMONIC`. The hosted copy at <https://ulysses-wallet.pages.dev>
+needs `AGENT_MNEMONIC`. The hosted copy at <https://demo-ulysses-wallet.pages.dev>
 has both, behind an access code that judges get with the submission.
 
 ## Network
@@ -201,7 +201,7 @@ The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three mercha
 
 Live, all on preprod:
 
-- **Web app:** <https://ulysses-wallet.pages.dev>, behind an access code. The demo build carries the demo agent key so
+- **Web app:** <https://demo-ulysses-wallet.pages.dev>, behind an access code (the public site with the landing is <https://ulysses-wallet.pages.dev>). The demo build carries the demo agent key so
   the in-browser agent can pay with no setup, and that key is not for everybody: the site shows one field and asks for the
   code. Judges get the code with the submission; to run it yourself
   with no code, `just frontend`.

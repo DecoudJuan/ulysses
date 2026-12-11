@@ -21,6 +21,9 @@ export const CLAUSE_TEXT: Partial<Record<UlyssesFailure, string>> & { unknown: s
   fee: "Falta la comisión del protocolo.",
   admin: "Los límites de fábrica rechazaron este cambio.",
   closed: "La wallet está cerrada o todavía no se creó.",
+  hours: "Fuera del horario permitido: el agente sólo paga dentro de su franja.",
+  payCount: "Ya hizo todos los pagos permitidos en este período.",
+  expired: "La llave del agente venció: ya no puede pagar.",
   unknown: "La wallet rechazó este pago.",
 };
 

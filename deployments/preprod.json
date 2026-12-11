@@ -94,7 +94,7 @@
     "datos-api": "addr_test1qqjdwfhmac78p5cza7qta6c09xsssmmyxwsvz3jyc7we2awfuqtarfk7q6dmmdmaxhy7dz9x2e7re9erpp9g3s3gup3qcan7lt",
     "gpu-api": "addr_test1qqhlltuz4r9zxqsvhq3ftpyd4v2mj2v0wm70ekavnj2fl3zxnz4p4w7kcgks9pspsnuuprsjrzdt3a8l2g2vfh3ea80qzac90s"
   },
-  "app": "https://ulysses-wallet.pages.dev",
+  "app": "https://demo-ulysses-wallet.pages.dev",
   "services": {
     "url": "https://ulysses-services.decoudjuanmanuel1.workers.dev",
     "x402": {

@@ -67,9 +67,9 @@ build: build-on-chain build-off-chain build-services build-mcp build-frontend
 test: build-on-chain test-on-chain test-off-chain test-services test-integration test-frontend
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
-# Publish the frontend to Cloudflare Pages (project `ulysses-wallet`), with the current
+# Publish the demo app to Cloudflare Pages (project `demo-ulysses-wallet`), with the current
 # deployments/preprod.json. Needs `npx wrangler login` once, and three Pages
-# secrets (`npx wrangler pages secret put <NAME> --project-name ulysses-wallet`):
+# secrets (`npx wrangler pages secret put <NAME> --project-name demo-ulysses-wallet`):
 # ACCESS_CODES (the access gate, see frontend/functions/_middleware.ts: without
 # it the site refuses everything), LLM_API_KEY and optionally LLM_MODEL.
 # If frontend/.env.local has AGENT_MNEMONIC, that demo agent key goes INTO the

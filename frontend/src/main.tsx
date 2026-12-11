@@ -16,6 +16,10 @@ const ApprovalPage = lazy(() => import('./components/ApprovalPage.tsx').then((m)
 // Dev only: ?shot fixes the hero height so a tall headless screenshot shows every section.
 if (import.meta.env.DEV && location.search.includes('shot')) document.documentElement.dataset.shot = '1'
 
+// Old approval links (#34) built with the public site's address: send them to the demo.
+if (import.meta.env.MODE === 'landing' && (location.pathname.startsWith('/approve') || /^#\/?approve\//.test(location.hash)))
+  location.replace('https://demo-ulysses-wallet.pages.dev' + location.pathname + location.search + location.hash)
+
 const path = location.pathname.replace(/\/+$/, '') || '/'
 const LEGAL = ['/privacidad', '/terminos', '/cookies', '/technical']
 const approvalRoute = import.meta.env.MODE === 'landing' ? null : parseApprovalRoute(window.location.hash)

@@ -74,8 +74,12 @@ function App() {
     if (focus && location.pathname !== "/ajustes") history.pushState({ ajustes: true }, "", "/ajustes");
   };
   const closeSettings = () => {
-    if (location.pathname === "/ajustes") history.back();
-    else setSettingsFocusRaw(null);
+    // Back only when this app pushed /ajustes; opened directly (or reloaded), replace it.
+    if (location.pathname === "/ajustes" && (history.state as { ajustes?: boolean } | null)?.ajustes) history.back();
+    else {
+      if (location.pathname === "/ajustes") history.replaceState(null, "", "/");
+      setSettingsFocusRaw(null);
+    }
   };
   useEffect(() => {
     const onPop = () => setSettingsFocusRaw(location.pathname === "/ajustes" ? (settingsFocusRef.current ?? "clauses") : null);
@@ -609,7 +613,7 @@ function App() {
                   <p>
                     {agentKey.state.status === "loading"
                       ? "Cargando la llave del agente…"
-                      : "Este navegador no tiene la llave del agente. Las reglas y el historial se leen igual de la cadena."}
+                      : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
                   </p>
                 </div>
               </div>
