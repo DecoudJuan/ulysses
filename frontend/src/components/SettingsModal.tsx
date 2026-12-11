@@ -181,11 +181,13 @@ export function SettingsModal({
   // When the modal opened: the checks against the clock use it.
   const [now] = useState(() => Date.now());
   const [pendingMerchants, setPendingMerchants] = useState<
-    { address: string; name: string }[]
+    { address: string; name: string; cap: string }[]
   >([]);
   const [removedMerchants, setRemovedMerchants] = useState<string[]>([]);
   const [addrDraft, setAddrDraft] = useState("");
   const [nameDraft, setNameDraft] = useState("");
+  // The new merchant's own cap per period, in whole tADA; empty = the period cap.
+  const [capDraft, setCapDraft] = useState("");
   const [addrError, setAddrError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [signing, setSigning] = useState(false);
@@ -434,10 +436,11 @@ export function SettingsModal({
     }
     setPendingMerchants((prev) => [
       ...prev,
-      { address: result.normalized, name: nameResult.normalized },
+      { address: result.normalized, name: nameResult.normalized, cap: capDraft.trim() },
     ]);
     setAddrDraft("");
     setNameDraft("");
+    setCapDraft("");
     setAddrError(null);
   }
 
@@ -472,7 +475,18 @@ export function SettingsModal({
         to = withApprovalThreshold(to, pendingApproval);
       if (pendingPaymentCap !== undefined)
         to = withPaymentCap(to, pendingPaymentCap);
-      if (merchantCapsChanged && pendingMerchantCaps)
+      // A new merchant with its own cap below the period cap: it joins §9
+      // (with the existing merchants' caps as drafted).
+      const newCaps = pendingMerchants.flatMap((m) =>
+        m.cap && Number(m.cap) < effCap ? [{ merchant: m.address, ada: Number(m.cap) }] : [],
+      );
+      if (newCaps.length) {
+        const draft = pendingMerchantCaps ?? currentMerchantCaps;
+        to = withMerchantCaps(to, [
+          ...wallet!.merchants.flatMap((m) => (draft[m] ? [{ merchant: m, ada: Number(draft[m]) }] : [])),
+          ...newCaps,
+        ]);
+      } else if (merchantCapsChanged && pendingMerchantCaps)
         to = withMerchantCaps(
           to,
           wallet!.merchants.flatMap((m) =>
@@ -601,7 +615,8 @@ export function SettingsModal({
     changes.push(`§2 Quitar ${getMerchantMeta(m)?.name ?? shortAddress(m)}`);
   for (const m of pendingMerchants)
     changes.push(
-      `§2 Agregar ${escapeForDisplay(m.name)} (${shortAddress(m.address)})`,
+      `§2 Agregar ${escapeForDisplay(m.name)} (${shortAddress(m.address)})` +
+        (m.cap && Number(m.cap) < effCap ? `, con tope propio de ${m.cap} tADA por período` : ""),
     );
 
   return (
@@ -902,6 +917,8 @@ export function SettingsModal({
                         </span>
                         <span className="merchant-addr" title={m.address}>
                           {shortAddress(m.address)}
+                          {" · "}
+                          {m.cap && Number(m.cap) < effCap ? `tope ${m.cap} tADA` : "tope general"}
                         </span>
                         <button
                           className="btn-ghost"
@@ -931,10 +948,26 @@ export function SettingsModal({
                       value={nameDraft}
                       onChange={(e) => setNameDraft(e.target.value)}
                     />
+                    <input
+                      type="number"
+                      min={1}
+                      max={effCap}
+                      step={1}
+                      placeholder={`Tope ${effCap}`}
+                      aria-label="Tope propio por período, en tADA"
+                      title="Lo máximo que este comercio puede cobrar por período. Vacío: el tope general."
+                      value={capDraft}
+                      onChange={(e) => setCapDraft(e.target.value)}
+                      className="add-merchant-cap"
+                    />
                     <button
                       className="btn btn-small"
                       onClick={addMerchant}
-                      disabled={!addrDraft.trim()}
+                      disabled={
+                        !addrDraft.trim() ||
+                        (capDraft.trim() !== "" &&
+                          !(Number.isInteger(Number(capDraft)) && Number(capDraft) >= 1 && Number(capDraft) <= effCap))
+                      }
                     >
                       Agregar
                     </button>

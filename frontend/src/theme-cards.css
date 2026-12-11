@@ -1078,3 +1078,55 @@ html[data-backdrop="horizonte"] body::after {
 @media (prefers-reduced-motion: reduce) {
   .app .merchant-sub-thumb { transition: none; }
 }
+
+/* ===== Ajustes: the footer never gets cut; thick scrollbar without arrows ===== */
+.app .modal.settings-modal {
+  display: flex;
+  flex-direction: column;
+}
+.app .modal.settings-modal > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app .modal.settings-modal .tab-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: unset;
+  scrollbar-color: unset;
+  padding-right: 14px;
+}
+.app .modal.settings-modal .modal-foot {
+  flex: 0 0 auto;
+}
+.app .modal.settings-modal .tab-pane::-webkit-scrollbar {
+  width: 18px;
+}
+.app .modal.settings-modal .tab-pane::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+}
+.app .modal.settings-modal .tab-pane::-webkit-scrollbar-thumb {
+  border-width: 4px;
+  min-height: 60px;
+}
+.app .add-merchant-form {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 96px auto;
+}
+.app .add-merchant-cap {
+  width: 100%;
+}
+
+/* A bit more see-through: the white cards let the ocean through. */
+:root .app .glass,
+:root .app .contract-card.glass {
+  background-color: rgb(255 255 255 / 0.86);
+}
+:root .app .history-panel.glass {
+  background-color: rgb(255 255 255 / 0.8);
+}
+:root .app .modal.glass {
+  background-color: #fff;
+}

@@ -160,7 +160,9 @@ export function ClausesTab({
                     {state === "on" ? "Quitar" : "Agregar"}
                   </button>
                 ) : (
-                  <span className="clause-fixed">{r.fixed}</span>
+                  <span className="clause-fixed" title={r.fixed}>
+                    Fija
+                  </span>
                 )}
               </div>
             </li>
