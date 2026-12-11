@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { listboxKey } from "../lib/listboxKey";
 import { ChevronDown, ExternalLink, Search } from "lucide-react";
 import type { HistoryEntry } from "../lib/history";
 import { clauseLabel } from "../lib/clauses";
@@ -213,46 +214,101 @@ function FilterDropdown({
   onChange: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const id = useId();
+  const all = [{ value: "", label: allLabel }, ...options];
+  const selectedIndex = Math.max(0, all.findIndex((o) => o.value === value));
+
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
-  const choose = (v: string) => {
-    onChange(v);
-    setOpen(false);
+
+  // The list takes focus when it opens; aria-activedescendant names the highlighted option.
+  useEffect(() => {
+    if (open) listRef.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [open, active, id]);
+
+  const openAt = (index: number) => {
+    setActive(index);
+    setOpen(true);
   };
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+  const choose = (index: number) => {
+    onChange(all[index].value);
+    close();
+  };
+
+  const onButtonKey = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      openAt(selectedIndex);
+    }
+  };
+  const onListKey = (e: React.KeyboardEvent) => {
+    const next = listboxKey(e.key, active, all.length);
+    if (next === "close") {
+      e.preventDefault();
+      close();
+    } else if (next === "select") {
+      e.preventDefault();
+      choose(active);
+    } else if (next === "tab") {
+      setOpen(false);
+    } else if (typeof next === "number") {
+      e.preventDefault();
+      setActive(next);
+    }
+  };
+
   const current = options.find((o) => o.value === value)?.label;
   return (
     <div className="dd" ref={ref}>
       <button
+        ref={buttonRef}
+        type="button"
         className={`pill-filter dd-trigger${value ? " is-on" : ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        aria-controls={open ? `${id}-list` : undefined}
+        aria-label={current ? `${label}: ${current}` : label}
+        onClick={() => (open ? setOpen(false) : openAt(selectedIndex))}
+        onKeyDown={onButtonKey}
       >
         {current ?? label}
         <ChevronDown size={13} strokeWidth={2} aria-hidden="true" className={open ? "dd-chev is-open" : "dd-chev"} />
       </button>
       {open && (
-        <ul className="dd-menu" role="listbox" aria-label={label}>
-          <li role="option" aria-selected={value === ""} className={value === "" ? "is-sel" : ""} onClick={() => choose("")}>
-            {allLabel}
-          </li>
-          {options.map((o) => (
+        <ul
+          ref={listRef}
+          id={`${id}-list`}
+          className="dd-menu"
+          role="listbox"
+          aria-label={label}
+          tabIndex={-1}
+          aria-activedescendant={`${id}-opt-${active}`}
+          onKeyDown={onListKey}
+        >
+          {all.map((o, i) => (
             <li
-              key={o.value}
+              key={o.value || "__all"}
+              id={`${id}-opt-${i}`}
               role="option"
               aria-selected={value === o.value}
-              className={value === o.value ? "is-sel" : ""}
-              onClick={() => choose(o.value)}
+              className={[value === o.value ? "is-sel" : "", i === active ? "is-active" : ""].join(" ").trim()}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => choose(i)}
             >
               {o.label}
             </li>
