@@ -26,7 +26,8 @@ import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
-import { buildBigPayment, runPayment, trackConfirmation, type ToolExecutionContext } from "./agent/executeUlyssesTool";
+import { approveQueuedPayment, rejectQueuedPayment } from "./agent/approvalActions";
+import { runPayment, trackConfirmation, type ToolExecutionContext } from "./agent/executeUlyssesTool";
 import type { AgentState } from "./components/AgentDotMatrix";
 import type { ReactNode } from "react";
 
@@ -214,7 +215,9 @@ function App() {
       agentKeyHash: agentKey.state.keyHash,
       agentAddress: agentKey.state.address,
       onWalletChange: setWallet,
-      onApprovalNeeded: () => {},
+      // Only used by runAttackerPayment below, which calls runPayment
+      // directly and never goes through payWithGuards's approval gate.
+      onApprovalNeeded: () => "",
       onHistoryChange: () => setHistoryVersion((v) => v + 1),
       onClauseTriggered: triggerClause,
       onPaymentPhaseChange: setPaymentInFlight,
@@ -263,81 +266,51 @@ function App() {
   }
 
   async function approveRequest(req: ApprovalRequest) {
-    if (!ulyssesCtx || !record) return;
-
-            if (agentKey.state.status !== "ready" || laceState.status !== "connected") return;
-            try {
-              const built = await buildBigPayment(
-                {
-                  ulyssesCtx,
-                  record,
-                  wallet,
-                  agentWallet: agentKey.state.wallet,
-                  agentKeyHash: agentKey.state.keyHash,
-                  agentAddress: agentKey.state.address,
-                  onWalletChange: setWallet,
-                  onApprovalNeeded: () => {},
-                  onClauseTriggered: triggerClause,
-                },
-                { to: req.to, lovelace: req.lovelace, ownerAddress: laceState.address },
-              );
-              if (built.missing.length > 0) {
-                const cosigned = await laceState.wallet.signTx(built.partialTx, true);
-                const txHash = await agentKey.state.wallet.submitTx(cosigned);
-                appendHistory({
-                  id: txHash,
-                  at: Date.now(),
-                  kind: "accepted",
-                  to: req.to,
-                  lovelace: req.lovelace,
-                  txHash,
-                  confirmation: "sent",
-                });
-                trackConfirmation(
-                  { ulyssesCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
-                  txHash,
-                );
-              } else {
-                await built.submit();
-                appendHistory({
-                  id: built.txHash,
-                  at: Date.now(),
-                  kind: "accepted",
-                  to: req.to,
-                  lovelace: req.lovelace,
-                  txHash: built.txHash,
-                  confirmation: "sent",
-                });
-                trackConfirmation(
-                  { ulyssesCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
-                  built.txHash,
-                );
-              }
-              triggerCelebrate();
-              await refreshWallet();
-            } catch (err) {
-              const clause = err instanceof UlyssesError ? err.reason : "unknown";
-              const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error.";
-              appendHistory({ id: `rej-${Date.now().toString(16)}`, at: Date.now(), kind: "rejected", to: req.to, lovelace: req.lovelace, clause, message });
-              triggerClause(clause);
-            } finally {
-              approvals.resolve(req.id);
-              setHistoryVersion((v) => v + 1);
-            }
-          
+    if (laceState.status !== "connected" || agentKey.state.status !== "ready") return;
+    const walletAddress = record?.scripts.walletAddress as string | undefined;
+    if (!req.tx || !walletAddress) return; // still building (#34) — the card shouldn't be clickable yet
+    try {
+      const txHash = await approveQueuedPayment({
+        tx: req.tx,
+        to: req.to,
+        lovelace: req.lovelace,
+        queueId: req.queueId,
+        walletAddress,
+        ownerWallet: laceState.wallet,
+        submitter: agentKey.state.wallet,
+      });
+      trackConfirmation(
+        {
+          ulyssesCtx: ulyssesCtx!,
+          record: record!,
+          wallet,
+          agentWallet: agentKey.state.wallet,
+          agentKeyHash: agentKey.state.keyHash,
+          agentAddress: agentKey.state.address,
+          onWalletChange: setWallet,
+          onApprovalNeeded: () => "",
+          onHistoryChange: () => setHistoryVersion((v) => v + 1),
+        },
+        txHash,
+      );
+      triggerCelebrate();
+      await refreshWallet();
+    } catch (err) {
+      const clause = err instanceof UlyssesError ? err.reason : "unknown";
+      const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error.";
+      appendHistory({ id: `rej-${Date.now().toString(16)}`, at: Date.now(), kind: "rejected", to: req.to, lovelace: req.lovelace, clause, message });
+      triggerClause(clause);
+    } finally {
+      approvals.resolve(req.id);
+      setHistoryVersion((v) => v + 1);
+    }
   }
 
-  function rejectRequest(req: ApprovalRequest) {
-            appendHistory({
-              id: `rejowner-${Date.now().toString(16)}`,
-              at: Date.now(),
-              kind: "rejected-by-owner",
-              to: req.to,
-              lovelace: req.lovelace,
-            });
-            approvals.resolve(req.id);
-            setHistoryVersion((v) => v + 1);
-          
+  async function rejectRequest(req: ApprovalRequest) {
+    const walletAddress = record?.scripts.walletAddress as string | undefined;
+    await rejectQueuedPayment({ to: req.to, lovelace: req.lovelace, queueId: req.queueId, walletAddress: walletAddress ?? "" });
+    approvals.resolve(req.id);
+    setHistoryVersion((v) => v + 1);
   }
 
   const loadingWallet = ulyssesCtx !== null && agentAddress !== null && wallet === null && !walletError;
@@ -375,10 +348,16 @@ function App() {
           <button
             className="btn btn-small btn-primary"
             onClick={() => approveRequest(approvals.queue[0])}
-            disabled={!isOwner}
-            title={isOwner ? undefined : "Conectá Lace como dueño para aprobar"}
+            disabled={!isOwner || !approvals.queue[0].tx}
+            title={
+              !isOwner
+                ? "Conectá Lace como dueño para aprobar"
+                : !approvals.queue[0].tx
+                  ? "Preparando la transacción…"
+                  : undefined
+            }
           >
-            Aprobar con Lace
+            {approvals.queue[0].tx ? "Aprobar con Lace" : "Preparando…"}
           </button>
         </div>
       </div>

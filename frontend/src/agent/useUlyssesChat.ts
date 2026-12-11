@@ -44,6 +44,7 @@ export function useUlyssesChat(ctx: {
           onPaymentPhaseChange: ctx.onPaymentPhaseChange,
           onPaymentSucceeded: ctx.onPaymentSucceeded,
           isApprovalPendingOrRecent: ctx.approvals.isPendingOrRecent,
+          updateApprovalTx: ctx.approvals.updateRequest,
         },
       );
       if (result.errorText !== undefined) {

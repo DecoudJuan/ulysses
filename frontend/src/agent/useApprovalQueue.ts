@@ -5,6 +5,10 @@ export interface ApprovalRequest {
   to: string;
   lovelace: bigint;
   toolCallId: string;
+  /** The agent-signed transaction, set once it's built (see #34's approval page). */
+  tx?: string;
+  /** The server queue's id for this request, if it was posted there. */
+  queueId?: string;
 }
 
 // #39.1: once a payment is pending (or just resolved), the model can still
@@ -18,7 +22,13 @@ export function useApprovalQueue() {
   const resolvedAt = useRef<Map<string, number>>(new Map());
 
   const request = useCallback((req: Omit<ApprovalRequest, "id">) => {
-    setQueue((prev) => [...prev, { ...req, id: `${req.toolCallId}-${Date.now()}` }]);
+    const id = `${req.toolCallId}-${Date.now()}`;
+    setQueue((prev) => [...prev, { ...req, id }]);
+    return id;
+  }, []);
+
+  const updateRequest = useCallback((id: string, patch: Partial<Pick<ApprovalRequest, "tx" | "queueId">>) => {
+    setQueue((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }, []);
 
   const resolve = useCallback((id: string) => {
@@ -44,5 +54,5 @@ export function useApprovalQueue() {
     [queue],
   );
 
-  return { queue, request, resolve, isPendingOrRecent };
+  return { queue, request, updateRequest, resolve, isPendingOrRecent };
 }

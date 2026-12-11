@@ -1,10 +1,11 @@
-import { CachedFetcher, deserializeAddress, type MeshWallet } from "@meshsdk/core";
+import { CachedFetcher, type MeshWallet } from "@meshsdk/core";
 import {
   activeRules,
   buildPay,
   fetchPaid,
   UlyssesError,
   precheckPayment,
+  queueClient,
   readWallet,
   x402Network,
   type PaymentRequirements,
@@ -26,7 +27,7 @@ import { beginPay, checkPayGuard, endPay } from "./payGuard";
 // instead, same override pattern as off-chain's ULYSSES_SERVICES_URL.
 const DEFAULT_SERVICES_URL = "https://ulysses-services.decoudjuanmanuel1.workers.dev";
 
-function servicesBaseUrl(): string {
+export function servicesBaseUrl(): string {
   const configured = (import.meta.env.VITE_SERVICES_URL ?? "").trim();
   return (configured || DEFAULT_SERVICES_URL).replace(/\/+$/, "");
 }
@@ -45,12 +46,17 @@ export interface ToolExecutionContext {
   agentKeyHash: string;
   agentAddress: string;
   onWalletChange: (wallet: WalletState) => void;
-  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => void;
+  // Returns the queue entry's id, so the caller can later attach the built
+  // tx (#34) or check whether it's still pending/was just resolved (#39.1).
+  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => string;
   onHistoryChange?: () => void;
   onClauseTriggered?: (clause: UlyssesFailure) => void;
   // #39.1: a payment to the same destination/amount is already pending the
   // owner's decision, or was resolved moments ago — don't build a second tx.
   isApprovalPendingOrRecent?: (to: string, lovelace: bigint) => boolean;
+  // #34: attach the agent-signed tx (and the server queue's id, if posted)
+  // to the pending-approval entry once it's built.
+  updateApprovalTx?: (id: string, patch: { tx?: string; queueId?: string }) => void;
   // Drives the agent dot-matrix's "pagando" state — true for the span of a
   // real build+sign+submit, never set for a precheck-only rejection (no
   // payment was ever in flight for those).
@@ -155,13 +161,7 @@ async function payWithGuards(
 
   const reason = precheckPayment(wallet, { to, lovelace, agentAddress: ctx.agentAddress });
   if (reason === "approval") {
-    ctx.onApprovalNeeded({ to, lovelace, toolCallId });
-    return {
-      output: {
-        status: "pending_approval",
-        message: PENDING_APPROVAL_MESSAGE,
-      },
-    };
+    return requestApproval(to, lovelace, ctx, toolCallId);
   }
   if (reason !== null) {
     return reject(ctx, reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[reason]);
@@ -169,6 +169,39 @@ async function payWithGuards(
 
   await settleChain(ctx);
   return runPayment(to, lovelace, ctx);
+}
+
+// #34: build and agent-sign the big payment as soon as it's known to need
+// the owner, not lazily when they click approve — that's what lets a
+// standalone approval page (opened later, maybe elsewhere) show and sign a
+// transaction that already exists, instead of asking the agent to build one
+// on demand. Posted to the real queue when reachable; always kept in the
+// in-tab queue too, so the inline approval card keeps working offline.
+async function requestApproval(
+  to: string,
+  lovelace: bigint,
+  ctx: ToolExecutionContext,
+  toolCallId: string,
+): Promise<ToolExecutionResult> {
+  const id = ctx.onApprovalNeeded({ to, lovelace, toolCallId });
+  try {
+    const built = await buildBigPayment(ctx, { to, lovelace, ownerKeyHashes: ctx.record.deployment.owners });
+    ctx.updateApprovalTx?.(id, { tx: built.partialTx });
+    try {
+      const walletAddress = ctx.record.scripts.walletAddress as string;
+      const queued = await queueClient(servicesBaseUrl()).postRequest({
+        wallet: walletAddress,
+        tx: built.partialTx,
+        note: `El agente pide pagar ${lovelace} lovelace a ${to}.`,
+      });
+      ctx.updateApprovalTx?.(id, { queueId: queued.id });
+    } catch (err) {
+      console.error("ulysses: could not post the approval request to the queue:", err);
+    }
+  } catch (err) {
+    console.error("ulysses: could not build the pending big payment:", err);
+  }
+  return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
 }
 
 // clima-api and datos-api are real x402 endpoints on the deployed services
@@ -454,22 +487,26 @@ export async function runPayment(
   }
 }
 
-/** Build, agent-sign and return a big payment pending the owner's co-signature. */
+/**
+ * Build, agent-sign and return a big payment pending the owner's
+ * co-signature. Takes owner key hashes, not a connected wallet's address:
+ * built as soon as approval is needed (#34), which may be before any owner
+ * is connected in this tab at all.
+ */
 export async function buildBigPayment(
   ctx: ToolExecutionContext,
-  p: { to: string; lovelace: bigint; ownerAddress: string },
+  p: { to: string; lovelace: bigint; ownerKeyHashes: string[] },
 ) {
   // Always fresh here, not rulesFor(ctx): rules may have changed in the time
   // between the agent proposing this and the owner clicking approve.
   const rules = await activeRules(ctx.ulyssesCtx);
-  const ownerKeyHash = deserializeAddress(p.ownerAddress).pubKeyHash;
   const built = await buildPay(ctx.ulyssesCtx, {
     agent: ctx.agentWallet,
     agentKeyHash: ctx.agentKeyHash,
     rules,
     to: p.to,
     lovelace: p.lovelace,
-    extraSigners: [ownerKeyHash],
+    extraSigners: p.ownerKeyHashes,
   });
   await built.sign();
   return built;

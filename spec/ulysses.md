@@ -350,6 +350,15 @@ that signed it, so the app shows only what the wallet's agent key sent. The
 approval link also carries the whole transaction in the URL fragment, so the
 app can show what it does without the queue.
 
+The web app's own `#/approve/<id>` page (`frontend/src/components/ApprovalPage.tsx`)
+is one such consumer: it fetches the queued request (or decodes the URL
+fragment directly), decodes the transaction itself with `viewTx` and shows
+only what that decoding finds — never the agent's `note`, which is rendered
+apart and labelled unverified — before letting the owner co-sign it with
+Lace. It does not yet decode a rule-change transaction's datum, only a plain
+payment's outputs; nothing in this app currently queues a rule change, so
+that gap has no live path today.
+
 ### 9d. A prompt injection, answered in layers
 1. **Data, not orders.** What a service answers reaches the model framed as
    third-party data, with invisible characters removed, and cut.

@@ -1,19 +1,27 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { parseApprovalRoute } from './components/approvalRoute.ts'
 
 const App = lazy(() => import('./App.tsx'))
 const Landing = lazy(() => import('./Landing.tsx').then((m) => ({ default: m.Landing })))
 const LegalPage = lazy(() => import('./LegalPage.tsx').then((m) => ({ default: m.LegalPage })))
+const ApprovalPage = lazy(() => import('./components/ApprovalPage.tsx').then((m) => ({ default: m.ApprovalPage })))
 
 // The public build (`--mode landing`) serves the landing and the legal pages;
-// the demo build serves the wallet app on every path.
+// the demo build serves the wallet app on every path, except a pending-
+// approval link (#34), which opens its own page instead of App — decided
+// once here so App's own hooks (Lace, the agent key, the chat…) never run
+// on a page whose only job is to decode and co-sign one transaction.
 const path = location.pathname.replace(/\/+$/, '') || '/'
 const LEGAL = ['/privacidad', '/terminos', '/cookies']
+const approvalRoute = import.meta.env.MODE === 'landing' ? null : parseApprovalRoute(window.location.hash)
 
 const view =
   import.meta.env.MODE === 'landing' ? (
     LEGAL.includes(path) ? <LegalPage slug={path.slice(1)} /> : <Landing />
+  ) : approvalRoute ? (
+    <ApprovalPage route={approvalRoute} />
   ) : (
     <App />
   )
