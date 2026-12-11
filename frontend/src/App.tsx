@@ -387,7 +387,7 @@ function App() {
   return (
     <div className="app">
       <header className="app-header glass">
-        <a className="brand" href="/" title="Inicio">
+        <a className="brand" href="https://ulysses-wallet.pages.dev/" title="Inicio">
           <img className="brand-logo" src="/brand/ulysses-256.png" alt="" width={44} height={44} />
           <div>
             <h1>Ulysses</h1>
