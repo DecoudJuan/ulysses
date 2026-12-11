@@ -24,7 +24,7 @@ const TILT: Record<AgentState, string> = {
 export function AgentTarjeta({
   state,
   last4,
-  capText,
+  capText: _capText,
   clauseN: _clauseN,
 }: {
   state: AgentState;
@@ -91,7 +91,6 @@ export function AgentTarjeta({
         <span className="tarjeta-number">•••• •••• •••• {last4}</span>
         <div className="tarjeta-foot">
           <span>AGENTE</span>
-          <span>{capText}</span>
         </div>
         {state === "pausado" && <div className="tarjeta-frost">Congelada por el dueño</div>}
       </div>

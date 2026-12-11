@@ -124,10 +124,10 @@ function reject(
  */
 async function settleChain(ctx: ToolExecutionContext): Promise<void> {
   const pending = loadHistory().find(
-    (e) => e.kind === "accepted" && e.confirmation === "sent" && Date.now() - e.at < 5 * 60_000,
+    (e) => e.kind === "accepted" && e.confirmation === "sent" && Date.now() - e.at < 3 * 60_000,
   );
   if (pending && pending.kind === "accepted") {
-    await waitForTxConfirmation(ctx.ulyssesCtx.provider, pending.txHash, 90_000).catch(() => false);
+    await waitForTxConfirmation(ctx.ulyssesCtx.provider, pending.txHash, 45_000).catch(() => false);
   }
   CachedFetcher.wrap(ctx.ulyssesCtx.provider).clearVolatile();
 }
@@ -219,6 +219,26 @@ async function payServiceViaX402(
         ? `${CLAUSE_PRECHECK_MESSAGES.unknown} Detalle: ${result.detail}`
         : CLAUSE_PRECHECK_MESSAGES[result.reason];
     return reject(ctx, result.reason, to, lovelace, why);
+  }
+
+  // The service answered that the network refused the transaction (or never
+  // got a usable one): nothing was charged, so this is a refusal, not a payment
+  // to wait for. Waiting would hang the next payment on a tx that never lands.
+  if (result.outcome === "unsettled" && /did not accept|readable Cardano|does not pay this service|used already/i.test(result.body)) {
+    let why = result.body;
+    try {
+      const parsed = JSON.parse(result.body) as { error?: string };
+      if (parsed.error) why = parsed.error;
+    } catch {
+      // plain text body
+    }
+    return reject(
+      ctx,
+      "unknown",
+      result.payTo,
+      result.lovelace,
+      `La red no aceptó el pago y no se cobró nada. Probá de nuevo en unos segundos. Detalle: ${why.slice(0, 220)}`,
+    );
   }
 
   if (result.outcome === "paid" || result.outcome === "unsettled") {
