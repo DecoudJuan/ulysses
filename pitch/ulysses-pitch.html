@@ -412,8 +412,8 @@ aside.note { display: none; }
     <p class="kicker">Built with cardano-init and the contracts-library</p>
     <h2 class="h2">We reused what exists and wrote only what was missing.</h2>
     <div class="plans" style="--n: 3; margin-top: 40px">
-      <div class="plan" data-step="1"><div class="name">Reused, as is</div><ul><li>Smart wallet, M-of-N owners</li><li>Two Settings instances</li><li>Spending period limit</li><li>no_hidden_outflows guard</li></ul></div>
-      <div class="plan featured" data-step="2" data-fx="pop"><span class="tag">New</span><div class="name">Six validators</div><ul><li>Merchants only, admin menu</li><li>Factory limits, protocol fee</li><li>Big payment approval</li><li>Owner-only deposits</li></ul></div>
+      <div class="plan" data-step="1"><div class="name">Reused, as is</div><ul><li>Smart wallet, M-of-N owners</li><li>Two Settings instances</li><li>Period and per-payment limits</li><li>no_hidden_outflows guard</li></ul></div>
+      <div class="plan featured" data-step="2" data-fx="pop"><span class="tag">New</span><div class="name">Seven validators</div><ul><li>Merchants only, admin menu</li><li>Per-merchant caps</li><li>Factory limits, protocol fee</li><li>Big payment approval</li><li>Owner-only deposits</li></ul></div>
       <div class="plan" data-step="3"><div class="name">Live on preprod</div><ul><li>MCP server on npm</li><li>x402 on Cardano</li><li>Web app with Lace</li><li>Owner approval queue</li></ul></div>
     </div>
     <aside class="note">npx -y ulysses-wallet gives any MCP agent (Claude, Cursor, others) a wallet with rules. The x402 scheme for Cardano is in docs/x402-cardano.md.</aside>
@@ -422,10 +422,10 @@ aside.note { display: none; }
   <!-- 8 · Proof -->
   <section class="scene" id="s8" data-x="2500" data-y="3400">
     <p class="kicker">Proof, not adjectives</p>
-    <h2 class="h2">Each of the 37 attacks in the spec has a test that shows it fails.</h2>
+    <h2 class="h2">Each of the 43 attacks in the spec has a test that shows it fails.</h2>
     <div class="metrics" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px; margin-top: 56px">
-      <div data-step="1"><div class="big" data-count="37">37</div><div class="sub">attacks in the spec, each mapped to a test</div></div>
-      <div data-step="2"><div class="big" data-count="178">178</div><div class="sub">Aiken checks, property tests included</div></div>
+      <div data-step="1"><div class="big" data-count="43">43</div><div class="sub">attacks in the spec, each mapped to a test</div></div>
+      <div data-step="2"><div class="big" data-count="97">97</div><div class="sub">Aiken tests of our own, property tests included</div></div>
       <div data-step="3"><div class="big" data-count="2">2</div><div class="sub">end-to-end tests on a devnet, one drives the MCP server through an injection</div></div>
       <div data-step="4" data-fx="pop"><div class="big accent">Live</div><div class="sub">payments, a refused attack and Lace approvals on preprod</div></div>
     </div>
@@ -490,7 +490,7 @@ aside.note { display: none; }
   <!-- 13 · Close -->
   <section class="scene no-foot" id="s13" data-in="morph" data-x="2500" data-y="5000">
     <h1 class="h1"><span data-morph="dot" style="display: inline-block; width: 70px; height: 70px; border-radius: 50%; background: var(--accent); margin-right: 24px"></span>The agent hears the sirens. The contract holds.</h1>
-    <p class="lead">Next: audit the six validators, ship to mainnet, onboard the first agent platform.</p>
+    <p class="lead">Next: audit the seven validators, ship to mainnet, onboard the first agent platform.</p>
     <p class="assume">Ask: the Cardano Foundation &ldquo;$5,000 to ship&rdquo; and alwaystrue&#39;s mainnet support.</p>
     <div class="contacts"><a href="https://github.com/DecoudJuan/ulysses">github.com/DecoudJuan/ulysses</a><a class="alt" href="https://www.npmjs.com/package/ulysses-wallet">npx -y ulysses-wallet</a></div>
     <aside class="note">Ask: the Cardano Foundation "$5,000 to ship" and alwaystrue's mainnet support.</aside>

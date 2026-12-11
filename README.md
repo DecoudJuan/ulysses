@@ -44,7 +44,7 @@ Built for the Cardano DevX Hackathon 2026 with
 
 | Part | State |
 |---|---|
-| Validators (`merchant_only`, `ulysses_admin`, `ulysses_limits`, `protocol_fee`, `big_payment_approval`, `owner_deposit`) | done, unit and property tests |
+| Validators (`merchant_only`, `ulysses_admin`, `ulysses_limits`, `protocol_fee`, `big_payment_approval`, `owner_deposit`, `merchant_cap`) | done, unit and property tests |
 | Off-chain builders (create, pay, change rules, freeze, close, deposit) | done |
 | End-to-end test on a Yaci devnet (every attack in the spec) | passing |
 | Deploy on preprod | done (below) |
