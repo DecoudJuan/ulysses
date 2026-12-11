@@ -31,6 +31,9 @@ import { CLAUSES } from "./lib/clauses";
 import { ContractCard, type EditSection } from "./components/ContractCard";
 import { DebugPanel } from "./components/DebugPanel";
 import { HistoryColumn } from "./components/HistoryColumn";
+import { OwnWalletsBar } from "./components/OwnWalletsBar";
+import { useOwnWallets } from "./ulysses/useOwnWallets";
+import { walletFromPath } from "./ulysses/registry";
 import { SettingsModal } from "./components/SettingsModal";
 import { FreezeToggle } from "./components/FreezeToggle";
 import type { AttackKind } from "./components/DebugPanel";
@@ -64,6 +67,9 @@ function App() {
   const approvals = useApprovalQueue();
   const [deploymentLoad, setDeploymentLoad] = useState<DeploymentLoadResult | null>(null);
   const [record, setRecord] = useState<DeploymentRecord | null>(null);
+  // The demo every visitor sees, and the owner's own wallet when one is open (/w/<address>).
+  const [demoRecord, setDemoRecord] = useState<DeploymentRecord | null>(null);
+  const [requestedWallet, setRequestedWallet] = useState(() => walletFromPath(location.pathname));
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
@@ -178,7 +184,8 @@ function App() {
     loadDemoDeployment().then((result) => {
       setDeploymentLoad(result);
       if (result.status === "ok") {
-        setRecord(result.record);
+        setDemoRecord(result.record);
+        setRecord((prev) => prev ?? result.record);
         seedMerchantMetaFromRecord(result.record.merchants);
       }
     });
@@ -284,6 +291,47 @@ function App() {
       : null;
 
   const isOwner = ownerKeyHash !== null && record !== null && record.deployment.owners.includes(ownerKeyHash);
+
+  // The owner's own wallets: registered by `ulysses-wallet create`, checked on chain.
+  const own = useOwnWallets(laceState.status === "connected" ? laceState.address : null);
+  const ownWallets = own.state.status === "ready" ? own.state.wallets : null;
+  const viewingOwn = record !== null && !!ownWallets?.includes(record);
+  function showRecord(next: DeploymentRecord) {
+    setWallet(null);
+    setWalletError(null);
+    setRecord(next);
+    seedMerchantMetaFromRecord(next.merchants);
+  }
+  function openOwnWallet(next: DeploymentRecord) {
+    const address = String(next.scripts.walletAddress);
+    if (location.pathname !== `/w/${address}`) history.pushState(null, "", `/w/${address}`);
+    setRequestedWallet(address);
+    showRecord(next);
+  }
+  function openDemo() {
+    if (!demoRecord) return;
+    if (location.pathname !== "/") history.pushState(null, "", "/");
+    setRequestedWallet(null);
+    showRecord(demoRecord);
+  }
+  useEffect(() => {
+    const onPop = () => setRequestedWallet(walletFromPath(location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  // A /w/<address> URL (or the back button) opens that wallet once it verifies; "/" goes back to the demo.
+  useEffect(() => {
+    if (requestedWallet && ownWallets) {
+      const found = ownWallets.find((w) => w.scripts.walletAddress === requestedWallet);
+      if (found && found !== record) showRecord(found);
+    } else if (!requestedWallet && location.pathname === "/" && viewingOwn && demoRecord) {
+      showRecord(demoRecord);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownWallets, requestedWallet]);
+  // The agent of an own wallet runs in the owner's MCP client, not in this browser.
+  const browserAgentPays =
+    agentKey.state.status === "ready" && (!viewingOwn || agentKey.state.keyHash === record?.deployment.agentKeyHash);
   // Opened straight at /ajustes (a reload): show it once the owner is known.
   useEffect(() => {
     if (location.pathname === "/ajustes" && isOwner && !settingsFocusRef.current) setSettingsFocusRaw("clauses");
@@ -589,6 +637,14 @@ function App() {
 
       <div className="notices">
         <DeploymentBanner load={deploymentLoad} />
+        <OwnWalletsBar
+          laceConnected={laceState.status === "connected"}
+          own={own.state}
+          viewing={viewingOwn ? record : null}
+          requested={viewingOwn ? null : requestedWallet}
+          onOpen={openOwnWallet}
+          onDemo={openDemo}
+        />
         {selfFreeze && (
           <div className="notice notice-error">
             El agente se congeló a sí mismo: intentó pagar una dirección que apareció en datos de {selfFreeze.taint.source},
@@ -636,7 +692,13 @@ function App() {
               agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null}
               look={prefs.agent}
               walletAddress={(record.scripts.walletAddress as string | undefined) ?? ""}
-              perLabel={record.deployment.intervalMs === 3_600_000 ? "por hora" : "por período"}
+              perLabel={
+                record.deployment.intervalMs === 3_600_000
+                  ? "por hora"
+                  : record.deployment.intervalMs === 86_400_000
+                    ? "por día"
+                    : "por período"
+              }
               clauseN={activeClause ? CLAUSES.find((c) => c.clause === activeClause)?.number : undefined}
             />
             <ContractCard
@@ -649,7 +711,7 @@ function App() {
               onOpenSettings={() => setSettingsFocus("clauses")}
             />
           </div>
-          {agentKey.state.status === "ready" ? (
+          {agentKey.state.status === "ready" && browserAgentPays ? (
             <ChatSection
               ulyssesCtx={ulyssesCtx}
               record={record}
@@ -671,9 +733,11 @@ function App() {
               <div className="chat-log">
                 <div className="log-empty">
                   <p>
-                    {agentKey.state.status === "loading"
-                      ? "Cargando la llave del agente…"
-                      : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
+                    {viewingOwn
+                      ? "El agente de esta wallet corre en tu computadora, con el servidor MCP (npx ulysses-wallet). Pedile los pagos desde tu cliente: Claude, Cursor u otro. Los pagos que necesiten tu firma llegan como un link para aprobar."
+                      : agentKey.state.status === "loading"
+                        ? "Cargando la llave del agente…"
+                        : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
                   </p>
                 </div>
               </div>

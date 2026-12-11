@@ -86,6 +86,12 @@ export interface DeploymentRecord {
   scripts: Record<string, unknown>;
 }
 
+/** A record from elsewhere (the wallet registry), checked against the same schema. Null if it does not fit. */
+export function parseDeploymentRecord(json: unknown): DeploymentRecord | null {
+  const parsed = deploymentRecordSchema.safeParse(json);
+  return parsed.success ? (parsed.data as DeploymentRecord) : null;
+}
+
 export type DeploymentLoadResult =
   | { status: "ok"; record: DeploymentRecord }
   | { status: "missing" }

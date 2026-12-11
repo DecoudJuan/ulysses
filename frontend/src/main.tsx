@@ -7,6 +7,7 @@ const App = lazy(() => import('./App.tsx'))
 const Landing = lazy(() => import('./Landing.tsx').then((m) => ({ default: m.Landing })))
 const LegalPage = lazy(() => import('./LegalPage.tsx').then((m) => ({ default: m.LegalPage })))
 const ApprovalPage = lazy(() => import('./components/ApprovalPage.tsx').then((m) => ({ default: m.ApprovalPage })))
+const CreatePage = lazy(() => import('./create/CreatePage.tsx').then((m) => ({ default: m.CreatePage })))
 
 // The public build (`--mode landing`) serves the landing and the legal pages;
 // the demo build serves the wallet app on every path, except a pending-
@@ -29,6 +30,8 @@ const view =
     LEGAL.includes(path) ? <LegalPage slug={path.slice(1)} /> : <Landing />
   ) : approvalRoute ? (
     <ApprovalPage route={approvalRoute} />
+  ) : path === '/crear' ? (
+    <CreatePage />
   ) : (
     <App />
   )
