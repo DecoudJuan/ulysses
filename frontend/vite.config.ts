@@ -7,23 +7,24 @@ import { ulyssesChainProxyDevPlugin } from './vite.chainProxyPlugin.js'
 
 const SITE = 'https://ulysses-wallet.pages.dev'
 const DESCRIPTION =
-  'Ulysses es una wallet para agentes de IA en Cardano: el agente paga solo y un contrato en la cadena le pone los límites. Topes, comercios permitidos y tu firma para pagos grandes.'
+  'Ulysses is a wallet for AI agents on Cardano: the agent pays on its own and an on-chain contract sets its limits. Spending caps, allowed merchants and your signature for large payments.'
 
-const LANDING_HEAD = `<title>Ulysses · El contrato que tu agente no puede romper</title>
+const LANDING_HEAD = `<title>Ulysses · The contract your agent cannot break</title>
     <meta name="description" content="${DESCRIPTION}" />
     <link rel="canonical" href="${SITE}/" />
     <meta name="theme-color" content="#031a28" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ulysses" />
-    <meta property="og:locale" content="es_AR" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="es_AR" />
     <meta property="og:url" content="${SITE}/" />
-    <meta property="og:title" content="Ulysses · Tu agente paga solo. El contrato le pone los límites." />
+    <meta property="og:title" content="Ulysses · Your agent pays on its own. The contract sets the limits." />
     <meta property="og:description" content="${DESCRIPTION}" />
     <meta property="og:image" content="${SITE}/landing/hero.jpg" />
     <meta property="og:image:width" content="1344" />
     <meta property="og:image:height" content="756" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Ulysses · El contrato que tu agente no puede romper" />
+    <meta name="twitter:title" content="Ulysses · The contract your agent cannot break" />
     <meta name="twitter:description" content="${DESCRIPTION}" />
     <meta name="twitter:image" content="${SITE}/landing/hero.jpg" />
     <script type="application/ld+json">${JSON.stringify({
@@ -71,7 +72,7 @@ export default defineConfig(({ mode }) => {
         name: 'ulysses-head',
         transformIndexHtml(html: string) {
           return html
-            .replace('<html lang="en">', '<html lang="es">')
+            .replace('<html lang="en">', landing ? '<html lang="en">' : '<html lang="es">')
             .replace('<title>Ulysses</title>', landing ? LANDING_HEAD : DEMO_HEAD)
         },
       },

@@ -13,6 +13,9 @@ const ApprovalPage = lazy(() => import('./components/ApprovalPage.tsx').then((m)
 // approval link (#34), which opens its own page instead of App — decided
 // once here so App's own hooks (Lace, the agent key, the chat…) never run
 // on a page whose only job is to decode and co-sign one transaction.
+// Dev only: ?shot fixes the hero height so a tall headless screenshot shows every section.
+if (import.meta.env.DEV && location.search.includes('shot')) document.documentElement.dataset.shot = '1'
+
 const path = location.pathname.replace(/\/+$/, '') || '/'
 const LEGAL = ['/privacidad', '/terminos', '/cookies']
 const approvalRoute = import.meta.env.MODE === 'landing' ? null : parseApprovalRoute(window.location.hash)
