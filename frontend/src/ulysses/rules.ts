@@ -25,9 +25,27 @@ export function withAddedMerchant(current: Rule[], address: string): Rule[] {
   const next = current.map((r): Rule => {
     if (r.kind === "merchants" && r.merchants.length > 0) {
       replaced = true;
+      // No slot on purpose: a rule kept in place cannot change its data, so
+      // a changed list moves to a free slot, which the builder assigns.
       return { kind: "merchants", merchants: [...r.merchants, address] };
     }
     return r;
   });
   return replaced ? next : [...next, { kind: "merchants", merchants: [address] }];
+}
+
+/** Takes a merchant out of the active (non-empty) list; the freeze rule is left alone. */
+export function withoutMerchant(current: Rule[], address: string): Rule[] {
+  return current.map((r): Rule =>
+    r.kind === "merchants" && r.merchants.includes(address)
+      ? // A changed list goes to a free slot (see withAddedMerchant).
+        { kind: "merchants", merchants: r.merchants.filter((m) => m !== address) }
+      : r,
+  );
+}
+
+/** Sets the big-payment threshold (a value from the factory menu), or drops the clause with null. */
+export function withApprovalThreshold(current: Rule[], ada: number | null): Rule[] {
+  const rest = current.filter((r) => r.kind !== "bigPayment");
+  return ada === null ? rest : [...rest, { kind: "bigPayment", thresholdAda: ada }];
 }

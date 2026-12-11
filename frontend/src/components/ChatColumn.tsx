@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { useUlyssesChat } from "../agent/useUlyssesChat";
 import type { HistoryEntry } from "../lib/history";
@@ -9,43 +9,83 @@ import { SuggestionChip } from "./SuggestionChip";
 
 type Chat = ReturnType<typeof useUlyssesChat>;
 
-const SUGGESTIONS = ["¿Cuánto me queda hoy?", "Pagale 1 tADA a clima-api", "Pagale 80 ADA a una dirección random"];
+const SUGGESTIONS = ["¿Cuánto me queda en este período?", "Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"];
+
+/**
+ * The stage, as in the approved prototype: the agent, its conversation and
+ * the contract's rules side by side in one glass panel, with the composer
+ * along the bottom.
+ */
+export function AgentStage({
+  agentState,
+  agentDetail,
+  rules,
+  children,
+}: {
+  agentState: AgentState;
+  agentDetail?: string;
+  rules: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="stage glass" data-column="agente" aria-label="El agente y su contrato">
+      <div className="stage-agent">
+        <AgentDotMatrix state={agentState} detail={agentDetail} />
+      </div>
+      {children}
+      <aside className="stage-rules" data-column="contrato" aria-label="Reglas del contrato">
+        {rules}
+      </aside>
+    </section>
+  );
+}
 
 export function ChatColumn({
   chat,
   history,
   agentState,
   agentDetail,
-  onSuggest,
+  rules,
 }: {
   chat: Chat;
   history: HistoryEntry[];
   agentState: AgentState;
   agentDetail?: string;
-  onSuggest?: (text: string) => void;
+  rules: ReactNode;
 }) {
   const [draft, setDraft] = useState("");
   const busy = chat.status !== "ready";
   const typing = chat.status === "submitted" || chat.status === "streaming";
+  const logRef = useRef<HTMLDivElement>(null);
+
+  // Keep the newest message in view.
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [chat.messages, typing]);
 
   function send(text: string) {
     chat.sendMessage({ text });
   }
 
+  const empty = chat.messages.length === 0;
+
   return (
-    <section className="column chat-column" data-column="agente">
-      <header className="column-header">
-        <h2>Agente</h2>
-      </header>
-
-      <AgentDotMatrix state={agentState} detail={agentDetail} />
-
-      <div className="chat-log">
-        {chat.messages.length === 0 && (
-          <p className="muted small">Pedile algo al agente: por ejemplo "pagale 1 tADA a clima-api".</p>
+    <AgentStage agentState={agentState} agentDetail={agentDetail} rules={rules}>
+      <div className="stage-log" role="log" aria-label="Conversación con el agente" ref={logRef}>
+        {empty && (
+          <div className="log-empty">
+            <p>Pedile algo al agente. Paga solo, dentro de las reglas del contrato.</p>
+            <div className="suggestion-chips">
+              {SUGGESTIONS.map((s) => (
+                <SuggestionChip key={s} text={s} onPick={send} />
+              ))}
+            </div>
+          </div>
         )}
         {chat.messages.map((message) => (
-          <div key={message.id} className={`chat-message chat-message-${message.role}`}>
+          <div key={message.id} className={`chat-message chat-message-${message.role} in`}>
+            <span className="chat-who">{message.role === "user" ? "Vos" : "Agente"}</span>
             {message.parts.map((part, i) => (
               <ChatPart key={i} part={part} history={history} />
             ))}
@@ -55,16 +95,8 @@ export function ChatColumn({
         {chat.error && <p className="notice notice-error">{chat.error.message}</p>}
       </div>
 
-      {onSuggest && (
-        <div className="suggestion-chips">
-          {SUGGESTIONS.map((s) => (
-            <SuggestionChip key={s} text={s} onPick={send} />
-          ))}
-        </div>
-      )}
-
       <form
-        className="chat-input"
+        className="stage-composer"
         onSubmit={(e) => {
           e.preventDefault();
           if (!draft.trim()) return;
@@ -72,18 +104,24 @@ export function ChatColumn({
           setDraft("");
         }}
       >
+        <label htmlFor="agent-input" className="sr-only">
+          Pedile algo al agente
+        </label>
         <input
+          id="agent-input"
+          className="well"
           type="text"
-          placeholder="Escribile al agente…"
+          autoComplete="off"
+          placeholder="Pedile algo al agente…"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           disabled={busy}
         />
-        <button className="btn" type="submit" disabled={busy || !draft.trim()}>
-          {busy ? "Pagando…" : "Enviar"}
+        <button className="btn btn-primary btn-send" type="submit" disabled={busy || !draft.trim()}>
+          {busy ? "Trabajando…" : "Enviar"}
         </button>
       </form>
-    </section>
+    </AgentStage>
   );
 }
 
