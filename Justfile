@@ -78,7 +78,14 @@ frontend-deploy:
     @mkdir -p frontend/public/deployments
     @cp deployments/preprod.json frontend/public/deployments/preprod.json
     @just -f frontend/Justfile build
-    cd frontend && npx wrangler pages deploy dist --project-name ulysses-wallet --branch main
+    cd frontend && npx wrangler pages deploy dist --project-name demo-ulysses-wallet --branch main
+
+# Public site: landing and legal pages, deployed from a folder with no Pages
+# functions, so it gets neither the access gate nor the /api routes.
+landing-deploy:
+    @just -f frontend/Justfile build-landing
+    rm -rf /tmp/ulysses-landing && mkdir -p /tmp/ulysses-landing && cp -r frontend/dist-landing /tmp/ulysses-landing/dist
+    cd /tmp/ulysses-landing && "{{justfile_directory()}}/frontend/node_modules/.bin/wrangler" pages deploy dist --project-name ulysses-wallet --branch main
 
 clean:
     just -f on-chain/Justfile clean
