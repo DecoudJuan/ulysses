@@ -206,7 +206,7 @@ Live, all on preprod:
   code. Judges get the code with the submission; to run it yourself
   with no code, `just frontend`.
 - **Paid services (x402) and request queue:** <https://ulysses-services.decoudjuanmanuel1.workers.dev>
-- **MCP server:** `npx -y ulysses-wallet@0.3.0` ([npm](https://www.npmjs.com/package/ulysses-wallet))
+- **MCP server:** `npx -y ulysses-wallet@0.4.0` ([npm](https://www.npmjs.com/package/ulysses-wallet))
 
 On chain: [a payment made by the MCP server over x402](https://preprod.cardanoscan.io/transaction/d0f02a35464fe7119262dbefaa064e326a8fd5f12c429e815b4bd416d163b518)
 (the agent asked clima-api for the weather, the service answered `402`, the wallet paid 1 tADA plus the protocol
@@ -244,11 +244,11 @@ own agent) a Ulysses wallet to pay from, with its own model. It is an npm packag
 built from [`mcp/`](mcp/) (see its [README](mcp/README.md) for the config file):
 
 ```sh
-npx ulysses-wallet@0.3.0 init     # creates the agent key (a file, mode 600) and prints its address
+npx ulysses-wallet@0.4.0 init     # creates the agent key (a file, mode 600) and prints its address
 ```
 
 ```json
-{ "mcpServers": { "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.3.0"] } } }
+{ "mcpServers": { "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.4.0"] } } }
 ```
 
 Published on npm as [`ulysses-wallet`](https://www.npmjs.com/package/ulysses-wallet), by this repository's own workflow
