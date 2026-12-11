@@ -10,16 +10,27 @@ export type LaceConnectionState =
   | { status: "connected"; address: string; lovelace: bigint; wallet: BrowserWallet };
 
 const PREPROD_NETWORK_ID = 0;
+// Remembered after a successful connect, so a reload reconnects on its own.
+const REMEMBER_KEY = "ulysses.lace.connected";
+
+type Cip30 = { isEnabled?: () => Promise<boolean> };
+function laceProvider(): Cip30 | undefined {
+  return (window as unknown as { cardano?: Record<string, Cip30> }).cardano?.lace;
+}
+
+/** Lace injects window.cardano a moment after the page loads; wait for it briefly. */
+async function waitForLace(ms = 2500): Promise<Cip30 | undefined> {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    const lace = laceProvider();
+    if (lace) return lace;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return laceProvider();
+}
 
 export function useLaceWallet() {
   const [state, setState] = useState<LaceConnectionState>({ status: "idle" });
-
-  useEffect(() => {
-    const installed = BrowserWallet.getInstalledWallets().some(
-      (w) => w.name.toLowerCase() === "lace",
-    );
-    if (!installed) setState({ status: "unavailable" });
-  }, []);
 
   const connect = useCallback(async () => {
     setState({ status: "connecting" });
@@ -34,7 +45,9 @@ export function useLaceWallet() {
       const address = used[0] ?? (await wallet.getUnusedAddresses())[0] ?? "";
       const lovelace = BigInt(await wallet.getLovelace());
       setState({ status: "connected", address, lovelace, wallet });
+      localStorage.setItem(REMEMBER_KEY, "1");
     } catch (err) {
+      localStorage.removeItem(REMEMBER_KEY);
       setState({
         status: "error",
         message: err instanceof Error ? err.message : "No se pudo conectar Lace.",
@@ -42,7 +55,30 @@ export function useLaceWallet() {
     }
   }, []);
 
-  const disconnect = useCallback(() => setState({ status: "idle" }), []);
+  // On load: no Lace at all → "unavailable"; Lace already authorised for this
+  // site and connected before → reconnect without asking again.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const lace = await waitForLace();
+      if (cancelled) return;
+      if (!lace) {
+        setState({ status: "unavailable" });
+        return;
+      }
+      if (localStorage.getItem(REMEMBER_KEY) !== "1") return;
+      const enabled = await lace.isEnabled?.().catch(() => false);
+      if (!cancelled && enabled) await connect();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [connect]);
+
+  const disconnect = useCallback(() => {
+    localStorage.removeItem(REMEMBER_KEY);
+    setState({ status: "idle" });
+  }, []);
 
   return { state, connect, disconnect };
 }
