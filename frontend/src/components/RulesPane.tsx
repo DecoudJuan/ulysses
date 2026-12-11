@@ -5,7 +5,7 @@ import type { ApprovalRequest } from "../agent/useApprovalQueue";
 import { formatAda, formatCountdown, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
 
-export type EditSection = "cap" | "approval" | "merchants";
+export type EditSection = "cap" | "paymentCap" | "approval" | "merchants" | "merchantCaps";
 
 interface Gate {
   n: number;
@@ -67,6 +67,27 @@ function gatesFor(wallet: WalletState, intervalMs: number, ceilingAda: number): 
       param: `Techo de ${ceilingAda} tADA ${per} y cierre sólo a la dirección de recuperación. No los cambia nadie.`,
     },
     { n: 7, clause: "fee", title: "Comisión del protocolo", param: "0,3 % por pago, mínimo 1 tADA, cobrada por el contrato." },
+    {
+      n: 8,
+      clause: "paymentCap",
+      title: wallet.paymentCap !== null ? `Ningún pago de más de ${formatAda(wallet.paymentCap)}` : "Sin tope por pago",
+      param:
+        wallet.paymentCap !== null
+          ? "Aunque quede tope en el período, un solo pago no lo pasa."
+          : "Un solo pago puede usar todo el tope del período.",
+      edit: "paymentCap",
+    },
+    {
+      n: 9,
+      clause: "merchantCap",
+      title: wallet.merchantCaps.length ? `Tope por comercio ${per}` : "Sin tope por comercio",
+      param: wallet.merchantCaps.length
+        ? wallet.merchantCaps
+            .map((c) => `${getMerchantMeta(c.merchant)?.name ?? shortAddress(c.merchant)}: ${formatAda(c.spentThisPeriod)} de ${formatAda(c.lovelace)}`)
+            .join(" · ")
+        : "Cada comercio puede cobrar hasta el tope general.",
+      edit: "merchantCaps",
+    },
   ];
   return gates;
 }

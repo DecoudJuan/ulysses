@@ -32,6 +32,8 @@ const ulyssesDeploymentSchema: z.ZodType<UlyssesDeployment> = z.object({
   agentKeyHash: z.string(),
   recoveryAddress: z.string(),
   capMenuAda: z.array(z.number().positive()).min(1),
+  bigPaymentMenuAda: z.array(z.number().positive()).optional(),
+  paymentCapMenuAda: z.array(z.number().positive()).optional(),
   intervalMs: z.number().positive(),
   applyDelayMs: z.number().min(0),
   protocol: protocolDeploymentSchema.optional(),

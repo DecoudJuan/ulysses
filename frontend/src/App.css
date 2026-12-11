@@ -1678,3 +1678,10 @@ input::placeholder {
 .pause-popover {
   background: rgb(18 14 11 / 0.97);
 }
+
+/* Per-merchant cap rows in settings. */
+.merchant-cap-row input {
+  width: 110px;
+  min-height: 36px;
+  text-align: right;
+}

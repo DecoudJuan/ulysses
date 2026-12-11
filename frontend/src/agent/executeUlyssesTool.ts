@@ -238,7 +238,9 @@ async function payServiceViaX402(
 }
 
 const CLAUSE_PRECHECK_MESSAGES: Record<UlyssesFailure, string> = {
-  cap: "Ese pago supera lo que queda del tope de hoy.",
+  cap: "Ese pago supera lo que queda del tope de este período.",
+  paymentCap: "Ese pago supera el tope por pago.",
+  merchantCap: "Ese comercio ya cobró su tope de este período.",
   merchant: "Ese comercio no está en la lista de comercios permitidos.",
   self: "No se puede pagar a sí misma ni a la llave del agente.",
   frozen: "La wallet está congelada.",

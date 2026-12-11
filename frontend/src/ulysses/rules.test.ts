@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assignSlots, type Rule } from "ulysses-off-chain";
-import { freezeRules, unfreezeRules, withAddedMerchant, withApprovalThreshold, withCap, withoutMerchant } from "./rules";
+import { freezeRules, unfreezeRules, withAddedMerchant, withApprovalThreshold, withCap, withMerchantCaps, withoutMerchant, withPaymentCap } from "./rules";
 
 const A = "addr_test1_a";
 const B = "addr_test1_b";
@@ -40,6 +40,23 @@ describe("rule edits from the settings modal", () => {
     const next = withCap(base, 5);
     expect(next.find((r) => r.kind === "cap")).toEqual({ kind: "cap", ada: 5 });
     expect(next.filter((r) => r.kind !== "cap")).toEqual(base.filter((r) => r.kind !== "cap"));
+  });
+
+  it("sets and drops the per-payment cap", () => {
+    expect(withPaymentCap(base, 5).filter((r) => r.kind === "paymentCap")).toEqual([{ kind: "paymentCap", ada: 5 }]);
+    expect(withPaymentCap(withPaymentCap(base, 5), null).some((r) => r.kind === "paymentCap")).toBe(false);
+  });
+
+  it("per-merchant caps: set, change to a free slot, drop", () => {
+    const one = withMerchantCaps(base, [{ merchant: A, ada: 10 }]);
+    expect(one.find((r) => r.kind === "merchantCaps")).toEqual({ kind: "merchantCaps", caps: [{ merchant: A, ada: 10 }] });
+    const placed = assignSlots(base, one);
+    const changed = withMerchantCaps(placed, [{ merchant: A, ada: 5 }]);
+    const moved = assignSlots(placed, changed).find((r) => r.kind === "merchantCaps") as { slot?: number };
+    const before = placed.find((r) => r.kind === "merchantCaps") as { slot?: number };
+    expect(moved.slot).toBeDefined();
+    expect(moved.slot).not.toBe(before.slot);
+    expect(withMerchantCaps(one, []).some((r) => r.kind === "merchantCaps")).toBe(false);
   });
 
   it("freeze and unfreeze are inverse", () => {
