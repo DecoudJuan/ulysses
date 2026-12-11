@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
 import type { UlyssesFailure, WalletState } from "ulysses-off-chain";
 import { hoursAr } from "../lib/clauses";
 import { formatAda, shortAddress } from "../lib/format";
@@ -146,11 +147,32 @@ export function ContractCard({
   onOpenSettings: () => void;
 }) {
   const fade = useScrollFade<HTMLUListElement>();
+  const list = useRef<HTMLUListElement | null>(null);
+  const setList = useCallback(
+    (el: HTMLUListElement | null) => {
+      list.current = el;
+      fade(el);
+    },
+    [fade],
+  );
+  const lines = wallet ? linesFor(wallet, intervalMs, ceilingAda) : [];
+
+  // The card shows only a few lines at a time: bring the clause that just
+  // stopped a payment into view.
+  useEffect(() => {
+    const ul = list.current;
+    const hit = ul?.querySelector<HTMLLIElement>(".contract-line.is-hit");
+    if (!ul || !hit) return;
+    ul.scrollTo({ top: hit.offsetTop - ul.offsetTop - (ul.clientHeight - hit.offsetHeight) / 2, behavior: "smooth" });
+  }, [activeClause]);
 
   return (
     <section className="panel glass contract-card" data-column="contrato" aria-label="Contrato">
       <div className="panel-head">
-        <h2>Contrato</h2>
+        <h2>
+          Contrato
+          {wallet && <span className="contract-count num">{lines.length} cláusulas</span>}
+        </h2>
         <button
           className="btn btn-small btn-settings"
           onClick={onOpenSettings}
@@ -162,8 +184,8 @@ export function ContractCard({
         </button>
       </div>
       {wallet ? (
-        <ul className="contract-lines" ref={fade}>
-          {linesFor(wallet, intervalMs, ceilingAda).map((l) => {
+        <ul className="contract-lines" ref={setList}>
+          {lines.map((l) => {
             const hit = activeClause === l.clause;
             return (
               <li key={l.n} className={`contract-line${hit ? " is-hit" : ""}${hit && shake ? " shake" : ""}`} title={l.detail}>

@@ -13,6 +13,7 @@ import {
 import { adminMessage, MSG, userMessage, UserFacingError, withLaceTimeout } from "./lib/userMessage";
 import { setOwnerOp as guardOwnerOp } from "./agent/payGuard";
 import "./App.css";
+import "./theme-cards.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
 import { loadDemoDeployment, type DeploymentLoadResult, type DeploymentRecord } from "./ulysses/deployment";
