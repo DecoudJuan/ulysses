@@ -158,35 +158,43 @@ Deployed on 2026-12-11 with `just -f off-chain/Justfile deploy-preprod`. Full re
 
 | Component | Address | Script hash / policy id |
 |---|---|---|
-| Ulysses wallet (smart wallet) | [addr_test1wq6wkjgaa0…zec4jt](https://preprod.cardanoscan.io/address/addr_test1wq6wkjgaa0jgyrnxxf0ggj4xv903e2re70kfvu9k3pxwqeqzec4jt) | `34eb491debe4820e66325e844aa6615f1ca879f3ec9670b6884ce064` |
-| Wallet config (Settings) | [addr_test1wzemq9y40n…n2s0aa](https://preprod.cardanoscan.io/address/addr_test1wzemq9y40naa5fyfhw5l34rzrmw9qehs7z92na2slm6gtygn2s0aa) | `b3b014957cfbda2489bba9f8d4621edc5066f0f08aa9f550fef48591` |
-| Factory limits + reference scripts (`ulysses_limits`) | [addr_test1wpa54x63m8…g709gm](https://preprod.cardanoscan.io/address/addr_test1wpa54x63m8yj2j4hz83me69t032lsqs7nervet7xnqggqesg709gm) | `7b4a9b51d9c9254ab711e3bce8ab7c55f8021e9e46ccafc698108066` |
-| `ulysses_admin` |  | `6fe351ce54fd67a468b97a065d739957d1b41a3efe2605a94caaf3f4` |
-| `owner_deposit` (depositor rule) |  | `0b490af0e54deb30fc3974460490c7aeb4f984a2a056a4740db9d216` |
-| Active rule: Cap 20 tADA per hour |  | `a37944686c779d92dbe063b2f17346879ae7db14f6b7d4b6470a0642` |
-| Active rule: Merchants, slot 0 (clima-api, datos-api, gpu-api) |  | `085cf27504f8a77ca56fbaacf27163d636cc6ad8866f86a53b754f88` |
-| Active rule: Approval above 10 tADA |  | `0cc409fcfc64398806a3253b3c027c96d9ef2a4392230d08cf9fd74f` |
-| Active rule: At most 20 tADA per payment |  | `e7b1ca0aff9e60d052f563f554339445ff40dce0da36ac17bbc5b830` |
-| Active rule: Per-merchant caps, slot 0 (clima-api 10 tADA, datos-api 10 tADA, gpu-api 20 tADA per hour) |  | `952d1d65ab82f7cc6e18924a7c4222319d99e093b3daca83b03b2068` |
-| Active rule: Protocol fee (0.3 %, min 1 tADA) |  | `566d7add908ae69353c98eec31fba341c0a21049d30e98de09423a41` |
-| Cap menu: 5 tADA per hour (library `lovelace_spending_period_limit`) |  | `0d9cea34d64cdf93947a823e8f26f7f11bb2f8bd45b7e55e13714214` |
-| Cap menu: 10 tADA per hour (library `lovelace_spending_period_limit`) |  | `b8c22d4be069ffba2ef440e69613b80f09f8993e9184f3331b2f0776` |
-| Cap menu: 20 tADA per hour (library `lovelace_spending_period_limit`) |  | `a37944686c779d92dbe063b2f17346879ae7db14f6b7d4b6470a0642` |
-| Cap menu: 40 tADA per hour (library `lovelace_spending_period_limit`) |  | `46e14f041444b30a33d5edefa74c342cca922b4453edeb387926f15e` |
-| Cap menu: 80 tADA per hour (library `lovelace_spending_period_limit`) |  | `556ec14142348fb33ef06d71c0b115900cc269c2af09fe62d90741a9` |
-| Rule menu: merchant slot 0 (the agent may add it empty, to freeze) |  | `085cf27504f8a77ca56fbaacf27163d636cc6ad8866f86a53b754f88` |
-| Rule menu: merchant slot 1 (the agent may add it empty, to freeze) |  | `232effd17d0d2a5fa74fc1df472c06230e43659f56cbac300b792075` |
-| Rule menu: merchant slot 2 (the agent may add it empty, to freeze) |  | `418f701f3b1c327cd88f7a1db2985951ea5a3d775d459b181832ede0` |
-| Rule menu: approval above 5 tADA |  | `7b5fcf21ea7961f1b579dca72577680cbe25e3c1cdebb6a51a957904` |
-| Rule menu: approval above 10 tADA |  | `0cc409fcfc64398806a3253b3c027c96d9ef2a4392230d08cf9fd74f` |
-| Rule menu: approval above 20 tADA |  | `48f85f4425ba8565867a0ef3337398062bc41acff2362470bb5413bb` |
-| Rule menu: approval above 50 tADA |  | `84f9e336d1883a025c5cc4317be266b0591c9c7b841fd28b0e253fa2` |
-| Rule menu: at most 2 tADA per payment (library `lovelace_spending_limit`) |  | `afa1403ee170b2d5a1fd3399c87fb93539d725870cf36f1387331063` |
-| Rule menu: at most 5 tADA per payment (library `lovelace_spending_limit`) |  | `e69c8803b41cc774ee8b028a47c27c778c8c9792e122b5f2d985dc5e` |
-| Rule menu: at most 10 tADA per payment (library `lovelace_spending_limit`) |  | `3c6797e411bdc5525a8bd940ca4ac2f12e793a0ce4b4c4ac1723c426` |
-| Rule menu: at most 20 tADA per payment (library `lovelace_spending_limit`) |  | `e7b1ca0aff9e60d052f563f554339445ff40dce0da36ac17bbc5b830` |
-| Rule menu: per-merchant caps, slot 0 (`merchant_cap`) |  | `952d1d65ab82f7cc6e18924a7c4222319d99e093b3daca83b03b2068` |
-| Rule menu: per-merchant caps, slot 1 (`merchant_cap`) |  | `8b527bedf31e185ab3f146fdf2efe4d060f1005d11d2c56ae826a2f7` |
+| Ulysses wallet (smart wallet) | [addr_test1wq6v0cxqte…6vlm3l](https://preprod.cardanoscan.io/address/addr_test1wq6v0cxqtez5evdf0rdatpm4wu0hv2mqx3kvwyhvs6fmeng6vlm3l) | `34c7e0c05e454cb1a978dbd58775771f762b60346cc712ec8693bccd` |
+| Wallet config (Settings) | [addr_test1wrugatw47g…u5k65d](https://preprod.cardanoscan.io/address/addr_test1wrugatw47g96yq87qt0k4fywwfdzn0l970uzyrx3uankt6cu5k65d) | `f88eadd5f20ba200fe02df6aa48e725a29bfe5f3f8220cd1e76765eb` |
+| Factory limits + reference scripts (`ulysses_limits`) | [addr_test1wppc59pr8z…zku6uw](https://preprod.cardanoscan.io/address/addr_test1wppc59pr8z6vx30tg0uf4zmtaswt4u8pc3nyx526ur68hyqzku6uw) | `438a142338b4c345eb43f89a8b6bec1cbaf0e1c46643515ae0f47b90` |
+| `ulysses_admin` |  | `ca1813db17d831d092787fd9ff838fb728a3c85e484c18c17640b8ed` |
+| `owner_deposit` (depositor rule) |  | `2b24328e03dc843523907caf7f8af1edbb8d5ea90c57f48880f9781f` |
+| Active rule: Cap 20 tADA per hour |  | `8bf020650c7a84fa3546df84de1cfd4367e1fad03cc27e9f39e58b35` |
+| Active rule: Merchants, slot 0 (clima-api, datos-api, gpu-api) |  | `ac8537a1ebad2bbe959e28741638d577492fc53486639338e8a243df` |
+| Active rule: Approval above 10 tADA |  | `782875005bc3c8bf23061e19dbed9335777236e345b671f2184a6ccf` |
+| Active rule: At most 20 tADA per payment |  | `8106f7d7fa7eb1c1e1d043b19675da2fd300281957bab6077f05c4a8` |
+| Active rule: Per-merchant caps, slot 0 (clima-api 10 tADA, datos-api 10 tADA, gpu-api 20 tADA per hour) |  | `0ffe4045662b9e20ea17fe91fd9da87aced04b7fc846ec38d68efe9d` |
+| Active rule: Protocol fee (0.3 %, min 1 tADA) |  | `4c3796447a9c6dd1929aebe882f812ee2d1660f28e58a1ef5d09d4a2` |
+| Cap menu: 5 tADA per hour (library `lovelace_spending_period_limit`) |  | `e776e78ddb24cd56e961fa9425c958e5fa9c0f9f93e78498e149cd53` |
+| Cap menu: 10 tADA per hour (library `lovelace_spending_period_limit`) |  | `ba710f953e1ae3c54d9fd565ce202a5d6360d35d2fae350da9665b76` |
+| Cap menu: 20 tADA per hour (library `lovelace_spending_period_limit`) |  | `8bf020650c7a84fa3546df84de1cfd4367e1fad03cc27e9f39e58b35` |
+| Cap menu: 40 tADA per hour (library `lovelace_spending_period_limit`) |  | `bcdcdc5f544a919a77f7ebb1a668aa903e7a802d7083e23c64ddfb8b` |
+| Cap menu: 80 tADA per hour (library `lovelace_spending_period_limit`) |  | `aa5790278832bd5bdd72f15c1fbbe7241d3df4069205d3a7939e9899` |
+| Rule menu: merchant slot 0 (the agent may add it empty, to freeze) |  | `ac8537a1ebad2bbe959e28741638d577492fc53486639338e8a243df` |
+| Rule menu: merchant slot 1 (the agent may add it empty, to freeze) |  | `5f0260edfe0f7e242cc2437073bd6036b91f831fd6e59f21e5c46855` |
+| Rule menu: merchant slot 2 (the agent may add it empty, to freeze) |  | `22a76d73ec582846a3dc63e7f912decbb864861950d81db3e2d39400` |
+| Rule menu: approval above 5 tADA |  | `15dd513d8e91760d0464e0cf2c0fb0bd9b5271775a5cfedfc237d3f6` |
+| Rule menu: approval above 10 tADA |  | `782875005bc3c8bf23061e19dbed9335777236e345b671f2184a6ccf` |
+| Rule menu: approval above 20 tADA |  | `84da345f7465526d47d52f4c5da98aa499128841970df76687ae881a` |
+| Rule menu: approval above 50 tADA |  | `3469ff2604f6f65c5a6a3461a7c72379b741b4956c9a8e094b5887bc` |
+| Rule menu: at most 2 tADA per payment (library `lovelace_spending_limit`) |  | `d0a093e25285de0c8a199b7afc8afd312d68cf7756df1e3f291b900d` |
+| Rule menu: at most 5 tADA per payment (library `lovelace_spending_limit`) |  | `959f79924d3311de5ea3e934ac0c326407e47dca384ddcd9208bda73` |
+| Rule menu: at most 10 tADA per payment (library `lovelace_spending_limit`) |  | `9a8789834eeb201372999462cf589f3b0d0f8c2e4f05e8e873ee161f` |
+| Rule menu: at most 20 tADA per payment (library `lovelace_spending_limit`) |  | `8106f7d7fa7eb1c1e1d043b19675da2fd300281957bab6077f05c4a8` |
+| Rule menu: per-merchant caps, slot 0 (`merchant_cap`) |  | `0ffe4045662b9e20ea17fe91fd9da87aced04b7fc846ec38d68efe9d` |
+| Rule menu: per-merchant caps, slot 1 (`merchant_cap`) |  | `9e680de66d19ac3fe260526957b0efdae6007500cf72928b611f5133` |
+| Rule menu: pays only 12:00 to 21:00 UTC (`payment_hours`) |  | `dad7479908aff88728fb2bc539ffb46d2b32105130ec148cb77eac54` |
+| Rule menu: pays only 11:00 to 23:00 UTC (`payment_hours`) |  | `99263461fb25db561716e0ae4e850595edb11fd364569d38135fd1d7` |
+| Rule menu: pays only 11:00 to 1:00 UTC (`payment_hours`) |  | `dd1c7dc92824686865361ff227aec214e1ebd0e2f24c21e2fba48686` |
+| Rule menu: at most 5 payments per hour (`payment_count`) |  | `640de0d1cf59c6a56d8f8a6dd21b27d7851bf5753fac71158ec82b69` |
+| Rule menu: at most 10 payments per hour (`payment_count`) |  | `3155bbf0694cb59bdad59ec546ae346ba87d57abe897cf969a0e293b` |
+| Rule menu: at most 30 payments per hour (`payment_count`) |  | `0db9c399a3030f13ff48438223e3ecee273252d8139d2cdcfea9ca86` |
+| Rule menu: agent key expiry, slot 0 (`agent_expiry`) |  | `7906cbd036cc44c6fdb94d7a88123fde0dcbd20f5c21a972e25b9b57` |
+| Rule menu: agent key expiry, slot 1 (`agent_expiry`) |  | `2cf622e377d894e8bd38860604da95b78f12f6cd8de3911408ad9827` |
 <!-- addresses:end -->
 
 The demo wallet has two owners (1 of 2), a cap of 20 tADA per hour, three merchants, approval above 10 tADA, the protocol fee and owner-only deposits. Recovery address: [addr_test1qzt8my4jz5…mckl24](https://preprod.cardanoscan.io/address/addr_test1qzt8my4jz5c4ln0k02fka0gjefn6ugr3kfepsdtq62nwgmwtn8z5cy56x5kq2apdd5vvlqczcg9g7a4l4xt57s96lv0smckl24).

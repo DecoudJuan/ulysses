@@ -6,7 +6,7 @@
 
 ## Quiénes somos
 
-Ulysses es un prototipo del Cardano DevX Hackathon 2026. Los responsables son Juan Manuel Decoud y Julián Ritondale, de Argentina. Contacto de privacidad: CONTACTO@EJEMPLO.
+Ulysses es un prototipo del Cardano DevX Hackathon 2026. Los responsables son Juan Manuel Decoud y Julián Ritondale, de Argentina. Contacto de privacidad: decoudjuanmanuel1@gmail.com.
 
 ## Qué es y qué no es
 
@@ -44,7 +44,7 @@ No guardamos datos personales propios. Lo que está en tu navegador queda hasta 
 
 ## Tus derechos (Ley 25.326)
 
-Podés pedir acceso, rectificación, actualización o supresión de tus datos personales escribiendo a CONTACTO@EJEMPLO. El acceso se responde en 10 días corridos y la rectificación o supresión en 5 días hábiles. Como no guardamos datos tuyos, probablemente no haya nada que entregar o borrar, y los datos de la blockchain no se pueden tocar.
+Podés pedir acceso, rectificación, actualización o supresión de tus datos personales escribiendo a decoudjuanmanuel1@gmail.com. El acceso se responde en 10 días corridos y la rectificación o supresión en 5 días hábiles. Como no guardamos datos tuyos, probablemente no haya nada que entregar o borrar, y los datos de la blockchain no se pueden tocar.
 
 La Agencia de Acceso a la Información Pública (AAIP), órgano de control de la Ley 25.326, atiende denuncias y reclamos por incumplimientos de las normas de protección de datos personales: [argentina.gob.ar/aaip](https://www.argentina.gob.ar/aaip).
 

@@ -58,4 +58,4 @@ Podemos modificar estos términos; rige la versión publicada, con su fecha.
 
 ## 14. Contacto
 
-CONTACTO@EJEMPLO
+decoudjuanmanuel1@gmail.com

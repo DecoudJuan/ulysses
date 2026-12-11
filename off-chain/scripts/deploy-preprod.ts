@@ -93,7 +93,7 @@ async function main() {
       .filter((a) => a.unit === "lovelace")
       .reduce((s, a) => s + BigInt(a.quantity), 0n);
   const funding: [Role, bigint][] = [
-    ["owner", 700_000_000n],
+    ["owner", 900_000_000n],
     ["agent", 40_000_000n],
     ["treasury", 20_000_000n],
   ];
