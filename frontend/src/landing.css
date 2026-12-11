@@ -1148,3 +1148,131 @@ html:has(.lp) {
   min-width: 0;
   max-width: 100%;
 }
+
+/* ===== Motion: hero words, compact nav, reveals, growing card, wordmark ===== */
+.lp-hero h1 .lp-line {
+  display: block;
+}
+.lp-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.45em);
+  filter: blur(6px);
+  animation: lp-word-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+@keyframes lp-word-in {
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.lp-hero .lp-kicker,
+.lp-hero > p,
+.lp-hero .lp-cta {
+  opacity: 0;
+  animation: lp-fade-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+.lp-hero .lp-kicker { animation-delay: 0.05s; }
+.lp-hero > p { animation-delay: 0.85s; }
+.lp-hero .lp-cta { animation-delay: 1s; }
+@keyframes lp-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Brand name folds away while scrolling down, back when scrolling up. */
+.lp-brand-name {
+  display: inline-block;
+  max-width: 120px;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 0.4s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.3s, transform 0.4s;
+}
+.lp-navbar.is-compact .lp-brand-name {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-6px);
+}
+.lp-brand img {
+  transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.lp-navbar.is-compact .lp-brand img {
+  transform: scale(1.15);
+}
+
+/* Blocks rise into place when they first appear. */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+.lp-grid3[data-reveal] > * {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lp-grid3[data-reveal].is-in > * { opacity: 1; transform: none; }
+.lp-grid3[data-reveal].is-in > :nth-child(2) { transition-delay: 0.12s; }
+.lp-grid3[data-reveal].is-in > :nth-child(3) { transition-delay: 0.24s; }
+
+/* The first light section grows as you scroll into it (scroll-driven where supported). */
+@supports (animation-timeline: view()) {
+  #como {
+    animation: lp-grow linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 35%;
+  }
+  @keyframes lp-grow {
+    from {
+      transform: scale(0.9);
+      border-radius: 64px 64px 36px 36px;
+    }
+    to {
+      transform: scale(1);
+      border-radius: 0 0 36px 36px;
+    }
+  }
+}
+
+/* Footer wordmark: letters rise one by one. */
+.lp-wordmark[data-reveal] {
+  opacity: 1;
+  transform: none;
+}
+.lp-wordmark span {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(40%);
+  transition: opacity 0.7s, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lp-wordmark.is-in span {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-word,
+  .lp-hero .lp-kicker,
+  .lp-hero > p,
+  .lp-hero .lp-cta {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  [data-reveal],
+  [data-reveal] > *,
+  .lp-wordmark span {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  #como {
+    animation: none !important;
+  }
+}

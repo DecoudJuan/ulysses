@@ -918,29 +918,6 @@ html[data-backdrop] .app .visitor-note {
   padding: 12px;
 }
 
-/* ===== Backdrops: the landing photos ===== */
-html[data-backdrop="barco"] body::before {
-  background: #06121c url("/landing/hero.jpg") center 35% / cover no-repeat;
-  filter: none;
-}
-html[data-backdrop="sirenas"] body::before {
-  background: #1a1210 url("/landing/sirenas.jpg") center / cover no-repeat;
-  filter: none;
-}
-html[data-backdrop="mastil"] body::before {
-  background: #101418 url("/landing/mastil.jpg") center / cover no-repeat;
-  filter: none;
-}
-html[data-backdrop="horizonte"] body::before {
-  background: #0c1420 url("/landing/horizonte.jpg") center / cover no-repeat;
-  filter: none;
-}
-html[data-backdrop="barco"] body::after,
-html[data-backdrop="sirenas"] body::after,
-html[data-backdrop="mastil"] body::after,
-html[data-backdrop="horizonte"] body::after {
-  background: rgb(2 8 14 / 0.25);
-}
 .thumb-barco { background-image: url("/landing/hero.jpg"); }
 .thumb-sirenas { background-image: url("/landing/sirenas.jpg"); }
 .thumb-mastil { background-image: url("/landing/mastil.jpg"); }
@@ -1129,4 +1106,32 @@ html[data-backdrop="horizonte"] body::after {
 }
 :root .app .modal.glass {
   background-color: #fff;
+}
+
+/* ===== Opening: the header drops in, the cards rise one after another ===== */
+.app .app-header {
+  animation: app-drop 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.app .columns.layout-b > *,
+.app .columns.layout-b .col-left > * {
+  animation: app-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.app .contract-card { animation-delay: 0.12s !important; }
+.app .agent-card { animation-delay: 0.2s !important; }
+.app .chat-panel { animation-delay: 0.3s !important; }
+.app .history-panel { animation-delay: 0.38s !important; }
+@keyframes app-drop {
+  from { opacity: 0; transform: translateY(-16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes app-rise {
+  from { opacity: 0; transform: translateY(24px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .app-header,
+  .app .columns.layout-b > *,
+  .app .columns.layout-b .col-left > * {
+    animation: none !important;
+  }
 }

@@ -216,12 +216,41 @@ export function Landing() {
 
   // The nav sits in the hero at the top and turns into a floating bar once you scroll.
   const [floating, setFloating] = useState(false);
+  // Scrolling down hides the brand name (only the logo stays); scrolling up brings it back.
+  const [compact, setCompact] = useState(false);
   useEffect(() => {
-    const onScroll = () => setFloating(window.scrollY > 60);
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setFloating(y > 60);
+      if (Math.abs(y - last) > 6) setCompact(y > 160 && y > last);
+      last = y;
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // Blocks marked data-reveal rise into place the first time they enter the screen.
+  useEffect(() => {
+    const els = document.querySelectorAll<HTMLElement>("[data-reveal]");
+    if (!("IntersectionObserver" in window)) {
+      els.forEach((el) => el.classList.add("is-in"));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) {
+            e.target.classList.add("is-in");
+            io.unobserve(e.target);
+          }
+      },
+      { threshold: 0.15, rootMargin: "0px 0px -8% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [lang]);
 
   // The page renders after the browser looked for #section: scroll to it now.
   useEffect(() => {
@@ -242,7 +271,7 @@ export function Landing() {
 
   return (
     <div className="lp">
-      <div className={`lp-navbar${floating ? " is-floating" : ""}`}>
+      <div className={`lp-navbar${floating ? " is-floating" : ""}${compact ? " is-compact" : ""}`}>
         <nav className="lp-nav">
           <div className="lp-links">
             <a href="#como">{t.nav.how}</a>
@@ -255,7 +284,7 @@ export function Landing() {
           </div>
           <a className="lp-brand" href="/">
             <img src="/brand/ulysses-64.png" alt="" width={28} height={28} />
-            ulysses
+            <span className="lp-brand-name">ulysses</span>
           </a>
           <div className="lp-nav-right">
             <LangSwitch lang={lang} setLang={setLang} />
@@ -281,10 +310,18 @@ export function Landing() {
 
         <div className="lp-hero">
           <span className="lp-kicker">{t.kicker}</span>
-          <h1>
-            {t.title[0]}
-            <br />
-            {t.title[1]}
+          <h1 key={lang} aria-label={`${t.title[0]} ${t.title[1]}`}>
+            {[t.title[0], t.title[1]].map((line, li) => (
+              <span className="lp-line" key={li} aria-hidden="true">
+                {line.split(" ").map((w, wi) => (
+                  <span key={wi}>
+                    <span className="lp-word" style={{ animationDelay: `${120 + (li * 6 + wi) * 70}ms` }}>
+                      {w}
+                    </span>{" "}
+                  </span>
+                ))}
+              </span>
+            ))}
           </h1>
           <p>{t.lead}</p>
           <div className="lp-cta">
@@ -304,8 +341,8 @@ export function Landing() {
       <section id="como" className="lp-light">
         <div className="lp-inner">
           <span className="lp-kicker">{t.howKicker}</span>
-          <h2>{t.howTitle}</h2>
-          <div className="lp-grid3">
+          <h2 data-reveal>{t.howTitle}</h2>
+          <div className="lp-grid3" data-reveal>
             {t.steps.map(([h, p], i) => (
               <article className="lp-card" key={h}>
                 <span className="lp-n">0{i + 1}</span>
@@ -314,7 +351,7 @@ export function Landing() {
               </article>
             ))}
           </div>
-          <figure className="lp-photo-card">
+          <figure className="lp-photo-card" data-reveal>
             <img src="/landing/sirenas.jpg" alt="" loading="lazy" />
             <figcaption>{t.sirens}</figcaption>
           </figure>
@@ -324,8 +361,8 @@ export function Landing() {
       <section id="por-que" className="lp-dark">
         <div className="lp-inner">
           <span className="lp-kicker">{t.whyKicker}</span>
-          <h2>{t.whyTitle}</h2>
-          <div className="lp-compare-table" role="table">
+          <h2 data-reveal>{t.whyTitle}</h2>
+          <div className="lp-compare-table" role="table" data-reveal>
             <div className="lp-ct-row lp-ct-head" role="row">
               <span role="columnheader">{t.colAspect}</span>
               <span role="columnheader">{t.card}</span>
@@ -346,9 +383,9 @@ export function Landing() {
         <div className="lp-inner lp-split">
           <div>
             <span className="lp-kicker">{t.agentKicker}</span>
-            <h2>{t.agentTitle}</h2>
+            <h2 data-reveal>{t.agentTitle}</h2>
             <p className="lp-lead">{t.agentLead}</p>
-            <div className="lp-codes">
+            <div className="lp-codes" data-reveal>
               <CopyBlock label={t.step1} text="npx -y ulysses-wallet init" copy={t.copy} copied={t.copied} />
               <CopyBlock label={t.step2} text={CONFIG} copy={t.copy} copied={t.copied} />
             </div>
@@ -362,7 +399,7 @@ export function Landing() {
         </div>
         <div className="lp-inner lp-tools-wrap">
           <h3 className="lp-subtitle">{t.toolsTitle}</h3>
-          <div className="lp-tools">
+          <div className="lp-tools" data-reveal>
             {t.tools.map(([name, what]) => (
               <div className="lp-tool" key={name}>
                 <code>{name}</code>
@@ -376,7 +413,7 @@ export function Landing() {
       <section className="lp-dark lp-tech">
         <div className="lp-inner">
           <span className="lp-kicker">{t.techKicker}</span>
-          <h2>{t.techTitle}</h2>
+          <h2 data-reveal>{t.techTitle}</h2>
           <p className="lp-lead">{t.techLead}</p>
           <div className="lp-cta lp-cta-left">
             <a className="lp-btn lp-btn-light" href="/technical">
@@ -388,7 +425,7 @@ export function Landing() {
 
       <section className="lp-closing">
         <img className="lp-closing-photo" src="/landing/mastil.jpg" alt="" loading="lazy" />
-        <div className="lp-closing-body">
+        <div className="lp-closing-body" data-reveal>
           <h2>{t.closing}</h2>
           <div className="lp-cta">
             <a className="lp-btn lp-btn-light" href={DEMO}>
@@ -428,7 +465,13 @@ export function Landing() {
             <a href="/cookies">{t.legal.cookies}</a>
           </div>
         </div>
-        <div className="lp-wordmark" aria-hidden="true">ULYSSES</div>
+        <div className="lp-wordmark" aria-hidden="true" data-reveal>
+          {"ULYSSES".split("").map((ch, i) => (
+            <span key={i} style={{ transitionDelay: `${i * 70}ms` }}>
+              {ch}
+            </span>
+          ))}
+        </div>
       </footer>
     </div>
   );

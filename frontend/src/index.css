@@ -202,3 +202,28 @@ code {
   background: var(--color-well);
   border: 1px solid var(--color-line);
 }
+
+/* Backdrops chosen in Apariencia: the landing photos. In the base CSS so the
+   saved one shows from the first paint (index.html sets data-backdrop). */
+html[data-backdrop="barco"] body::before {
+  background: #06121c url("/landing/hero.jpg") center 35% / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="sirenas"] body::before {
+  background: #1a1210 url("/landing/sirenas.jpg") center / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="mastil"] body::before {
+  background: #101418 url("/landing/mastil.jpg") center / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="horizonte"] body::before {
+  background: #0c1420 url("/landing/horizonte.jpg") center / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="barco"] body::after,
+html[data-backdrop="sirenas"] body::after,
+html[data-backdrop="mastil"] body::after,
+html[data-backdrop="horizonte"] body::after {
+  background: rgb(2 8 14 / 0.25);
+}
