@@ -3,6 +3,7 @@ import type { HistoryEntry } from "../lib/history";
 import { clauseLabel } from "../lib/clauses";
 import { formatAda, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
+import { useScrollFade } from "../lib/useScrollFade";
 import { ReceiptIcon } from "./ReceiptIcon";
 import { SuggestionChip } from "./SuggestionChip";
 
@@ -22,6 +23,7 @@ export function HistoryColumn({
   onSuggest?: (text: string) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const scrollFade = useScrollFade<HTMLDivElement>();
   const seenIds = useRef<Set<string>>(new Set());
   const newIds = entries.filter((e) => !seenIds.current.has(e.id)).map((e) => e.id);
 
@@ -83,7 +85,7 @@ export function HistoryColumn({
           )}
         </div>
       ) : (
-        <div className="operations-scroll">
+        <div className="operations-scroll" ref={scrollFade}>
         <table className="operations-table">
           <tbody>
             {filtered.map((e) => (

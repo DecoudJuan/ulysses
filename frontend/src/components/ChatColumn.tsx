@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useScrollFade } from "../lib/useScrollFade";
 import { TriangleAlert } from "lucide-react";
 import type { useUlyssesChat } from "../agent/useUlyssesChat";
 import type { HistoryEntry } from "../lib/history";
@@ -27,13 +28,14 @@ export function AgentStage({
   rules: ReactNode;
   children: ReactNode;
 }) {
+  const rulesFade = useScrollFade<HTMLElement>();
   return (
     <section className="stage glass" data-column="agente" aria-label="El agente y su contrato">
       <div className="stage-agent">
         <AgentDotMatrix state={agentState} detail={agentDetail} />
       </div>
       {children}
-      <aside className="stage-rules" data-column="contrato" aria-label="Reglas del contrato">
+      <aside className="stage-rules" data-column="contrato" aria-label="Reglas del contrato" ref={rulesFade}>
         {rules}
       </aside>
     </section>
@@ -56,7 +58,15 @@ export function ChatColumn({
   const [draft, setDraft] = useState("");
   const busy = chat.status !== "ready";
   const typing = chat.status === "submitted" || chat.status === "streaming";
-  const logRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement | null>(null);
+  const logFade = useScrollFade<HTMLDivElement>();
+  const setLog = useCallback(
+    (el: HTMLDivElement | null) => {
+      logRef.current = el;
+      logFade(el);
+    },
+    [logFade],
+  );
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -72,7 +82,7 @@ export function ChatColumn({
 
   return (
     <AgentStage agentState={agentState} agentDetail={agentDetail} rules={rules}>
-      <div className="stage-log" role="log" aria-label="Conversación con el agente" ref={logRef}>
+      <div className="stage-log" role="log" aria-label="Conversación con el agente" ref={setLog}>
         {empty && (
           <div className="log-empty">
             <p>Pedile algo al agente. Paga solo, dentro de las reglas del contrato.</p>

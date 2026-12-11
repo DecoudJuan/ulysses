@@ -83,8 +83,11 @@ function gatesFor(wallet: WalletState, intervalMs: number, ceilingAda: number): 
       title: wallet.merchantCaps.length ? `Tope por comercio ${per}` : "Sin tope por comercio",
       param: wallet.merchantCaps.length
         ? wallet.merchantCaps
-            .map((c) => `${getMerchantMeta(c.merchant)?.name ?? shortAddress(c.merchant)}: ${formatAda(c.spentThisPeriod)} de ${formatAda(c.lovelace)}`)
-            .join(" · ")
+            .map(
+              (c) =>
+                `${getMerchantMeta(c.merchant)?.name ?? shortAddress(c.merchant)} ${Number(c.spentThisPeriod / 1_000_000n)}/${Number(c.lovelace / 1_000_000n)}`,
+            )
+            .join(" · ") + " tADA"
         : "Cada comercio puede cobrar hasta el tope general.",
       edit: "merchantCaps",
     },
@@ -132,8 +135,9 @@ export function RulesPane({
         <button
           className="icon-btn"
           onClick={() => onEdit("cap")}
-          aria-label="Ajustes del contrato"
-          title={canEdit ? "Ajustes del contrato" : "Conectá Lace como dueño para cambiar las reglas"}
+          disabled={!canEdit}
+          aria-label={canEdit ? "Ajustes del contrato" : "Ajustes del contrato: conectá Lace como dueño"}
+          title={canEdit ? "Cambiar las reglas" : "Para cambiar las reglas, conectá Lace con una llave de dueño"}
         >
           <SlidersHorizontal size={16} strokeWidth={1.8} aria-hidden="true" />
         </button>
@@ -167,18 +171,10 @@ export function RulesPane({
                 <span className="gate-n num">§{g.n}</span>
                 <div className="gate-body">
                   <span className="gate-title">{g.title}</span>
-                  <span className="gate-param">{g.param}</span>
+                  <span className="gate-param" title={g.param}>
+                    {g.param}
+                  </span>
                 </div>
-                {g.edit && (
-                  <button
-                    className="gate-edit"
-                    onClick={() => onEdit(g.edit!)}
-                    aria-label={`Cambiar §${g.n}`}
-                    title={canEdit ? `Cambiar §${g.n}` : "Conectá Lace como dueño para cambiarla"}
-                  >
-                    Cambiar
-                  </button>
-                )}
               </li>
             );
           })}
