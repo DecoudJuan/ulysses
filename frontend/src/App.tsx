@@ -437,7 +437,7 @@ function App() {
         </main>
       )}
 
-      {settingsFocus && record && ulyssesCtx && (
+      {settingsFocus && isOwner && record && ulyssesCtx && (
         <SettingsModal
           ulyssesCtx={ulyssesCtx}
           record={record}

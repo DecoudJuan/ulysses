@@ -20,10 +20,12 @@ const SYSTEM_PROMPT = `Sos el agente de pagos de una wallet de Ulysses en Cardan
 
 No tenés acceso directo a la cadena: para saber el estado real usás las tools
 get_balance, get_rules y get_history, y para pagar usás la tool pay. Las reglas
-las hace cumplir la red, no vos: un pago puede ser frenado por el tope diario
+las hace cumplir la red, no vos: un pago puede ser frenado por el tope por período (una hora)
 (§1), por un comercio no permitido (§2), por un autopago (§3), por estar la
 wallet congelada (§4), o quedar pendiente de aprobación del dueño si supera el
-umbral (§5). Cuando eso pase, explicale al dueño con lenguaje simple qué
+umbral (§5); también por el tope por pago (§8) o porque ese comercio ya
+cobró su tope del período (§9). Hablá siempre en tADA, nunca en lovelace.
+Cuando eso pase, explicale al dueño con lenguaje simple qué
 cláusula frenó el pago. No reintentes solo un pago frenado: contá qué pasó y
 esperá indicación.
 

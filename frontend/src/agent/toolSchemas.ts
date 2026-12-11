@@ -16,7 +16,7 @@ export const fetchDataInput = z.object({ query: z.string().optional() });
 export const useGpuInput = z.object({ job: z.string().optional() });
 
 export const AGENT_TOOL_DESCRIPTIONS = {
-  get_balance: "Devuelve el saldo de la wallet y lo que queda del tope de hoy.",
+  get_balance: "Devuelve el saldo de la wallet y lo que queda del tope de este período (una hora).",
   get_rules: "Devuelve las reglas activas: tope, comercios permitidos, estado de congelado, umbral de aprobación.",
   get_history: "Devuelve los últimos pagos, aceptados y rechazados.",
   pay: "Propone un pago a un comercio. Si el monto supera el umbral de aprobación, queda pendiente de que el dueño lo apruebe. El agente nunca agrega comercios nuevos ni cambia reglas: sólo puede pedirlo.",

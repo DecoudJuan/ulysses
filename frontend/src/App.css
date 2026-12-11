@@ -1770,3 +1770,72 @@ input::placeholder {
     padding: 12px 18px;
   }
 }
+
+/* ===== Review 4 (Juan, 11/12) ===== */
+
+/* Layers: the header and its popovers always above the content. */
+.app-header {
+  z-index: 40;
+}
+.columns {
+  position: relative;
+  z-index: 1;
+}
+.pause-popover,
+.debug-panel {
+  z-index: 50;
+  background: #17120e;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.85);
+}
+
+/* Fade the edge of a scroll area only while content hides past it. */
+[data-fade="top"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
+}
+[data-fade="bottom"] {
+  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 28px);
+  mask-image: linear-gradient(to top, transparent 0, #000 28px);
+}
+[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
+
+/* Rules: a read-only summary; each row at most two lines of detail. */
+.gate-param {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.icon-btn:disabled:hover {
+  border-color: rgb(255 255 255 / 0.16);
+  color: rgb(244 239 232 / 0.85);
+}
+
+/* Conversation: a left-aligned column that starts beside the agent. */
+.stage-log {
+  padding-inline: 0 max(0px, calc(100% - 920px));
+}
+.log-empty {
+  align-items: flex-start;
+  text-align: left;
+}
+.log-empty .suggestion-chips {
+  justify-content: flex-start;
+}
+
+/* Operations: fixed columns sized to their content; the detail takes the rest. */
+.operations-table td:not(.operations-detail) {
+  width: 1%;
+  white-space: nowrap;
+}
+.operations-to {
+  padding-right: 24px !important;
+}
