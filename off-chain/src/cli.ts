@@ -29,6 +29,7 @@ import {
   publishReferenceScripts,
   buildPay,
   buildUpdateRules,
+  sendUpdateRules,
   type UlyssesContext,
   UlyssesError,
   precheckPayment,
@@ -97,7 +98,7 @@ async function main() {
       { provider, network },
       { payer: owner.wallet, address: s.limitsAddress, scripts: assignSlots(await activeRules(ctx), to).map((r) => s.ruleScript(r)), send: async (b) => { await send(b); return b.txHash; } },
     );
-    await send(await buildUpdateRules(ctx, { owner: owner.wallet, ownerKeyHash: owner.keyHash, to }));
+    await sendUpdateRules(ctx, { owner: owner.wallet, ownerKeyHash: owner.keyHash, to }, send);
     record.rules = await activeRules(ctx);
     saveDeploymentRecord(record);
   };

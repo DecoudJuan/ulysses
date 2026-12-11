@@ -202,7 +202,7 @@ export function ulyssesScripts(d: UlyssesDeployment) {
     lovelaceSpendingLimitScript({
       wallet: walletCredential,
       walletTokenName: ULYSSES_WALLET_TOKEN_NAME,
-      bound: ada * LOVELACE_PER_ADA + 1,
+      bound: adaToLovelace(ada) + 1,
     });
 
   const merchantCapScript = (slot: number) =>
@@ -352,16 +352,32 @@ export type UlyssesScripts = ReturnType<typeof ulyssesScripts>;
 export function initialRuleData(rule: Rule): Data {
   if (rule.kind === "cap") return spendingPeriodStateToData({ period: 0, accSpend: 0 });
   if (rule.kind === "merchants") return rule.merchants.map((m) => addressToData(m));
-  if (rule.kind === "merchantCaps") return merchantCapsData(0, rule.caps.map((c) => ({ ...c, spent: 0 })));
+  if (rule.kind === "merchantCaps") {
+    return merchantCapsData(0, rule.caps.map((c) => ({ merchant: c.merchant, maxLovelace: adaToLovelace(c.ada), spent: 0 })));
+  }
   return 0;
 }
 
-/** The `MerchantCapsState` a `merchant_cap` rule stores: the period end and each merchant's budget. */
-export function merchantCapsData(period: number, caps: (MerchantCap & { spent: number })[]): Data {
-  return mConStr0([
-    period,
-    caps.map((c) => mConStr0([addressToData(c.merchant), c.ada * LOVELACE_PER_ADA, c.spent])),
-  ]);
+/** Whole lovelace from an ADA amount, rounded explicitly: a float must never reach a datum. */
+export function adaToLovelace(ada: number): number {
+  return Math.round(ada * LOVELACE_PER_ADA);
+}
+
+/**
+ * The `MerchantCapsState` a `merchant_cap` rule stores: the period end and each
+ * merchant's maximum and what it received, all in whole lovelace (the chain
+ * requires a kept rule's data byte for byte).
+ */
+export function merchantCapsData(
+  period: number,
+  caps: { merchant: string; maxLovelace: number; spent: number }[],
+): Data {
+  for (const c of caps) {
+    if (!Number.isSafeInteger(c.maxLovelace) || !Number.isSafeInteger(c.spent)) {
+      throw new Error("Merchant caps are whole lovelace");
+    }
+  }
+  return mConStr0([period, caps.map((c) => mConStr0([addressToData(c.merchant), c.maxLovelace, c.spent]))]);
 }
 
 /**
