@@ -334,8 +334,8 @@ export function Landing() {
             {t.rows.map(([k, a, b]) => (
               <div className="lp-ct-row" role="row" key={k}>
                 <span role="cell" className="lp-ct-k">{k}</span>
-                <span role="cell" className="lp-ct-a">{a}</span>
-                <span role="cell" className="lp-ct-b">{b}</span>
+                <span role="cell" className="lp-ct-a" data-label={t.card}>{a}</span>
+                <span role="cell" className="lp-ct-b" data-label={t.withUs}>{b}</span>
               </div>
             ))}
           </div>

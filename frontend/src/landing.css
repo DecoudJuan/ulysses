@@ -1087,3 +1087,64 @@ html:has(.lp) {
     display: none;
   }
 }
+
+/* Comparison table: its own surface so it does not melt into the section. */
+.lp-compare-table {
+  background: var(--lp-night-2);
+  border-color: #2f333a;
+}
+.lp-ct-head > span:not(.lp-ct-us) {
+  background: #1d2025;
+}
+
+@media (max-width: 900px) {
+  /* Phones: one card per aspect, both answers labelled inside it. */
+  .lp-compare-table {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .lp-ct-row {
+    border: 1px solid #2f333a;
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--lp-night-2);
+  }
+  .lp-ct-row > span {
+    padding: 14px 18px;
+  }
+  .lp-ct-k {
+    font-size: 16px;
+    padding-bottom: 6px !important;
+  }
+  .lp-ct-a::before,
+  .lp-ct-b::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.6;
+  }
+  .lp-ct-a {
+    padding-top: 6px !important;
+  }
+  .lp-ct-row:hover .lp-ct-k,
+  .lp-ct-row:hover .lp-ct-a {
+    background: none;
+  }
+  /* The floating bar needs a solid backing over text on small screens. */
+  .lp-navbar.is-floating .lp-nav {
+    background: rgb(10 14 20 / 0.88);
+  }
+}
+
+.lp-split > div,
+.lp-codes,
+.lp-code {
+  min-width: 0;
+  max-width: 100%;
+}
