@@ -460,7 +460,7 @@ function App() {
               activeClause={activeClause}
               shake={shake}
               canEdit={isOwner}
-              onOpenSettings={() => setSettingsFocus("cap")}
+              onOpenSettings={() => setSettingsFocus("clauses")}
             />
           </div>
           {agentKey.state.status === "ready" ? (

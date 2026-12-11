@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, Search } from "lucide-react";
+import { ChevronDown, ExternalLink, Search } from "lucide-react";
 import type { HistoryEntry } from "../lib/history";
 import { clauseLabel } from "../lib/clauses";
 import { formatAda, shortAddress } from "../lib/format";
@@ -122,21 +122,7 @@ export function HistoryColumn({
             {label}
           </button>
         ))}
-        {merchants.length > 1 && (
-          <select
-            className="pill-filter"
-            aria-label="Filtrar por comercio"
-            value={merchant}
-            onChange={(e) => setMerchant(e.target.value)}
-          >
-            <option value="">Comercio</option>
-            {merchants.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        )}
+        {merchants.length > 1 && <MerchantFilter options={merchants} value={merchant} onChange={setMerchant} />}
       </div>
 
       <div className="history-scroll" ref={scrollFade}>
@@ -199,5 +185,51 @@ function HistoryRow({ entry, isNew }: { entry: HistoryEntry; isNew: boolean }) {
       </div>
       <span className="history-amount num">{formatAda(entry.lovelace)}</span>
     </li>
+  );
+}
+
+/** The merchant filter: a styled popover list instead of the browser's own select. */
+function MerchantFilter({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const choose = (v: string) => {
+    onChange(v);
+    setOpen(false);
+  };
+  return (
+    <div className="dd" ref={ref}>
+      <button
+        className={`pill-filter dd-trigger${value ? " is-on" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {value || "Comercio"}
+        <ChevronDown size={13} strokeWidth={2} aria-hidden="true" className={open ? "dd-chev is-open" : "dd-chev"} />
+      </button>
+      {open && (
+        <ul className="dd-menu" role="listbox" aria-label="Filtrar por comercio">
+          <li role="option" aria-selected={value === ""} className={value === "" ? "is-sel" : ""} onClick={() => choose("")}>
+            Todos los comercios
+          </li>
+          {options.map((o) => (
+            <li key={o} role="option" aria-selected={value === o} className={value === o ? "is-sel" : ""} onClick={() => choose(o)}>
+              {o}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
