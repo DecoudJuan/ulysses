@@ -214,6 +214,15 @@ export function Landing() {
   const { lang, setLang } = useLang();
   const t = T[lang];
 
+  // The nav sits in the hero at the top and turns into a floating bar once you scroll.
+  const [floating, setFloating] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setFloating(window.scrollY > 60);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   // The page renders after the browser looked for #section: scroll to it now.
   useEffect(() => {
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -233,7 +242,7 @@ export function Landing() {
 
   return (
     <div className="lp">
-      <div className="lp-navbar">
+      <div className={`lp-navbar${floating ? " is-floating" : ""}`}>
         <nav className="lp-nav">
           <div className="lp-links">
             <a href="#como">{t.nav.how}</a>
