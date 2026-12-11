@@ -26,7 +26,6 @@ import { shortAddress } from "../lib/format";
 import type { EditSection } from "./RulesPane";
 import { CloseWalletControl } from "./CloseWalletControl";
 
-type Tab = "rules" | "danger";
 
 /** Approval thresholds the factory menu allows (the contract refuses any other). */
 function approvalMenu(record: DeploymentRecord): number[] {
@@ -61,7 +60,6 @@ export function SettingsModal({
   onCloseWallet: () => void | Promise<void>;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("rules");
   const [currentRules, setCurrentRules] = useState<Rule[] | null>(null);
   const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
   // undefined = unchanged; null = drop the clause; a number = new threshold.
@@ -216,18 +214,9 @@ export function SettingsModal({
           </button>
         </header>
 
-        <div className="modal-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "rules"} className={`btn btn-small ${tab === "rules" ? "btn-active" : ""}`} onClick={() => setTab("rules")}>
-            Cláusulas
-          </button>
-          <button role="tab" aria-selected={tab === "danger"} className={`btn btn-small ${tab === "danger" ? "btn-active" : ""}`} onClick={() => setTab("danger")}>
-            Cerrar la wallet
-          </button>
-        </div>
-
         {loadError && <p className="notice notice-error">{loadError}</p>}
 
-        {tab === "rules" && !reviewing && currentRules && (
+        {!reviewing && currentRules && (
           <div className="modal-body">
             <section id="settings-cap" className={focus === "cap" ? "is-focus" : undefined}>
               <h3>§1 Tope por período (una hora)</h3>
@@ -371,6 +360,18 @@ export function SettingsModal({
               )}
             </section>
 
+            <section className="danger-zone">
+              <h3>Cerrar la wallet</h3>
+              <p className="setting-help">
+                Manda todo el saldo a la dirección de recuperación que se fijó al crear la wallet. No se puede deshacer.
+              </p>
+              {laceWallet ? (
+                <CloseWalletControl onClose={onCloseWallet} />
+              ) : (
+                <p className="setting-help">Conectá Lace como dueño para poder cerrarla.</p>
+              )}
+            </section>
+
             <div className="modal-foot">
               <span className="setting-help">{hasPending ? `${changes.length} cambio${changes.length === 1 ? "" : "s"} sin firmar` : "Sin cambios"}</span>
               <button className="btn btn-primary" disabled={!hasPending || merchantCapsInvalid} onClick={() => setReviewing(true)}>
@@ -380,7 +381,7 @@ export function SettingsModal({
           </div>
         )}
 
-        {tab === "rules" && reviewing && (
+        {reviewing && (
           <div className="modal-body">
             <h3>Revisá antes de firmar</h3>
             <ul className="review-list">
@@ -401,18 +402,6 @@ export function SettingsModal({
           </div>
         )}
 
-        {tab === "danger" && (
-          <div className="modal-body">
-            <p className="setting-help">
-              Cerrar manda todo el saldo a la dirección de recuperación que se fijó al crear la wallet. No se puede deshacer.
-            </p>
-            {laceWallet ? (
-              <CloseWalletControl onClose={onCloseWallet} />
-            ) : (
-              <p className="notice notice-warn">Conectá Lace como dueño para poder cerrar la wallet.</p>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

@@ -1685,3 +1685,88 @@ input::placeholder {
   min-height: 36px;
   text-align: right;
 }
+
+/* ===== Review 3 (Juan, 11/12) ===== */
+
+/* No visible scrollbars: only the panels that must scroll do, silently. */
+.stage-log,
+.stage-rules,
+.operations-scroll,
+.budget-column,
+.modal,
+.debug-panel,
+.merchant-list {
+  scrollbar-width: none;
+}
+.stage-log::-webkit-scrollbar,
+.stage-rules::-webkit-scrollbar,
+.operations-scroll::-webkit-scrollbar,
+.budget-column::-webkit-scrollbar,
+.modal::-webkit-scrollbar,
+.debug-panel::-webkit-scrollbar,
+.merchant-list::-webkit-scrollbar {
+  display: none;
+}
+
+/* The conversation reads in a centred column, not pinned to the edges. */
+.stage-log {
+  padding-inline: max(0px, calc((100% - 900px) / 2));
+}
+.log-empty {
+  align-items: center;
+  text-align: center;
+}
+.log-empty .suggestion-chips {
+  justify-content: center;
+}
+.agent-meta {
+  justify-content: center;
+}
+
+/* Demo panel: beside the header, at the height of its button, when the wood
+   margin has room (as in the prototype); below the button otherwise. */
+@media (min-width: 2500px) {
+  .debug-panel {
+    top: 0;
+    left: calc(100% + 26px);
+    right: auto;
+    width: 280px;
+  }
+}
+
+/* Settings: centred choices, long lists scroll inside, the footer stays. */
+.choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.choice {
+  flex: 0 1 112px;
+}
+.modal .merchant-list {
+  max-height: 248px;
+  overflow-y: auto;
+}
+.modal-foot {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+  background: rgb(18 14 11 / 0.96);
+  border-radius: 0 0 26px 26px;
+}
+.modal-body section.danger-zone {
+  border-color: rgb(255 120 110 / 0.3);
+  background: rgb(255 90 79 / 0.05);
+}
+.modal-body .danger-zone h3 {
+  color: var(--color-rejected-ink);
+}
+@media (max-width: 767px) {
+  .modal-foot {
+    bottom: -18px;
+    margin: 0 -18px -18px;
+    padding: 12px 18px;
+  }
+}

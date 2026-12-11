@@ -136,7 +136,6 @@ export function AgentDotMatrix({ state, detail }: { state: AgentState; detail?: 
         {dots}
       </div>
       <div className="agent-meta">
-        <span className="agent-name">agente-01</span>
         <span className="agent-state" style={{ color: mood }}>
           <span className="agent-state-dot" style={{ background: mood }} aria-hidden="true" />
           {detail ?? STATE_LABEL[state]}
