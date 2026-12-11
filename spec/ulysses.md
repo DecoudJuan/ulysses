@@ -44,6 +44,10 @@ the library's `lovelace_spending_period_limit` rule.
 | `protocol_fee` | Ulysses | wallet, protocol fee Settings |
 | `big_payment_approval` | Ulysses | wallet, threshold (from a menu), owners, owner threshold |
 | `owner_deposit` | Ulysses (depositor rule) | wallet, owners, owner threshold |
+| `merchant_cap` | Ulysses | wallet, interval, slot (0 or 1); the caps are the rule data |
+| `payment_hours` | Ulysses | wallet, window `opens`/`closes` in ms of the UTC day (from a menu) |
+| `payment_count` | Ulysses | wallet, interval, `max_payments` (from a menu); the count is the rule data |
+| `agent_expiry` | Ulysses | wallet, slot (0 or 1); the expiry date is the rule data |
 
 Rules in the wallet's `spenders` map compose with AND: every spend invokes all
 of them (`withdrawals_invoked`). Adding a rule never loosens the wallet.
@@ -163,6 +167,47 @@ This is an owner action, and the owner may remove the rule anyway: the
 per-merchant caps tighten the wallet, the period cap (I1, I7, I8) stays the
 ceiling. Decision D69.
 
+### 4i. `payment_hours` (spender rule, stateless) — §10 Horario permitido
+The wallet pays only inside a daily window of UTC time, `[opens, closes)` in
+milliseconds into the day; `opens > closes` crosses midnight (11:00 to 01:00
+UTC). On every spend both validity bounds are finite and the whole range lies in
+one opening of the window: the latest opening at or before the lower bound, up
+to its close (an inclusive upper bound must be before the close, an exclusive
+one may equal it). The ledger only accepts a transaction inside its validity
+range, so an accepted payment happened inside the hours. The window is a
+parameter: each menu entry has its own script hash (default 12-21, 11-23 and
+11-01 UTC, that is 9-18, 8-20 and 8-22 in Argentina). `publish` accepts only
+whole times of day with `opens != closes` and the canonical stateless data. The
+payment builder starts a payment's range no earlier than the opening and ends it
+a second before the close.
+
+### 4j. `payment_count` (spender rule, stateful) — §11 Pagos por período
+At most `max_payments` spends of the wallet per period. The data is
+`PaymentCountState { period, count }`; the period is the same `[start, end)`
+bucket of `interval` ms as the caps. On every spend both bounds are finite and
+in one period, the period never goes back, `next.period` is that period and
+`next.count` is `count + 1` in the same period or `1` in a later one, never over
+the maximum. A payment is one spend (one transaction), whatever it pays: the
+value per period is bounded by the caps, this bounds how often. `publish`
+accepts a new instance only with `period = 0, count = 0`, `interval > 0` and
+`max_payments > 0`. The maximum is a parameter (menu default 5, 10, 30);
+changing it swaps the script, which starts the count again. That is an owner
+action, and the owner may remove the rule anyway.
+
+### 4k. `agent_expiry` (spender rule, constant data) — §12 Vencimiento de la llave
+After a date the agent can no longer pay. A date cannot come from a finite menu
+of hashes, so it is the rule's own data: a positive POSIX time in ms, checked by
+`publish` when the owner adds the rule. On every spend the data passes through
+byte for byte (`next == current` as raw data) and the validity range has a
+finite upper bound that ends by the date (`upper < expires` inclusive,
+`upper <= expires` exclusive). The agent can neither push the date (its own
+rule refuses it), nor remove the rule (only `ulysses_admin` changes the rule
+set, and the agent's freeze must carry every entry unchanged). The library keeps
+a kept rule's data unchanged in an update, so a new date goes to the other
+instance (`slot` 0 or 1) and the old one is removed in the same update, as with
+`merchant_cap`. Renewing the agent is an owner update; revoking it at once is
+still a freeze or a key rotation.
+
 ### 4f. `owner_deposit` (depositor rule, stateless, required)
 A deposit needs owner signatures. Open deposits would let anyone spend and
 recreate the wallet UTxO every block (the agent's payments would keep failing)
@@ -216,6 +261,9 @@ breaks that cycle; the limits policy depends only on a seed.
 | I14 | A freeze by the agent changes nothing but one added empty merchant slot | `ulysses_admin` |
 | I15 | No single spend moves more than the per-payment cap, when the clause is on | library `lovelace_spending_limit` |
 | I16 | Each listed merchant receives at most its own maximum per period, when the clause is on | `merchant_cap` |
+| I17 | Every spend lies entirely inside the daily payment window, when the clause is on | `payment_hours` |
+| I18 | At most `max_payments` spends per period, when the clause is on | `payment_count` |
+| I19 | No spend is valid at or after the agent key expiry, and only owners change the date, when the clause is on | `agent_expiry` + `ulysses_admin` |
 
 ## 7. Attacks and the tests that show they fail
 
@@ -268,12 +316,26 @@ ledger-level case on a Yaci devnet
 | A51 | On a spend, raise a merchant's maximum, swap the merchant or drop it from the list | I16 | `rejects_raised_max_on_a_spend`, `rejects_swapped_merchant_on_a_spend`, `rejects_dropped_merchant_on_a_spend` |
 | A52 | Reset a merchant's budget with the clock: a range across two periods, an earlier period, an open range | I16 | `rejects_range_across_periods`, `rejects_period_going_back`, `rejects_open_validity` |
 | A53 | One payment over the per-payment cap; the agent removes either new rule | I15, I6 | e2e `ulysses.integration.test.ts` |
+| A54 | Pay outside the hours: before the opening, after the close, in the night of a window across midnight | I17 | `rejects_before_opening`, `rejects_after_closing`, `window_across_midnight_rejects_the_night`, e2e |
+| A55 | A range that straddles the opening or the close, or spans two openings across the closed hours | I17: the whole range in one opening | `rejects_range_straddling_the_close`, `rejects_range_straddling_the_opening`, `rejects_range_across_two_openings`, `rejects_inclusive_upper_at_the_close`, `window_across_midnight_rejects_straddling_the_close` |
+| A56 | An open or unbounded validity range, valid at any hour | I17 | `rejects_open_upper_bound`, `rejects_open_lower_bound`, `rejects_unbounded_range` |
+| A57 | One payment more than the period allows, or a count that does not grow | I18 | `rejects_over_the_maximum`, `rejects_count_not_growing`, e2e |
+| A58 | Reset the count on a spend (lower or negative count) or while freezing | I18, I14 | `rejects_count_reset_in_the_period`, `rejects_negative_count`, `agent_cannot_reset_the_count_while_freezing` |
+| A59 | Reset the count with the clock: a range across two periods, an earlier or another period, an open range | I18 | `rejects_range_across_periods`, `rejects_period_going_back`, `rejects_recording_another_period`, `rejects_open_validity` |
+| A60 | Pay after the expiry, or with a range that ends after it | I19 | `rejects_after_the_expiry`, `rejects_range_past_the_expiry`, `rejects_inclusive_upper_at_the_expiry`, e2e |
+| A61 | An open-ended range, valid forever | I19 | `rejects_open_validity`, `rejects_unbounded_validity` |
+| A62 | The agent pushes the date forward or replaces it on a spend, revives an expired key, moves the expiry to the other slot or rewrites it while freezing | I19 | `rejects_date_pushed_forward`, `rejects_date_replaced_by_other_data`, `rejects_revival_after_the_expiry`, `agent_cannot_move_the_expiry`, `agent_cannot_push_the_expiry_while_freezing` |
+| A63 | The agent removes the hours, count or expiry rule, or adds an expiry of its own | I6, I14 | `agent_cannot_remove_the_new_clauses`, `agent_cannot_drop_the_hours_while_freezing`, `agent_cannot_add_an_expiry_of_its_own`, e2e |
 
 Property test: `prop_accepts_iff_merchant_covers_loss` checks, for random
 splits of a payment, that `merchant_only` accepts exactly when the merchant
 receives everything the wallet lost. `prop_accepts_iff_within_cap` checks, for
 random amounts already received and paid now, that `merchant_cap` accepts
 exactly when the merchant stays within its maximum.
+`prop_accepts_iff_inside_office_hours` checks, for a one-minute payment at every
+minute of the day, that `payment_hours` accepts exactly inside 12:00 to 21:00
+UTC; `prop_accepts_iff_within_maximum` checks that `payment_count` accepts the
+next payment exactly while it stays within the maximum.
 
 ## 8. Trust assumptions and known limits
 
@@ -310,6 +372,17 @@ exactly when the merchant stays within its maximum.
 - The per-merchant cap counts by payment credential: two listed merchants that
   share a payment key each count everything sent to that key (stricter, never
   looser).
+- The payment windows are in UTC and whole hours; the app shows them in
+  Argentina time (UTC-3, no daylight saving).
+- `payment_count` counts spends, not recipients: one spend can pay several
+  outputs (only to allowed merchants, within the caps). It bounds how often the
+  agent pays, the caps bound how much.
+- Changing the payment count maximum, or adding the rule again, starts the
+  count of the period again; changing the expiry date moves it to the other
+  slot. Both are owner actions.
+- The expiry stops payments, not the agent's freeze (a freeze only tightens).
+  An owner who wants the agent out at once freezes the wallet or rotates the
+  key; the expiry is for a planned end.
 - An independent adversarial review (2026-12-10) found and we fixed A30 to A35.
 - Reference scripts are stored at the `ulysses_limits` address and can never be
   removed; their min-UTxO ADA stays locked.
