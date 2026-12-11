@@ -56,6 +56,7 @@ import {
   MERCHANT_SLOTS,
   type Rule,
   scriptHash,
+  merchantCapsData,
 } from "./scripts.js";
 import { referenceScripts, type ScriptSource, source } from "./refs.js";
 
@@ -95,6 +96,8 @@ export interface ChainRule {
   cap?: { period: number; accSpend: number };
   /** A merchant rule's list, as bech32 addresses. */
   merchants?: string[];
+  /** A per-merchant cap rule's state: period end and, per merchant, max and received (lovelace). */
+  merchantCaps?: { period: number; caps: { merchant: string; max: number; spent: number }[] };
 }
 
 function decodeWalletDatum(cbor: string, networkId: 0 | 1): ChainRule[] {
@@ -105,8 +108,21 @@ function decodeWalletDatum(cbor: string, networkId: 0 | 1): ChainRule[] {
     if (v.list) {
       return { hash, merchants: v.list.map((a) => serializeAddressObj(a as never, networkId)) };
     }
-    const isCap = Number(v.constructor) === 0 && v.fields?.length === 2;
-    return isCap
+    const twoFields = Number(v.constructor) === 0 && v.fields?.length === 2;
+    if (twoFields && v.fields![1]!.list) {
+      return {
+        hash,
+        merchantCaps: {
+          period: Number(v.fields![0]!.int),
+          caps: v.fields![1]!.list.map((c) => ({
+            merchant: serializeAddressObj(c.fields![0] as never, networkId),
+            max: Number(c.fields![1]!.int),
+            spent: Number(c.fields![2]!.int),
+          })),
+        },
+      };
+    }
+    return twoFields && v.fields![1]!.int !== undefined
       ? { hash, cap: { period: Number(v.fields![0]!.int), accSpend: Number(v.fields![1]!.int) } }
       : { hash };
   });
@@ -122,15 +138,25 @@ function rulesFromChain(s: UlyssesScripts, onChain: ChainRule[]): (ChainRule & {
     const cap = s.capMenu.find((c) => c.hash === r.hash);
     const big = s.bigPaymentMenu.find((b) => b.hash === r.hash);
     const slot = s.merchantSlots.find((m) => m.hash === r.hash);
+    const perPayment = s.paymentCapMenu.find((c) => c.hash === r.hash);
+    const capSlot = s.merchantCapSlots.find((m) => m.hash === r.hash);
     const rule: Rule | null = cap
       ? { kind: "cap", ada: cap.ada }
       : big
         ? { kind: "bigPayment", thresholdAda: big.ada }
         : slot
           ? { kind: "merchants", merchants: r.merchants ?? [], slot: slot.slot }
-          : r.hash === s.feeHash
-            ? { kind: "fee" }
-            : null;
+          : perPayment
+            ? { kind: "paymentCap", ada: perPayment.ada }
+            : capSlot
+              ? {
+                  kind: "merchantCaps",
+                  caps: (r.merchantCaps?.caps ?? []).map((c) => ({ merchant: c.merchant, ada: c.max / LOVELACE_PER_ADA })),
+                  slot: capSlot.slot,
+                }
+              : r.hash === s.feeHash
+                ? { kind: "fee" }
+                : null;
     return { ...r, rule };
   });
 }
@@ -184,6 +210,10 @@ export interface WalletState {
   merchants: string[];
   frozen: boolean;
   bigPaymentThreshold: bigint | null;
+  /** The tightest per-payment cap in force, if any. */
+  paymentCap: bigint | null;
+  /** Per-merchant budgets in force and what each merchant received this period. */
+  merchantCaps: { merchant: string; lovelace: bigint; spentThisPeriod: bigint }[];
   /** Every rule on chain, matched to its descriptor when it is one of `rules`. */
   rules: (ChainRule & { rule: Rule | null })[];
 }
@@ -213,6 +243,14 @@ export async function readWallet(
   const merchantRules = matched.flatMap((r) => (r.rule?.kind === "merchants" ? [r.rule.merchants] : []));
   const allowed = merchantRules.find((m) => m.length > 0) ?? [];
   const big = matched.flatMap((r) => (r.rule?.kind === "bigPayment" ? [r.rule.thresholdAda] : []));
+  const perPayment = matched.flatMap((r) => (r.rule?.kind === "paymentCap" ? [r.rule.ada] : []));
+  const merchantCaps = matched.flatMap((r) =>
+    (r.merchantCaps?.caps ?? []).map((c) => ({
+      merchant: c.merchant,
+      lovelace: BigInt(c.max),
+      spentThisPeriod: r.merchantCaps!.period === current ? BigInt(c.spent) : 0n,
+    })),
+  );
 
   return {
     lovelace: lovelaceOf(utxo.output.amount),
@@ -220,6 +258,8 @@ export async function readWallet(
     merchants: allowed,
     frozen: merchantRules.some((m) => m.length === 0),
     bigPaymentThreshold: big.length ? BigInt(Math.min(...big) * LOVELACE_PER_ADA) : null,
+    paymentCap: perPayment.length ? BigInt(Math.min(...perPayment) * LOVELACE_PER_ADA) : null,
+    merchantCaps,
     rules: matched,
   };
 }
@@ -232,6 +272,8 @@ export type UlyssesFailure =
   | "self"
   | "frozen"
   | "approval"
+  | "paymentCap"
+  | "merchantCap"
   | "fee"
   | "admin"
   | "closed"
@@ -243,6 +285,8 @@ const CLAUSE_MESSAGES: Record<UlyssesFailure, string> = {
   self: "The agent cannot pay itself.",
   frozen: "The wallet is frozen.",
   approval: "Big payment: it needs an owner's signature.",
+  paymentCap: "Over the most a single payment may move.",
+  merchantCap: "Over this merchant's budget for the period.",
   fee: "The protocol fee is missing.",
   admin: "The factory limits rejected this change.",
   closed: "The wallet is closed.",
@@ -273,6 +317,10 @@ export function clauseFromFailure(
       return p.agentAddress && sameAddress(p.to, p.agentAddress) ? "self" : "merchant";
     case "bigPayment":
       return "approval";
+    case "paymentCap":
+      return "paymentCap";
+    case "merchantCaps":
+      return "merchantCap";
     case "fee":
       return "fee";
     default:
@@ -308,6 +356,15 @@ export function precheckPayment(
   if (sameAddress(p.to, p.agentAddress)) return "self";
   if (!state.merchants.some((m) => sameAddress(m, p.to))) return "merchant";
   if (state.cap && state.cap.spentThisPeriod + p.lovelace > state.cap.lovelace) return "cap";
+  if (state.paymentCap !== null && p.lovelace > state.paymentCap) return "paymentCap";
+  const to = paymentCredentialOf(p.to);
+  if (
+    state.merchantCaps.some(
+      (c) => paymentCredentialOf(c.merchant) === to && c.spentThisPeriod + p.lovelace > c.lovelace,
+    )
+  ) {
+    return "merchantCap";
+  }
   if (state.bigPaymentThreshold !== null && p.lovelace > state.bigPaymentThreshold && !p.ownerSigned) {
     return "approval";
   }
@@ -316,6 +373,16 @@ export function precheckPayment(
 
 function sameAddress(a: string, b: string): boolean {
   return a.trim() === b.trim();
+}
+
+/** The payment credential of an address (key or script hash): what `merchant_cap` counts by. */
+export function paymentCredentialOf(address: string): string {
+  try {
+    const { pubKeyHash, scriptHash } = deserializeAddress(address.trim());
+    return pubKeyHash || scriptHash || address.trim();
+  } catch {
+    return address.trim();
+  }
 }
 
 function keyHashOf(address: string): string {
@@ -336,7 +403,14 @@ function datumFor(s: UlyssesScripts, rules: Rule[], onChain: ChainRule[]): Walle
     spenders: rules.map((rule) => {
       const hash = s.ruleHash(rule);
       const kept = onChain.find((r) => r.hash === hash);
-      const data: Data = kept?.cap ? spendingPeriodStateToData(kept.cap) : initialRuleData(rule);
+      const data: Data = kept?.cap
+        ? spendingPeriodStateToData(kept.cap)
+        : kept?.merchantCaps
+          ? merchantCapsData(
+              kept.merchantCaps.period,
+              kept.merchantCaps.caps.map((c) => ({ merchant: c.merchant, ada: c.max / LOVELACE_PER_ADA, spent: c.spent })),
+            )
+          : initialRuleData(rule);
       return { scriptHash: hash, data };
     }),
     depositors: [{ scriptHash: s.depositHash, data: 0 }],
@@ -383,6 +457,23 @@ export async function buildPay(ctx: UlyssesContext, p: PayInput): Promise<BuiltT
   const datum = datumFor(s, rules, onChain);
   datum.spenders = datum.spenders.map((entry) => {
     const chain = onChain.find((r) => r.hash === entry.scriptHash);
+    if (chain?.merchantCaps) {
+      // Each merchant's budget grows by what it receives here (only `p.to`).
+      const continuing = chain.merchantCaps.period === end;
+      const to = paymentCredentialOf(p.to);
+      return {
+        scriptHash: entry.scriptHash,
+        data: merchantCapsData(
+          end,
+          chain.merchantCaps.caps.map((c) => ({
+            merchant: c.merchant,
+            ada: c.max / LOVELACE_PER_ADA,
+            spent:
+              (continuing ? c.spent : 0) + (paymentCredentialOf(c.merchant) === to ? Number(p.lovelace) : 0),
+          })),
+        ),
+      };
+    }
     if (!chain?.cap) return entry;
     const spent = chain.cap.period === end ? chain.cap.accSpend : 0;
     return {

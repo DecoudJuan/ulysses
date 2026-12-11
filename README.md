@@ -50,6 +50,7 @@ Built for the Cardano DevX Hackathon 2026 with
 | Deploy on preprod | done (below) |
 | Big payment approval, agent key rotation, refusal reasons | done |
 | The agent can freeze its own wallet, on chain, and never unfreeze it | done |
+| Per-payment cap (library `lovelace_spending_limit`) and per-merchant cap per period (`merchant_cap`), in the factory menus | done, not yet on the preprod wallet |
 | MCP server as an npm package (`mcp/`): quote, history, pay, x402 fetch, ask for approval, freeze | done, published as [`ulysses-wallet`](https://www.npmjs.com/package/ulysses-wallet) |
 | x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
 | Request queue between agent and owner (Worker + KV) | done, same Worker |
@@ -62,10 +63,10 @@ The hackathon scores five criteria, and only new work is judged. This is where t
 
 | Criterion | What Ulysses does | Where to check |
 |---|---|---|
-| **Technical execution** | Six validators that compose with the contracts-library smart wallet through its withdraw-0 rule framework, shared helpers instead of copies, reference scripts to stay under the 16 KB transaction limit, typed off-chain builders usable from Node and the browser | [`on-chain/validators/`](on-chain/validators/), [`off-chain/src/ulysses/`](off-chain/src/ulysses/) |
+| **Technical execution** | Seven validators that compose with the contracts-library smart wallet through its withdraw-0 rule framework, shared helpers instead of copies, reference scripts to stay under the 16 KB transaction limit, typed off-chain builders usable from Node and the browser | [`on-chain/validators/`](on-chain/validators/), [`off-chain/src/ulysses/`](off-chain/src/ulysses/) |
 | **Innovation** | No agent spending policy exists on Cardano. Ulysses puts the agent's budget, merchant list and approval threshold on chain, measures value flow instead of destinations (so the agent never needs permission for its own change), and adds factory limits that bound even a stolen owner key. The business model is on chain too: a protocol fee that owners cannot remove | [`spec/ulysses.md`](spec/ulysses.md) §4, [pitch](pitch/ulysses-pitch.pdf) |
 | **Completion** | Deployed on preprod and used for real: payments, a refused attack and an approved big payment are on cardanoscan. A web app, a terminal CLI for every action, an MCP server on npm and a Worker with paid services, all live; `just build` and `just test` green, CI on every push | [Preprod deployment](#preprod-deployment), [`ROADMAP.md`](ROADMAP.md) |
-| **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (178 Aiken checks, a property test, and two end-to-end tests on a devnet: one runs every attack and checks which rule refused it, the other drives the MCP server with a scripted client through a prompt injection). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/ulysses.md`](spec/ulysses.md) §7, [`SECURITY.md`](SECURITY.md) |
+| **Security** | A threat model that assumes the agent is compromised; every attack in the spec maps to a test that shows it fails (97 Aiken tests of our own, two of them property tests, and two end-to-end tests on a devnet: one runs every attack and checks which rule refused it, the other drives the MCP server with a scripted client through a prompt injection). We found and closed a flaw while building (swapping caps reset the period's budget), and an independent adversarial review found six more, all fixed with tests (A30 to A35) | [`spec/ulysses.md`](spec/ulysses.md) §7, [`SECURITY.md`](SECURITY.md) |
 | **Tools** | Generated with cardano-init v0.6.1 (`--contracts-library`, Aiken, MeshJS, Yaci devnet) and its first commit; the contracts-library smart wallet, two Settings instances (wallet config and protocol fee), its `lovelace_spending_period_limit` rule and its `no_hidden_outflows` guard are used as published, through `@contracts-library/meshjs` | [What we reuse](#what-we-reuse-not-judged-and-what-is-new), the first commit of this repository, and our [developer experience notes](docs/devx-feedback.md) on both tools |
 
 ## How it works
@@ -79,7 +80,7 @@ points to the test proving each attack fails.
 
 | What | Where |
 |---|---|
-| Ulysses validators | [`on-chain/validators/`](on-chain/validators/) (`merchant_only.ak`, `ulysses_admin.ak`, `ulysses_limits.ak`, `protocol_fee.ak`, `big_payment_approval.ak`, `owner_deposit.ak`) |
+| Ulysses validators | [`on-chain/validators/`](on-chain/validators/) (`merchant_only.ak`, `merchant_cap.ak`, `ulysses_admin.ak`, `ulysses_limits.ak`, `protocol_fee.ak`, `big_payment_approval.ak`, `owner_deposit.ak`) |
 | Shared helpers and test fixtures | [`on-chain/lib/ulysses/`](on-chain/lib/ulysses/) |
 | Transaction builders | [`off-chain/src/ulysses/`](off-chain/src/ulysses/) |
 | Terminal CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |
@@ -108,7 +109,7 @@ points to the test proving each attack fails.
 | Instrument Sans and JetBrains Mono (frontend typefaces, self-hosted) | OFL-1.1 |
 | Lucide icons (frontend action icons) | ISC |
 
-New in this hackathon: the six Ulysses validators and their tests, the
+New in this hackathon: the seven Ulysses validators and their tests, the
 `off-chain/src/ulysses/` builders, the MCP server, the x402 client and services,
 the request queue, the end-to-end tests, the frontend and the agent.
 

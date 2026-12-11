@@ -116,8 +116,15 @@ async function main() {
       if (state.bigPaymentThreshold !== null) {
         console.log(`Approval    payments above ${ada(state.bigPaymentThreshold)} tADA need an owner`);
       }
+      if (state.paymentCap !== null) {
+        console.log(`Per payment at most ${ada(state.paymentCap)} tADA`);
+      }
       const names = Object.fromEntries(Object.entries(record.merchants).map(([n, a]) => [a, n]));
       console.log(`Merchants   ${state.merchants.map((m) => names[m] ?? m).join(", ") || "none"}`);
+      for (const c of state.merchantCaps) {
+        const left = c.lovelace - c.spentThisPeriod;
+        console.log(`  ${(names[c.merchant] ?? c.merchant).padEnd(10)} at most ${ada(c.lovelace)} tADA per period, ${ada(left)} left`);
+      }
       const unknown = state.rules.filter((r) => r.rule === null);
       if (unknown.length) console.log(`Warning     ${unknown.length} on-chain rule(s) not in deployments file`);
       return;

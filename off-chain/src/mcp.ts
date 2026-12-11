@@ -64,6 +64,8 @@ const CLAUSES: Record<string, string> = {
   self: "the agent can never pay itself (§3)",
   frozen: "the wallet is frozen",
   approval: "it is a big payment and needs an owner's approval",
+  paymentCap: "it is more than a single payment may move",
+  merchantCap: "it is over this merchant's budget for the period",
   fee: "the protocol fee is missing",
   closed: "the wallet is closed",
 };
@@ -241,6 +243,10 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
         services.length ? `Paid services (ulysses_fetch): ${services.map(([n, u]) => `${n} ${u}`).join(", ")}` : "",
         `Frozen: ${s.frozen ? "yes" : "no"}`,
         s.bigPaymentThreshold !== null ? `Payments above ${ada(s.bigPaymentThreshold)} need an owner's approval` : "",
+        s.paymentCap !== null ? `No single payment above ${ada(s.paymentCap)}` : "",
+        ...s.merchantCaps.map(
+          (c) => `${label(c.merchant)}: ${ada(c.lovelace - c.spentThisPeriod)} left of ${ada(c.lovelace)} this period`,
+        ),
         locked ? "This session is stopped: a payment was blocked earlier." : "",
       ];
       return ok(lines.filter(Boolean).join("\n"), {
@@ -251,6 +257,13 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
         services: Object.fromEntries(services),
         frozen: s.frozen,
         approvalAboveLovelace: s.bigPaymentThreshold?.toString() ?? null,
+        paymentCapLovelace: s.paymentCap?.toString() ?? null,
+        merchantCaps: s.merchantCaps.map((c) => ({
+          merchant: c.merchant,
+          name: nameOf[c.merchant] ?? null,
+          capLovelace: c.lovelace.toString(),
+          spentThisPeriodLovelace: c.spentThisPeriod.toString(),
+        })),
         sessionStopped: locked !== null,
       });
     },

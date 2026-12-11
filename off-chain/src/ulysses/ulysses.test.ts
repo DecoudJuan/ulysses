@@ -31,6 +31,8 @@ const state = (over: Partial<WalletState> = {}): WalletState => ({
   merchants: [addr(1)],
   frozen: false,
   bigPaymentThreshold: 10_000_000n,
+  paymentCap: null,
+  merchantCaps: [],
   rules: [],
   ...over,
 });
@@ -69,6 +71,63 @@ describe("ulysses scripts", () => {
   it.runIf(hasBundledBlueprint())("changes the wallet when the seed changes", () => {
     const other = { ...deployment, walletSeed: { ...deployment.walletSeed, outputIndex: 2 } };
     expect(ulyssesScripts(other).walletHash).not.toBe(ulyssesScripts(deployment).walletHash);
+  });
+});
+
+describe("per-payment and per-merchant caps", () => {
+  it.runIf(hasBundledBlueprint())("put both menus in the factory rule menu, one hash per value and slot", () => {
+    const s = ulyssesScripts({ ...deployment, paymentCapMenuAda: [2, 5] });
+    expect(s.paymentCapMenu.map((c) => c.ada)).toEqual([2, 5]);
+    expect(new Set(s.paymentCapMenu.map((c) => c.hash)).size).toBe(2);
+    expect(s.merchantCapSlots.map((m) => m.slot)).toEqual([0, 1]);
+    expect(s.merchantCapSlots[0]!.hash).not.toBe(s.merchantCapSlots[1]!.hash);
+    // The merchant cap's hash depends on its slot, not on the caps it holds.
+    const a = s.ruleHash({ kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 5 }], slot: 0 });
+    const b = s.ruleHash({ kind: "merchantCaps", caps: [], slot: 0 });
+    expect(a).toBe(b);
+    expect(s.ruleHash({ kind: "paymentCap", ada: 5 })).toBe(s.paymentCapMenu[1]!.hash);
+  });
+
+  it("assigns merchant cap slots apart from merchant list slots", () => {
+    const from = assignSlots([], [
+      { kind: "merchants", merchants: [addr(1)] },
+      { kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 5 }] },
+    ]);
+    expect(from.map((r) => ("slot" in r ? r.slot : undefined))).toEqual([0, 0]);
+    // New caps go to the other slot; identical caps keep theirs.
+    const changed = assignSlots(from, [from[0]!, { kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 9 }] }]);
+    expect(changed[1]).toMatchObject({ kind: "merchantCaps", slot: 1 });
+    const same = assignSlots(from, [from[0]!, { kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 5 }] }]);
+    expect(same[1]).toMatchObject({ kind: "merchantCaps", slot: 0 });
+  });
+
+  it("precheck: over the per-payment cap", () => {
+    expect(
+      precheckPayment(state({ paymentCap: 4_000_000n }), { to: addr(1), lovelace: 5_000_000n, agentAddress: addr(0) }),
+    ).toBe("paymentCap");
+    expect(
+      precheckPayment(state({ paymentCap: 5_000_000n }), { to: addr(1), lovelace: 5_000_000n, agentAddress: addr(0) }),
+    ).toBeNull();
+  });
+
+  it("precheck: over the merchant's budget for the period", () => {
+    const caps = [{ merchant: addr(1), lovelace: 6_000_000n, spentThisPeriod: 3_000_000n }];
+    expect(
+      precheckPayment(state({ merchantCaps: caps }), { to: addr(1), lovelace: 4_000_000n, agentAddress: addr(0) }),
+    ).toBe("merchantCap");
+    expect(
+      precheckPayment(state({ merchantCaps: caps }), { to: addr(1), lovelace: 3_000_000n, agentAddress: addr(0) }),
+    ).toBeNull();
+  });
+
+  it("names both rules from the evaluator's error", () => {
+    const rules = [
+      { hash: "01", rule: { kind: "paymentCap", ada: 5 } as const },
+      { hash: "02", rule: { kind: "merchantCaps", caps: [], slot: 0 } as const },
+    ];
+    const fail = (i: number) => `Script failed: Reward[${i}]`;
+    expect(clauseFromFailure(fail(0), rules, { to: addr(1) })).toBe("paymentCap");
+    expect(clauseFromFailure(fail(1), rules, { to: addr(1) })).toBe("merchantCap");
   });
 });
 

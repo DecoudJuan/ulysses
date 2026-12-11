@@ -29,6 +29,10 @@ const describe = (r: Rule): string => {
       return `Merchants, slot ${r.slot} (${r.merchants.map((m) => names[m] ?? m.slice(0, 16)).join(", ") || "empty: frozen"})`;
     case "bigPayment":
       return `Approval above ${r.thresholdAda} tADA`;
+    case "paymentCap":
+      return `At most ${r.ada} tADA per payment`;
+    case "merchantCaps":
+      return `Per-merchant caps, slot ${r.slot} (${r.caps.map((c) => `${names[c.merchant] ?? c.merchant.slice(0, 16)} ${c.ada} tADA`).join(", ")} per ${period})`;
     case "fee":
       return `Protocol fee (${(d.protocol!.fee.bps / 100).toFixed(1)} %, min ${d.protocol!.fee.minLovelace / 1e6} tADA)`;
   }
@@ -52,6 +56,16 @@ const rows: [string, string, string][] = [
     m.hash,
   ]),
   ...s.bigPaymentMenu.map((b): [string, string, string] => [`Rule menu: approval above ${b.ada} tADA`, "", b.hash]),
+  ...s.paymentCapMenu.map((c): [string, string, string] => [
+    `Rule menu: at most ${c.ada} tADA per payment (library \`lovelace_spending_limit\`)`,
+    "",
+    c.hash,
+  ]),
+  ...s.merchantCapSlots.map((m): [string, string, string] => [
+    `Rule menu: per-merchant caps, slot ${m.slot} (\`merchant_cap\`)`,
+    "",
+    m.hash,
+  ]),
 ];
 
 const table = [

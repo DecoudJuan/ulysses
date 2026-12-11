@@ -12,7 +12,7 @@ every attack and the test that shows it fails, is in
 
 | If an attacker holds | The most they can do |
 |---|---|
-| The agent key | Pay allowed merchants up to the cap of the current period, and freeze the wallet (never unfreeze it) |
+| The agent key | Pay allowed merchants up to the cap of the current period (and, when those clauses are on, no more than the per-payment cap at once and each merchant's own budget per period), and freeze the wallet (never unfreeze it) |
 | The agent key and a prompt | Same: instructions in data cannot change on-chain rules |
 | An owner key | Loosen rules within the factory menus up to the ceiling (largest cap) and pay any address up to it per period, until the owner closes the wallet towards the recovery address. It cannot add rules outside the menus, so it cannot lock the wallet |
 | The agent key and an owner key | Same as an owner key |
