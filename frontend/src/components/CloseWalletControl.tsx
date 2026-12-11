@@ -6,6 +6,7 @@ export function CloseWalletControl({ onClose }: { onClose: () => void | Promise<
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [closing, setClosing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!open) {
     return (
@@ -36,18 +37,23 @@ export function CloseWalletControl({ onClose }: { onClose: () => void | Promise<
           disabled={typed !== CONFIRM_WORD || closing}
           onClick={async () => {
             setClosing(true);
+            setError(null);
             try {
               await onClose();
-            } finally {
-              setClosing(false);
               setOpen(false);
               setTyped("");
+            } catch (err) {
+              // Shown here: the page's own notices sit behind the modal.
+              setError(err instanceof Error ? err.message : "No se pudo cerrar la wallet.");
+            } finally {
+              setClosing(false);
             }
           }}
         >
           {closing ? "Cerrando…" : "Confirmar cierre"}
         </button>
       </div>
+      {error && <p className="notice notice-error small">{error}</p>}
     </div>
   );
 }

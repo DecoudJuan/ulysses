@@ -27,7 +27,7 @@ export const CLAUSES: Clause[] = [
     number: 3,
     clause: "self",
     title: "Nunca a sí mismo",
-    description: "La wallet no puede pagarse a su propia dirección ni a la del agente.",
+    description: "La llave del agente nunca puede estar en la lista de comercios: la wallet no le puede pagar.",
   },
   {
     number: 4,

@@ -1,4 +1,5 @@
 import type { Rule } from "ulysses-off-chain";
+import { UserFacingError } from "../lib/userMessage";
 
 // Freezing isn't a flag: it's an extra, dormant "merchants: []" rule that
 // every payment must also pass — since it allows no address, nothing can
@@ -6,12 +7,33 @@ import type { Rule } from "ulysses-off-chain";
 // merchant list was already active. See off-chain/src/ulysses/wallet.ts's
 // readWallet: `frozen` is derived the same way (any merchants rule with an
 // empty list).
+export function isFrozenRules(current: Rule[]): boolean {
+  return current.some((r) => r.kind === "merchants" && r.merchants.length === 0);
+}
+
+/** Whether some merchant list allows at least one address (§2 really applies). */
+export function hasMerchantList(current: Rule[]): boolean {
+  return current.some((r) => r.kind === "merchants" && r.merchants.length > 0);
+}
+
+/** Adds the freeze rule; already frozen stays as is (a second empty rule only makes the factory refuse). */
 export function freezeRules(current: Rule[]): Rule[] {
+  if (isFrozenRules(current)) return current;
   return [...current, { kind: "merchants", merchants: [] }];
 }
 
+/**
+ * Drops the freeze rule. Refuses when no merchant list would remain: the
+ * chain would then let the agent pay any address (within the cap).
+ */
 export function unfreezeRules(current: Rule[]): Rule[] {
-  return current.filter((r) => !(r.kind === "merchants" && r.merchants.length === 0));
+  const next = current.filter((r) => !(r.kind === "merchants" && r.merchants.length === 0));
+  if (!hasMerchantList(next)) {
+    throw new UserFacingError(
+      "No se puede descongelar: la wallet no tiene comercios en la lista y el agente podría pagarle a cualquiera. Agregá un comercio en Ajustes y después descongelá.",
+    );
+  }
+  return next;
 }
 
 export function withCap(current: Rule[], ada: number): Rule[] {

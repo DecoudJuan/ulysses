@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { BrowserWallet } from "@meshsdk/core";
+import { classifyRaw, errorChainText } from "../lib/userMessage";
 
 export type LaceConnectionState =
   | { status: "idle" }
@@ -55,9 +56,14 @@ export function useLaceWallet() {
         return;
       }
       localStorage.removeItem(REMEMBER_KEY);
+      console.error(err);
       setState({
         status: "error",
-        message: err instanceof Error ? err.message : "No se pudo conectar Lace.",
+        // Lace answers in English: Spanish for the tooltip, the original to the console.
+        message:
+          classifyRaw(errorChainText(err)) === "declined"
+            ? "Cancelaste la conexión en Lace."
+            : "No se pudo conectar Lace. Abrí la extensión y probá de nuevo.",
       });
     }
   }, []);

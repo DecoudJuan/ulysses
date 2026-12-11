@@ -16,6 +16,24 @@ function decode(address: string): { prefix: string } | null {
   }
 }
 
+/**
+ * The payment credential (key or script hash, hex) of a Shelley address:
+ * the 28 bytes after the header. Null for anything else.
+ */
+export function paymentCredential(address: string): string | null {
+  try {
+    const { words } = bech32.decode(address.trim(), BECH32_LIMIT);
+    const bytes = bech32.fromWords(words);
+    if (bytes.length < 29) return null;
+    return bytes
+      .slice(1, 29)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return null;
+  }
+}
+
 export interface MerchantValidationContext {
   excludedAddresses: string[]; // smart wallet, agent key, recovery address
   existingMerchants: string[];
@@ -58,8 +76,14 @@ export function validateMerchantAddress(
     return { ok: false, reason: `Prefijo de dirección no reconocido: ${decoded.prefix}.` };
   }
 
-  const excluded = ctx.excludedAddresses.map((a) => a.trim());
-  if (excluded.includes(normalized)) {
+  // Compared by payment credential too: the same key under another stake
+  // part is still the agent (or the wallet), and on chain that is what counts.
+  const excluded = ctx.excludedAddresses.map((a) => a.trim()).filter(Boolean);
+  const credential = paymentCredential(normalized);
+  if (
+    excluded.includes(normalized) ||
+    (credential !== null && excluded.some((a) => paymentCredential(a) === credential))
+  ) {
     return {
       ok: false,
       reason: "No podés agregar la wallet, la llave del agente ni la dirección de recuperación como comercio.",

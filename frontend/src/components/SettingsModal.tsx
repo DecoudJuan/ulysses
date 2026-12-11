@@ -5,7 +5,6 @@ import {
   sendUpdateRules,
   DEFAULT_BIG_PAYMENT_MENU_ADA,
   DEFAULT_PAYMENT_CAP_MENU_ADA,
-  UlyssesError,
   readWallet,
   type UlyssesContext,
   type Rule,
@@ -31,6 +30,15 @@ import type { EditSection } from "./ContractCard";
 import { CloseWalletControl } from "./CloseWalletControl";
 import { ClausesTab, type ClauseToggles } from "./ClausesTab";
 import { waitForTxConfirmation } from "../ulysses/waitForTx";
+import { hasMerchantList } from "../ulysses/rules";
+import { notePendingOwnerTx, settleChain } from "../agent/executeUlyssesTool";
+import { setOwnerOp } from "../agent/payGuard";
+import {
+  adminMessage,
+  userMessage,
+  UserFacingError,
+  withLaceTimeout,
+} from "../lib/userMessage";
 
 /** Approval thresholds the factory menu allows (the contract refuses any other). */
 function approvalMenu(record: DeploymentRecord): number[] {
@@ -47,6 +55,9 @@ function paymentCapMenu(record: DeploymentRecord): number[] {
 }
 
 const toAda = (lovelace: bigint) => Number(lovelace / 1_000_000n);
+
+const LAST_MERCHANT =
+  "Tiene que quedar al menos un comercio. Para frenar todos los pagos, congelá la wallet.";
 
 type SettingsTab =
   "clausulas" | "topes" | "comercios" | "porComercio" | "wallet";
@@ -76,6 +87,7 @@ export function SettingsModal({
   onWalletChange,
   onCloseWallet,
   onClose,
+  agentAddress = null,
 }: {
   ulyssesCtx: UlyssesContext;
   record: DeploymentRecord;
@@ -86,6 +98,7 @@ export function SettingsModal({
   onWalletChange: (wallet: WalletState) => void;
   onCloseWallet: () => void | Promise<void>;
   onClose: () => void;
+  agentAddress?: string | null;
 }) {
   const [currentRules, setCurrentRules] = useState<Rule[] | null>(null);
   const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
@@ -129,9 +142,9 @@ export function SettingsModal({
       .then(setCurrentRules)
       .catch((err) =>
         setLoadError(
-          err instanceof Error
-            ? err.message
-            : "No se pudieron leer las reglas activas.",
+          userMessage(err, {
+            fallback: "No se pudieron leer las reglas activas.",
+          }),
         ),
       );
   }, [ulyssesCtx]);
@@ -279,6 +292,7 @@ export function SettingsModal({
       excludedAddresses: [
         record.scripts.walletAddress as string,
         record.roles.recoveryAddress ?? "",
+        agentAddress ?? "",
       ],
       existingMerchants: [
         ...(wallet?.merchants ?? []),
@@ -304,6 +318,17 @@ export function SettingsModal({
   }
 
   function toggleRemove(address: string) {
+    // An empty list is the freeze rule: the last merchant has to stay.
+    const removing = !removedMerchants.includes(address);
+    const left =
+      wallet!.merchants.filter(
+        (m) => m !== address && !removedMerchants.includes(m),
+      ).length + pendingMerchants.length;
+    if (removing && left === 0) {
+      setAddrError(LAST_MERCHANT);
+      return;
+    }
+    setAddrError(null);
     setRemovedMerchants((prev) =>
       prev.includes(address)
         ? prev.filter((a) => a !== address)
@@ -314,6 +339,7 @@ export function SettingsModal({
   async function confirmAndSign() {
     if (!laceWallet || !ownerKeyHash || !currentRules) return;
     setSigning(true);
+    setOwnerOp("cambiando las reglas de");
     setSignError(null);
     try {
       let to = currentRules;
@@ -333,9 +359,13 @@ export function SettingsModal({
         );
       for (const m of removedMerchants) to = withoutMerchant(to, m);
       for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
+      if (!hasMerchantList(to)) throw new UserFacingError(LAST_MERCHANT);
 
       // Retries once with a re-registration if a rule credential was registered beforehand.
       setPhase("build");
+      // A payment of the agent still in flight would leave this change built
+      // on a spent UTxO: wait for it first.
+      await settleChain({ ulyssesCtx });
       let txHash = "";
       await sendUpdateRules(
         ulyssesCtx,
@@ -345,20 +375,7 @@ export function SettingsModal({
           // Lace sometimes opens its window behind the browser, or not at all
           // until the extension is clicked: give up after a while instead of
           // spinning forever.
-          await Promise.race([
-            built.sign(),
-            new Promise((_, rej) =>
-              setTimeout(
-                () =>
-                  rej(
-                    new Error(
-                      "Lace no respondió. Abrí la extensión: puede haber una firma esperando. Si la rechazaste, volvé a intentar.",
-                    ),
-                  ),
-                180_000,
-              ),
-            ),
-          ]);
+          await withLaceTimeout(built.sign());
           setPhase("submit");
           await built.submit();
           txHash = built.txHash;
@@ -366,7 +383,20 @@ export function SettingsModal({
       );
       if (txHash) {
         setPhase("confirm");
-        await waitForTxConfirmation(ulyssesCtx.provider, txHash, 120_000);
+        const confirmed = await waitForTxConfirmation(
+          ulyssesCtx.provider,
+          txHash,
+          120_000,
+        );
+        if (!confirmed) {
+          notePendingOwnerTx(txHash);
+          for (const m of pendingMerchants)
+            setMerchantMeta(m.address, { name: m.name, category: "otro" });
+          setSignError(
+            `La red todavía no confirmó el cambio (tx ${txHash.slice(0, 12)}…). Puede tardar: revisalo en unos minutos.`,
+          );
+          return;
+        }
       }
 
       for (const m of pendingMerchants)
@@ -374,17 +404,17 @@ export function SettingsModal({
       onWalletChange(await readWallet(ulyssesCtx, to));
       onClose();
     } catch (err) {
+      console.error(err);
+      // The library labels any builder failure "admin": the cap text only
+      // when the cap was really being changed while locked.
       setSignError(
-        err instanceof UlyssesError
-          ? err.reason === "admin"
-            ? "Los límites de fábrica rechazaron este cambio. El tope por período sólo se cambia cuando el agente no gastó nada en el período, y todo valor tiene que estar en el menú de la fábrica."
-            : err.message
-          : err instanceof Error
-            ? err.message
-            : "No se pudo firmar con Lace.",
+        adminMessage(err, {
+          capChangeWhileLocked: pendingCapAda !== null && capLocked,
+        }),
       );
     } finally {
       setSigning(false);
+      setOwnerOp(null);
     }
   }
 

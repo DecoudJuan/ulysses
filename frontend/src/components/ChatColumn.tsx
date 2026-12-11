@@ -6,6 +6,8 @@ import type { HistoryEntry } from "../lib/history";
 import { TypingIndicator } from "./TypingIndicator";
 import { MessageTicks } from "./MessageTicks";
 import { SuggestionChip } from "./SuggestionChip";
+import { chatErrorMessage } from "../lib/userMessage";
+import { PAY_TOOLS, toolLabel } from "../lib/toolLabel";
 
 type Chat = ReturnType<typeof useUlyssesChat>;
 
@@ -33,8 +35,10 @@ export function ChatColumn({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [draft, setDraft] = useState("");
-  const busy = chat.status !== "ready";
+  // Only a request in flight is busy: after an error the SDK stays in
+  // "error" until something clears it, and the input must stay usable.
   const typing = chat.status === "submitted" || chat.status === "streaming";
+  const busy = typing;
   const logRef = useRef<HTMLDivElement | null>(null);
   const logFade = useScrollFade<HTMLDivElement>();
   const setLog = useCallback(
@@ -78,12 +82,26 @@ export function ChatColumn({
           </div>
         ))}
         {typing && <TypingIndicator />}
-        {chat.error && <p className="notice notice-error">{chat.error.message}</p>}
+        {chat.error && (
+          <p className="notice notice-error">
+            {chatErrorMessage(chat.error)}{" "}
+            <button
+              type="button"
+              className="btn btn-link"
+              onClick={() => {
+                chat.clearError();
+                void chat.regenerate();
+              }}
+            >
+              Reintentar
+            </button>
+          </p>
+        )}
       </div>
 
       <div className="suggestion-chips">
         {SUGGESTIONS.map((s) => (
-          <SuggestionChip key={s} text={s} onPick={send} />
+          <SuggestionChip key={s} text={s} onPick={send} disabled={busy} />
         ))}
       </div>
 
@@ -122,18 +140,6 @@ export function ChatColumn({
 // case), so the UI marks it as data apart from the agent's own words,
 // matching the system prompt's same rule in agentRoute.ts.
 const EXTERNAL_SERVICE_TOOLS = new Set(["check_weather", "fetch_data", "use_gpu"]);
-const PAY_TOOLS = new Set(["pay", "check_weather", "fetch_data", "use_gpu"]);
-
-const TOOL_LABEL: Record<string, string> = {
-  get_balance: "Consultó el saldo",
-  get_rules: "Leyó las reglas",
-  get_history: "Leyó el historial",
-  pay: "Pagó",
-  check_weather: "Pagó y consultó clima-api",
-  fetch_data: "Pagó y consultó datos-api",
-  use_gpu: "Pidió la GPU de gpu-api",
-  request_approval: "Pidió tu aprobación",
-};
 
 /** **bold** inside a line, as React nodes; everything else stays plain text. */
 function inline(text: string): ReactNode[] {
@@ -187,7 +193,7 @@ function ChatPart({ part, history }: { part: { type: string; [key: string]: unkn
     return (
       <div className="chat-tool-call">
         <div className="chat-tool-head">
-          <span className="chat-tool-name">{TOOL_LABEL[toolName] ?? toolName}</span>
+          <span className="chat-tool-name">{toolLabel(toolName, state, output)}</span>
           {state !== "output-available" && state !== "output-error" && <span className="chat-tool-wait">…</span>}
           {state === "output-available" && PAY_TOOLS.has(toolName) && output?.txHash && (
             <MessageTicks txHash={output.txHash} history={history} />

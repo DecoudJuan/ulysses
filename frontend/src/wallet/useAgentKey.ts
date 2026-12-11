@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { deserializeAddress, MeshWallet } from "@meshsdk/core";
 import { getChainProvider } from "../ulysses/provider";
 
@@ -37,28 +37,22 @@ async function loadWallet(
 export function useAgentKey() {
   const [state, setState] = useState<AgentKeyState>({ status: "loading" });
 
+  // Re-reads only the balance (each payment spends fees from the key): the
+  // same wallet object stays, so nothing keyed on it restarts. A failed read
+  // keeps the last balance instead of turning the key into an error.
+  const walletRef = useRef<MeshWallet | null>(null);
+  const readyWallet = state.status === "ready" ? state.wallet : null;
+  useEffect(() => {
+    walletRef.current = readyWallet;
+  }, [readyWallet]);
   const refreshBalance = useCallback(async () => {
-    setState((prev) => {
-      if (prev.status !== "ready") return prev;
-      return prev;
-    });
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return;
+    const wallet = walletRef.current;
+    if (!wallet) return;
     try {
-      const { wallet, address, keyHash, lovelace } = await loadWallet(stored);
-      setState((prev) => ({
-        status: "ready",
-        wallet,
-        address,
-        keyHash,
-        lovelace,
-        seededFromEnv: prev.status === "ready" ? prev.seededFromEnv : false,
-      }));
-    } catch (err) {
-      setState({
-        status: "error",
-        message: err instanceof Error ? err.message : "No se pudo cargar la llave del agente.",
-      });
+      const lovelace = BigInt(await wallet.getLovelace());
+      setState((prev) => (prev.status === "ready" && prev.wallet === wallet ? { ...prev, lovelace } : prev));
+    } catch {
+      // keep the last known balance
     }
   }, []);
 

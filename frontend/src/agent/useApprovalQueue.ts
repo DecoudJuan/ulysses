@@ -20,6 +20,9 @@ const key = (to: string, lovelace: bigint) => `${to}:${lovelace}`;
 export function useApprovalQueue() {
   const [queue, setQueue] = useState<ApprovalRequest[]>([]);
   const resolvedAt = useRef<Map<string, number>>(new Map());
+  // What the owner decided, for the chat to tell the agent (it never sees
+  // the banner): consumed once by the chat column.
+  const [notices, setNotices] = useState<string[]>([]);
 
   const request = useCallback((req: Omit<ApprovalRequest, "id">) => {
     const id = `${req.toolCallId}-${Date.now()}`;
@@ -39,6 +42,11 @@ export function useApprovalQueue() {
     });
   }, []);
 
+  /** Puts a request back at the front (the owner cancelled the signature). */
+  const restore = useCallback((req: ApprovalRequest) => {
+    setQueue((prev) => (prev.some((r) => r.id === req.id) ? prev : [req, ...prev]));
+  }, []);
+
   const isPendingOrRecent = useCallback(
     (to: string, lovelace: bigint) => {
       const k = key(to, lovelace);
@@ -54,5 +62,10 @@ export function useApprovalQueue() {
     [queue],
   );
 
-  return { queue, request, updateRequest, resolve, isPendingOrRecent };
+  const notify = useCallback((text: string) => setNotices((prev) => [...prev, text]), []);
+
+  /** Drops the first notice once the chat has sent it. */
+  const shiftNotice = useCallback(() => setNotices((prev) => prev.slice(1)), []);
+
+  return { queue, request, updateRequest, resolve, restore, isPendingOrRecent, notices, notify, shiftNotice };
 }
