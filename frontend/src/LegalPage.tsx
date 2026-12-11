@@ -142,6 +142,10 @@ export function LegalPage({ slug }: { slug: string }) {
     const find = (name: string) => Object.entries(DOCS).find(([p]) => p.endsWith(`/${name}`))?.[1];
     const load = (lang === "en" ? find(`${slug}.en.md`) : undefined) ?? find(`${slug}.md`);
     document.title = `${(lang === "en" ? TITLES_EN : TITLES)[slug] ?? "Ulysses"} · Ulysses`;
+    // The build writes a head per page; this keeps it right if the SPA served index.html instead.
+    const url = `${location.origin}/${slug}`;
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", url);
+    document.querySelector('meta[property="og:url"]')?.setAttribute("content", url);
     if (load) void load().then(setText);
     else setText(lang === "en" ? "# Not found" : "# No encontrado");
   }, [slug, lang]);
