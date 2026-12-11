@@ -25,7 +25,7 @@ export function AgentTarjeta({
   state,
   last4,
   capText,
-  clauseN,
+  clauseN: _clauseN,
 }: {
   state: AgentState;
   last4: string;
@@ -93,11 +93,6 @@ export function AgentTarjeta({
           <span>AGENTE</span>
           <span>{capText}</span>
         </div>
-        {(happy || state === "bloqueado") && (
-          <span className={`tarjeta-stamp${happy ? " is-ok" : ""}`}>
-            {happy ? "APROBADA" : `DECLINADA${clauseN ? ` · §${clauseN}` : ""}`}
-          </span>
-        )}
         {state === "pausado" && <div className="tarjeta-frost">Congelada por el dueño</div>}
       </div>
       <span className="agent-state" style={{ color: mood }}>
