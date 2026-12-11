@@ -1276,3 +1276,13 @@ html:has(.lp) {
     animation: none !important;
   }
 }
+
+/* The wordmark stays on one line at any width. */
+.lp-wordmark {
+  display: flex;
+  justify-content: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  font-size: clamp(64px, 15.5vw, 250px);
+  overflow: hidden;
+}
