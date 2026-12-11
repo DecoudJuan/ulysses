@@ -8,13 +8,17 @@ import { loadDemoDeployment, type DeploymentLoadResult, type DeploymentRecord } 
 import { makeUlyssesContext } from "./ulysses/context";
 import { freezeRules, unfreezeRules } from "./ulysses/rules";
 import { UNLISTED_ATTACKER_ADDRESS, SERVICE_PRICE_ADA } from "./ulysses/demoServices";
-import { seedMerchantMetaFromRecord } from "./lib/merchantMeta";
+import { getMerchantMeta, seedMerchantMetaFromRecord } from "./lib/merchantMeta";
+import { formatAda, shortAddress } from "./lib/format";
 import { WalletConnect } from "./components/WalletConnect";
-import { AgentStage, ChatColumn } from "./components/ChatColumn";
-import { RulesPane, type EditSection } from "./components/RulesPane";
+import { ChatColumn, ChatShell } from "./components/ChatColumn";
+import { AgentCard } from "./components/AgentCard";
+import { AppearancePanel } from "./components/AppearancePanel";
+import { usePrefs } from "./lib/prefs";
+import { CLAUSES } from "./lib/clauses";
+import { ContractCard, type EditSection } from "./components/ContractCard";
 import { DebugPanel } from "./components/DebugPanel";
 import { HistoryColumn } from "./components/HistoryColumn";
-import { AllowanceCard } from "./components/AllowanceCard";
 import { SettingsModal } from "./components/SettingsModal";
 import { FreezeToggle } from "./components/FreezeToggle";
 import type { AttackKind } from "./components/DebugPanel";
@@ -58,6 +62,8 @@ function App() {
   const [shake, setShake] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [attackBusy, setAttackBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const { prefs, set: setPref } = usePrefs();
 
   function triggerClause(clause: UlyssesFailure) {
     setActiveClause(clause);
@@ -344,22 +350,39 @@ function App() {
         ? "feliz"
         : paymentInFlight
           ? "pagando"
-          : "reposo";
+          : chatBusy
+            ? "pensando"
+            : "reposo";
 
-  const rulesPane: ReactNode = record ? (
-    <RulesPane
-      wallet={wallet}
-      intervalMs={record.deployment.intervalMs}
-      ceilingAda={Math.max(...record.deployment.capMenuAda)}
-      activeClause={activeClause}
-      shake={shake}
-      approvals={approvals.queue}
-      canEdit={isOwner}
-      onApprove={approveRequest}
-      onReject={rejectRequest}
-      onEdit={(section) => setSettingsFocus(section)}
-    />
-  ) : null;
+  const approvalBanner: ReactNode =
+    approvals.queue.length > 0 ? (
+      <div className="request-card in" role="alert">
+        <div className="request-text">
+          <strong className="request-kicker">El agente pide tu aprobación</strong>
+          <span className="request-amount">
+            <span className="num">{formatAda(approvals.queue[0].lovelace)}</span> a{" "}
+            {getMerchantMeta(approvals.queue[0].to)?.name ?? shortAddress(approvals.queue[0].to)}
+          </span>
+          <span className="request-why">
+            Pasa el monto que puede pagar solo. Sin tu firma, el contrato no lo deja salir.
+            {approvals.queue.length > 1 && ` Hay ${approvals.queue.length - 1} pedidos más en espera.`}
+          </span>
+        </div>
+        <div className="request-actions">
+          <button className="btn btn-small" onClick={() => rejectRequest(approvals.queue[0])}>
+            Rechazar
+          </button>
+          <button
+            className="btn btn-small btn-primary"
+            onClick={() => approveRequest(approvals.queue[0])}
+            disabled={!isOwner}
+            title={isOwner ? undefined : "Conectá Lace como dueño para aprobar"}
+          >
+            Aprobar con Lace
+          </button>
+        </div>
+      </div>
+    ) : null;
 
   return (
     <div className="app">
@@ -378,6 +401,7 @@ function App() {
             walletAddress={(record?.scripts.walletAddress as string | undefined) ?? null}
           />
           {record && wallet && <FreezeToggle frozen={wallet.frozen} canToggle={isOwner} onToggle={toggleFreeze} />}
+          <AppearancePanel prefs={prefs} onChange={setPref} />
           <DebugPanel
             canPay={agentKey.state.status === "ready"}
             busy={attackBusy}
@@ -418,25 +442,45 @@ function App() {
       </div>
 
       {record && ulyssesCtx && (
-        <main className="columns">
+        <main className="columns layout-b">
+          <div className="col-left">
+            <AgentCard
+              agentState={baseAgentState}
+              wallet={wallet}
+              agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null}
+              look={prefs.agent}
+              walletAddress={(record.scripts.walletAddress as string | undefined) ?? ""}
+              perLabel={record.deployment.intervalMs === 3_600_000 ? "por hora" : "por período"}
+              clauseN={activeClause ? CLAUSES.find((c) => c.clause === activeClause)?.number : undefined}
+            />
+            <ContractCard
+              wallet={wallet}
+              intervalMs={record.deployment.intervalMs}
+              ceilingAda={Math.max(...record.deployment.capMenuAda)}
+              activeClause={activeClause}
+              shake={shake}
+              canEdit={isOwner}
+              onOpenSettings={() => setSettingsFocus("cap")}
+            />
+          </div>
           {agentKey.state.status === "ready" ? (
             <ChatSection
               ulyssesCtx={ulyssesCtx}
               record={record}
               wallet={wallet}
               agentWalletState={agentKey.state}
-              baseAgentState={baseAgentState}
               onWalletChange={setWallet}
               onHistoryChange={() => setHistoryVersion((v) => v + 1)}
               onPaymentPhaseChange={setPaymentInFlight}
               onPaymentSucceeded={triggerCelebrate}
               onClauseTriggered={triggerClause}
               approvals={approvals}
-              rules={rulesPane}
+              banner={approvalBanner}
+              onBusyChange={setChatBusy}
             />
           ) : (
-            <AgentStage agentState={baseAgentState} rules={rulesPane}>
-              <div className="stage-log">
+            <ChatShell>
+              <div className="chat-log">
                 <div className="log-empty">
                   <p>
                     {agentKey.state.status === "loading"
@@ -445,14 +489,9 @@ function App() {
                   </p>
                 </div>
               </div>
-            </AgentStage>
+            </ChatShell>
           )}
-          <div className="ops-row">
-            <HistoryColumn entries={loadHistory()} loading={loadingWallet} onSuggest={onSuggest} />
-            <section className="panel glass budget-column" data-column="presupuesto" aria-label="Presupuesto">
-              <AllowanceCard wallet={wallet} agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null} />
-            </section>
-          </div>
+          <HistoryColumn entries={loadHistory()} loading={loadingWallet} />
         </main>
       )}
 
@@ -483,27 +522,27 @@ function ChatSection({
   record,
   wallet,
   agentWalletState,
-  baseAgentState,
   onWalletChange,
   onHistoryChange,
   onPaymentPhaseChange,
   onPaymentSucceeded,
   onClauseTriggered,
   approvals,
-  rules,
+  banner,
+  onBusyChange,
 }: {
   ulyssesCtx: NonNullable<ReturnType<typeof makeUlyssesContext>>;
   record: DeploymentRecord;
   wallet: WalletState | null;
   agentWalletState: Extract<AgentKeyState, { status: "ready" }>;
-  baseAgentState: AgentState;
   onWalletChange: (wallet: WalletState) => void;
   onHistoryChange: () => void;
   onPaymentPhaseChange: (inFlight: boolean) => void;
   onPaymentSucceeded: () => void;
   onClauseTriggered: (clause: UlyssesFailure) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
-  rules: ReactNode;
+  banner: ReactNode;
+  onBusyChange: (busy: boolean) => void;
 }) {
   const chat = useUlyssesChat({
     ulyssesCtx,
@@ -521,7 +560,7 @@ function ChatSection({
   });
 
   // Runs after every render (no dep array): a cheap one-shot consumer of
-  // the module-level handoff from Operaciones' empty-state suggestion chips.
+  // the module-level handoff from the demo panel's scenarios.
   useEffect(() => {
     if (pendingSuggestion !== null) {
       const text = pendingSuggestion;
@@ -530,11 +569,7 @@ function ChatSection({
     }
   });
 
-  // "pensando" only overrides the idle state — frozen/bloqueado/feliz/pagando
-  // from the parent all take precedence over "the model is thinking".
-  const agentState: AgentState = baseAgentState === "reposo" && chat.status !== "ready" ? "pensando" : baseAgentState;
-
-  return <ChatColumn chat={chat} history={loadHistory()} agentState={agentState} rules={rules} />;
+  return <ChatColumn chat={chat} history={loadHistory()} banner={banner} onBusyChange={onBusyChange} />;
 }
 
 function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {

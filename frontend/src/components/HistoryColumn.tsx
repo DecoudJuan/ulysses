@@ -1,160 +1,203 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink, Search } from "lucide-react";
 import type { HistoryEntry } from "../lib/history";
 import { clauseLabel } from "../lib/clauses";
 import { formatAda, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { useScrollFade } from "../lib/useScrollFade";
-import { ReceiptIcon } from "./ReceiptIcon";
-import { SuggestionChip } from "./SuggestionChip";
 
 const CARDANOSCAN_PREPROD_TX = "https://preprod.cardanoscan.io/transaction/";
 
 type Filter = "all" | "accepted" | "rejected";
 
-const EXAMPLE_PROMPTS = ["Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"];
+function who(entry: HistoryEntry): string {
+  return getMerchantMeta(entry.to)?.name ?? shortAddress(entry.to);
+}
 
+function statusOf(entry: HistoryEntry): { text: string; tone: "ok" | "wait" | "bad" | "dim" } {
+  if (entry.kind === "accepted") {
+    if (entry.confirmation === "confirmed") return { text: "aceptado", tone: "ok" };
+    if (entry.confirmation === "unconfirmed") return { text: "sin confirmar", tone: "dim" };
+    return { text: "enviado, esperando la red", tone: "wait" };
+  }
+  if (entry.kind === "rejected") return { text: clauseLabel(entry.clause).replace("Frenada", "frenado"), tone: "bad" };
+  return { text: "rechazado por vos", tone: "bad" };
+}
+
+function dayLabel(at: number): string {
+  const d = new Date(at);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  if (same(d, today)) return "Hoy";
+  if (same(d, yesterday)) return "Ayer";
+  return d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+}
+
+/** Right column: every attempt, newest first, grouped by day, with search and filters. */
 export function HistoryColumn({
   entries,
   loading,
-  onSuggest,
 }: {
   entries: HistoryEntry[];
   loading?: boolean;
-  onSuggest?: (text: string) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [merchant, setMerchant] = useState("");
+  const [query, setQuery] = useState("");
   const scrollFade = useScrollFade<HTMLDivElement>();
-  const seenIds = useRef<Set<string>>(new Set());
-  const newIds = entries.filter((e) => !seenIds.current.has(e.id)).map((e) => e.id);
-
-  // Reading the ref during render (above) is fine; only the mutation that
-  // marks ids as "seen" is deferred to an effect, after render commits.
+  const seen = useRef<Set<string>>(new Set());
+  const fresh = entries.filter((e) => !seen.current.has(e.id)).map((e) => e.id);
   useEffect(() => {
-    for (const id of newIds) seenIds.current.add(id);
+    for (const id of fresh) seen.current.add(id);
   });
 
-  const filtered = entries.filter((e) => {
-    if (filter === "accepted") return e.kind === "accepted";
-    if (filter === "rejected") return e.kind !== "accepted";
-    return true;
-  });
+  const merchants = useMemo(() => [...new Set(entries.map(who))].sort(), [entries]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return [...entries]
+      .sort((a, b) => b.at - a.at)
+      .filter((e) => (filter === "accepted" ? e.kind === "accepted" : filter === "rejected" ? e.kind !== "accepted" : true))
+      .filter((e) => (merchant ? who(e) === merchant : true))
+      .filter((e) => {
+        if (!q) return true;
+        const hay = [who(e), e.to, formatAda(e.lovelace), e.kind === "accepted" ? e.txHash : "", e.kind === "rejected" ? e.message : ""]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      });
+  }, [entries, filter, merchant, query]);
+
+  const days = useMemo(() => {
+    const out: { label: string; total: bigint; items: HistoryEntry[] }[] = [];
+    for (const e of filtered) {
+      const label = dayLabel(e.at);
+      let day = out.find((d) => d.label === label);
+      if (!day) out.push((day = { label, total: 0n, items: [] }));
+      day.items.push(e);
+      if (e.kind === "accepted") day.total += e.lovelace;
+    }
+    return out;
+  }, [filtered]);
+
+  const accepted = entries.filter((e) => e.kind === "accepted").length;
 
   return (
-    <section className="panel glass operations-column" data-column="operaciones">
+    <section className="panel glass history-panel" data-column="operaciones" aria-label="Historial">
       <header className="panel-head">
-        <h2>Operaciones de hoy</h2>
+        <h2>Historial</h2>
         <span className="muted small">
-          {entries.filter((e) => e.kind === "accepted").length} aceptadas ·{" "}
-          {entries.filter((e) => e.kind !== "accepted").length} frenadas
+          {accepted} pagos · {entries.length - accepted} frenados
         </span>
       </header>
 
-      <div className="operations-tabs" role="tablist" aria-label="Filtrar operaciones">
+      <div className="history-search well">
+        <Search size={14} strokeWidth={1.8} aria-hidden="true" />
+        <label htmlFor="history-q" className="sr-only">
+          Buscar en el historial
+        </label>
+        <input
+          id="history-q"
+          type="search"
+          placeholder="Buscar comercio, monto o transacción"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      <div className="history-filters">
         {([
-          ["all", "Todas"],
-          ["accepted", "Aceptadas"],
-          ["rejected", "Rechazadas"],
+          ["all", "Todos"],
+          ["accepted", "Aceptados"],
+          ["rejected", "Frenados"],
         ] as const).map(([value, label]) => (
           <button
             key={value}
-            role="tab"
-            aria-selected={filter === value}
-            className={`btn btn-small btn-tab ${filter === value ? "btn-tab-active" : ""}`}
+            className={`pill-filter${filter === value ? " is-on" : ""}`}
+            aria-pressed={filter === value}
             onClick={() => setFilter(value)}
           >
             {label}
           </button>
         ))}
+        {merchants.length > 1 && (
+          <select
+            className="pill-filter"
+            aria-label="Filtrar por comercio"
+            value={merchant}
+            onChange={(e) => setMerchant(e.target.value)}
+          >
+            <option value="">Comercio</option>
+            {merchants.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
-      {loading ? (
-        <>
-          <div className="skeleton-row" />
-          <div className="skeleton-row" />
-          <div className="skeleton-row" />
-        </>
-      ) : filtered.length === 0 ? (
-        <div className="operations-empty">
-          <p className="muted small">Todavía no hubo operaciones. Pedile algo al agente.</p>
-          {onSuggest && (
-            <div className="suggestion-chips">
-              {EXAMPLE_PROMPTS.map((p) => (
-                <SuggestionChip key={p} text={p} onPick={onSuggest} />
-              ))}
+      <div className="history-scroll" ref={scrollFade}>
+        {loading ? (
+          <>
+            <div className="skeleton-row" />
+            <div className="skeleton-row" />
+            <div className="skeleton-row" />
+          </>
+        ) : days.length === 0 ? (
+          <p className="muted small">
+            {entries.length === 0 ? "Todavía no hubo operaciones. Pedile algo al agente." : "Nada coincide con la búsqueda."}
+          </p>
+        ) : (
+          days.map((day) => (
+            <div key={day.label} className="history-day">
+              <div className="history-day-head">
+                <span>{day.label}</span>
+                {day.total > 0n && <span className="num">{formatAda(day.total)}</span>}
+              </div>
+              <ul>
+                {day.items.map((e) => (
+                  <HistoryRow key={e.id} entry={e} isNew={fresh.includes(e.id)} />
+                ))}
+              </ul>
             </div>
-          )}
-        </div>
-      ) : (
-        <div className="operations-scroll" ref={scrollFade}>
-        <table className="operations-table">
-          <tbody>
-            {filtered.map((e) => (
-              <HistoryRow key={e.id} entry={e} isNew={newIds.includes(e.id)} />
-            ))}
-          </tbody>
-        </table>
-        </div>
-      )}
+          ))
+        )}
+      </div>
     </section>
   );
 }
 
 function HistoryRow({ entry, isNew }: { entry: HistoryEntry; isNew: boolean }) {
-  const [copied, setCopied] = useState(false);
-
+  const s = statusOf(entry);
   return (
-    <tr className={`operations-row ${isNew ? "row-enter" : ""}`} data-history-row={entry.id}>
-      <td className="operations-time num">
+    <li className={`history-row${isNew ? " row-enter" : ""}`} data-history-row={entry.id}>
+      <span className="history-time num">
         {new Date(entry.at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
-      </td>
-      <td>
-        <StatusLabel entry={entry} />
-      </td>
-      <td className="operations-to">
-        {getMerchantMeta(entry.to)?.name ?? <span className="mono">{shortAddress(entry.to)}</span>}
-      </td>
-      <td className="operations-amount">{formatAda(entry.lovelace)}</td>
-      <td className="small operations-detail">
-        {entry.kind === "accepted" && (
-          <span className="history-receipt" title={entry.txHash}>
-            <ReceiptIcon />
-            <button
-              className="btn btn-link btn-small"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(entry.txHash);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                } catch {
-                  // Clipboard API can be unavailable; the hash is still
-                  // visible in the tooltip and the cardanoscan link.
-                }
-              }}
+      </span>
+      <div className="history-main">
+        <span className="history-who" title={entry.to}>
+          {who(entry)}
+        </span>
+        <span className={`history-status tone-${s.tone}`} title={entry.kind === "rejected" ? entry.message : undefined}>
+          {s.text}
+          {entry.kind === "accepted" && (
+            <a
+              className="history-link"
+              href={`${CARDANOSCAN_PREPROD_TX}${entry.txHash}`}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Ver la transacción en cardanoscan"
+              title={entry.txHash}
             >
-              {copied ? "Copiado" : "Copiar"}
-            </button>
-            <a className="btn btn-link btn-small" href={`${CARDANOSCAN_PREPROD_TX}${entry.txHash}`} target="_blank" rel="noreferrer">
-              cardanoscan
+              <ExternalLink size={12} strokeWidth={1.8} aria-hidden="true" />
             </a>
-          </span>
-        )}
-        {entry.kind === "rejected" && <span className="muted">{entry.message}</span>}
-      </td>
-    </tr>
+          )}
+        </span>
+      </div>
+      <span className="history-amount num">{formatAda(entry.lovelace)}</span>
+    </li>
   );
-}
-
-function StatusLabel({ entry }: { entry: HistoryEntry }) {
-  if (entry.kind === "accepted") {
-    const text =
-      entry.confirmation === "confirmed" ? "aceptada" : entry.confirmation === "unconfirmed" ? "sin confirmar" : "enviada";
-    return <span className={`operations-status status-${entry.confirmation}`}>{text}</span>;
-  }
-  if (entry.kind === "rejected") {
-    // Local-precheck rejections never reach buildPay, so there is no tx
-    // hash to link — "rechazada por el validador del contrato" is the
-    // honest framing here, not a fabricated on-chain artifact.
-    return <span className="operations-status status-rejected">{clauseLabel(entry.clause)}</span>;
-  }
-  return <span className="operations-status status-rejected">rechazada por vos</span>;
 }

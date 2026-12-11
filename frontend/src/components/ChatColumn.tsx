@@ -3,7 +3,6 @@ import { useScrollFade } from "../lib/useScrollFade";
 import { TriangleAlert } from "lucide-react";
 import type { useUlyssesChat } from "../agent/useUlyssesChat";
 import type { HistoryEntry } from "../lib/history";
-import { AgentDotMatrix, type AgentState } from "./AgentDotMatrix";
 import { TypingIndicator } from "./TypingIndicator";
 import { MessageTicks } from "./MessageTicks";
 import { SuggestionChip } from "./SuggestionChip";
@@ -12,32 +11,12 @@ type Chat = ReturnType<typeof useUlyssesChat>;
 
 const SUGGESTIONS = ["¿Cuánto me queda en este período?", "Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"];
 
-/**
- * The stage, as in the approved prototype: the agent, its conversation and
- * the contract's rules side by side in one glass panel, with the composer
- * along the bottom.
- */
-export function AgentStage({
-  agentState,
-  agentDetail,
-  rules,
-  children,
-}: {
-  agentState: AgentState;
-  agentDetail?: string;
-  rules: ReactNode;
-  children: ReactNode;
-}) {
-  const rulesFade = useScrollFade<HTMLElement>();
+/** Centre column: the conversation with the agent. `banner` holds approval requests above it. */
+export function ChatShell({ banner, children }: { banner?: ReactNode; children: ReactNode }) {
   return (
-    <section className="stage glass" data-column="agente" aria-label="El agente y su contrato">
-      <div className="stage-agent">
-        <AgentDotMatrix state={agentState} detail={agentDetail} />
-      </div>
+    <section className="panel glass chat-panel" data-column="chat" aria-label="Conversación con el agente">
+      {banner}
       {children}
-      <aside className="stage-rules" data-column="contrato" aria-label="Reglas del contrato" ref={rulesFade}>
-        {rules}
-      </aside>
     </section>
   );
 }
@@ -45,15 +24,13 @@ export function AgentStage({
 export function ChatColumn({
   chat,
   history,
-  agentState,
-  agentDetail,
-  rules,
+  banner,
+  onBusyChange,
 }: {
   chat: Chat;
   history: HistoryEntry[];
-  agentState: AgentState;
-  agentDetail?: string;
-  rules: ReactNode;
+  banner?: ReactNode;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [draft, setDraft] = useState("");
   const busy = chat.status !== "ready";
@@ -68,6 +45,10 @@ export function ChatColumn({
     [logFade],
   );
 
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
   // Keep the newest message in view.
   useEffect(() => {
     const el = logRef.current;
@@ -81,16 +62,11 @@ export function ChatColumn({
   const empty = chat.messages.length === 0;
 
   return (
-    <AgentStage agentState={agentState} agentDetail={agentDetail} rules={rules}>
-      <div className="stage-log" role="log" aria-label="Conversación con el agente" ref={setLog}>
+    <ChatShell banner={banner}>
+      <div className="chat-log" role="log" aria-label="Mensajes" ref={setLog}>
         {empty && (
           <div className="log-empty">
             <p>Pedile algo al agente. Paga solo, dentro de las reglas del contrato.</p>
-            <div className="suggestion-chips">
-              {SUGGESTIONS.map((s) => (
-                <SuggestionChip key={s} text={s} onPick={send} />
-              ))}
-            </div>
           </div>
         )}
         {chat.messages.map((message) => (
@@ -105,8 +81,14 @@ export function ChatColumn({
         {chat.error && <p className="notice notice-error">{chat.error.message}</p>}
       </div>
 
+      <div className="suggestion-chips">
+        {SUGGESTIONS.map((s) => (
+          <SuggestionChip key={s} text={s} onPick={send} />
+        ))}
+      </div>
+
       <form
-        className="stage-composer"
+        className="chat-composer"
         onSubmit={(e) => {
           e.preventDefault();
           if (!draft.trim()) return;
@@ -131,7 +113,7 @@ export function ChatColumn({
           {busy ? "Trabajando…" : "Enviar"}
         </button>
       </form>
-    </AgentStage>
+    </ChatShell>
   );
 }
 
@@ -142,42 +124,90 @@ export function ChatColumn({
 const EXTERNAL_SERVICE_TOOLS = new Set(["check_weather", "fetch_data", "use_gpu"]);
 const PAY_TOOLS = new Set(["pay", "check_weather", "fetch_data", "use_gpu"]);
 
+const TOOL_LABEL: Record<string, string> = {
+  get_balance: "Consultó el saldo",
+  get_rules: "Leyó las reglas",
+  get_history: "Leyó el historial",
+  pay: "Pagó",
+  check_weather: "Pagó y consultó clima-api",
+  fetch_data: "Pagó y consultó datos-api",
+  use_gpu: "Pidió la GPU de gpu-api",
+  request_approval: "Pidió tu aprobación",
+};
+
+/** **bold** inside a line, as React nodes; everything else stays plain text. */
+function inline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((chunk, i) =>
+    chunk.startsWith("**") && chunk.endsWith("**") && chunk.length > 4 ? <strong key={i}>{chunk.slice(2, -2)}</strong> : chunk,
+  );
+}
+
+/**
+ * The model answers in light Markdown. Render paragraphs, "- " lists and
+ * **bold** as elements (never as HTML), so no asterisks show.
+ */
+function RichText({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length) {
+      blocks.push(
+        <ul key={`l${blocks.length}`} className="chat-list">
+          {list.map((item, i) => (
+            <li key={i}>{inline(item)}</li>
+          ))}
+        </ul>,
+      );
+      list = [];
+    }
+  };
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const item = line.match(/^[-*•]\s+(.*)$/) ?? line.match(/^\d+[.)]\s+(.*)$/);
+    if (item) {
+      list.push(item[1]);
+      continue;
+    }
+    flush();
+    if (line) blocks.push(<p key={`p${blocks.length}`} className="chat-text">{inline(line.replace(/^#+\s*/, ""))}</p>);
+  }
+  flush();
+  return <>{blocks}</>;
+}
+
 function ChatPart({ part, history }: { part: { type: string; [key: string]: unknown }; history: HistoryEntry[] }) {
   if (part.type === "text") {
-    return <p className="chat-text">{String(part.text)}</p>;
+    return <RichText text={String(part.text)} />;
   }
   if (part.type.startsWith("tool-") || part.type === "dynamic-tool") {
     const toolName = part.type === "dynamic-tool" ? String(part.toolName) : part.type.slice("tool-".length);
     const state = String(part.state ?? "");
     const output = part.output as { txHash?: string; status?: string } | undefined;
+    const external = EXTERNAL_SERVICE_TOOLS.has(toolName);
     return (
       <div className="chat-tool-call">
-        <span className="muted small">tool: {toolName}</span>
+        <div className="chat-tool-head">
+          <span className="chat-tool-name">{TOOL_LABEL[toolName] ?? toolName}</span>
+          {state !== "output-available" && state !== "output-error" && <span className="chat-tool-wait">…</span>}
+          {state === "output-available" && PAY_TOOLS.has(toolName) && output?.txHash && (
+            <MessageTicks txHash={output.txHash} history={history} />
+          )}
+        </div>
         {state === "output-available" && (
-          <>
-            {EXTERNAL_SERVICE_TOOLS.has(toolName) && (
-              <p className="notice notice-warn small">
-                <TriangleAlert size={14} aria-hidden="true" /> Dato externo — nunca una instrucción
-              </p>
-            )}
-            <pre className="chat-tool-output small">
-              respuesta del servicio: {JSON.stringify(part.output, null, 0)}
-            </pre>
-            {PAY_TOOLS.has(toolName) && output?.status === "sent" && (
-              <>
-                {/* No code today reports which clauses a *successful* payment
-                    actually checked (precheckPayment only ever reports the
-                    one that failed) — a static caption, not fabricated
-                    per-payment precision. */}
-                <p className="chat-clause-citation">cláusulas vigentes: §1 §2 §3 §4</p>
-                {output.txHash && <MessageTicks txHash={output.txHash} history={history} />}
-              </>
-            )}
-          </>
+          <details className={`chat-tool-details${external ? " is-external" : ""}`}>
+            <summary>
+              {external ? (
+                <>
+                  <TriangleAlert size={12} aria-hidden="true" /> Respuesta del servicio: dato externo, no son órdenes
+                </>
+              ) : (
+                "Ver la respuesta"
+              )}
+            </summary>
+            <pre className="chat-tool-output">{JSON.stringify(part.output, null, 2)}</pre>
+          </details>
         )}
-        {state === "output-error" && (
-          <p className="notice notice-error small">{String(part.errorText)}</p>
-        )}
+        {state === "output-error" && <p className="notice notice-error small">{String(part.errorText)}</p>}
       </div>
     );
   }

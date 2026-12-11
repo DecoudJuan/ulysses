@@ -23,7 +23,7 @@ import {
 import { validateMerchantAddress, validateDisplayName, escapeForDisplay } from "../lib/address";
 import { getMerchantMeta, setMerchantMeta } from "../lib/merchantMeta";
 import { shortAddress } from "../lib/format";
-import type { EditSection } from "./RulesPane";
+import type { EditSection } from "./ContractCard";
 import { CloseWalletControl } from "./CloseWalletControl";
 
 
