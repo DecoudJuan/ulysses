@@ -234,6 +234,7 @@ export function ContractCard({
         <button
           className="btn btn-small btn-settings"
           onClick={onOpenSettings}
+          data-open-settings=""
           disabled={!canEdit}
           title={
             canEdit

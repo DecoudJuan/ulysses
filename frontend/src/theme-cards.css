@@ -1293,3 +1293,8 @@ html[data-backdrop] .app .visitor-note {
 .app .contract-hint {
   margin-top: 4px;
 }
+
+/* Ajustes moves focus to its heading when it opens: no ring on a non-control. */
+.app .settings-modal h2[tabindex="-1"]:focus {
+  outline: none;
+}

@@ -82,13 +82,44 @@ function App() {
       setSettingsFocusRaw(null);
     }
   };
+  // Changes drafted in Ajustes and not signed (SettingsModal keeps it current).
+  const settingsPending = useRef(0);
   useEffect(() => {
-    const onPop = () => setSettingsFocusRaw(location.pathname === "/ajustes" ? (settingsFocusRef.current ?? "clauses") : null);
+    const onPop = () => {
+      const leaving = location.pathname !== "/ajustes" && settingsFocusRef.current !== null;
+      const n = settingsPending.current;
+      if (leaving && n > 0) {
+        if (!window.confirm(`Tenés ${n} cambio${n === 1 ? "" : "s"} sin firmar. ¿Salir igual?`)) {
+          // Stay: put /ajustes back on top of the history.
+          history.pushState({ ajustes: true }, "", "/ajustes");
+          return;
+        }
+        settingsPending.current = 0;
+      }
+      setSettingsFocusRaw(location.pathname === "/ajustes" ? (settingsFocusRef.current ?? "clauses") : null);
+    };
+    // A reload or a closed tab would drop them too: the browser asks.
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (settingsFocusRef.current !== null && settingsPending.current > 0) e.preventDefault();
+    };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("beforeunload", onUnload);
+    };
   }, []);
   const settingsFocusRef = useRef<EditSection | null>(null);
   settingsFocusRef.current = settingsFocus;
+  // Back from Ajustes: focus returns to the button that opened it.
+  const wasInSettings = useRef(false);
+  useEffect(() => {
+    if (settingsFocus) wasInSettings.current = true;
+    else if (wasInSettings.current) {
+      wasInSettings.current = false;
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-open-settings]")?.focus());
+    }
+  }, [settingsFocus]);
 
   const [adminError, setAdminError] = useState<string | null>(null);
   const [paymentInFlight, setPaymentInFlight] = useState(false);
@@ -669,6 +700,8 @@ function App() {
           onClose={closeSettings}
           agentAddress={agentAddress}
           variant="page"
+          pendingRef={settingsPending}
+          walletError={walletError}
         />
       )}
     </div>
