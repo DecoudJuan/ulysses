@@ -25,11 +25,14 @@ export function DebugPanel({
   busy,
   onScenario,
   onAttack,
+  onReplayOnboarding,
 }: {
   canPay: boolean;
   busy: boolean;
   onScenario: (prompt: string) => void;
   onAttack: (kind: AttackKind) => void;
+  /** Shows the onboarding as on a first visit (the agent key and Lace stay). */
+  onReplayOnboarding: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -86,6 +89,9 @@ export function DebugPanel({
               {s.label}
             </button>
           ))}
+          <button className="debug-item well" onClick={run(onReplayOnboarding)}>
+            Ver el onboarding desde cero
+          </button>
 
           <span className="debug-group">Ataques con la llave del agente</span>
           {ATTACKS.map((a) => (
