@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { WalletState } from "ulysses-off-chain";
 import { formatAda, formatCountdown } from "../lib/format";
 
-const SEGMENTS = 20;
 // Illustrative only, always captioned as such — never presented as a live
 // quote. A real build would read this from an on-chain oracle (Orcfax,
 // Charli3) the way the approved design reference itself says to.
@@ -33,113 +32,100 @@ export function AllowanceCard({
   }, []);
 
   if (!wallet) {
-    return <div className="card muted small skeleton-row" aria-label="Cargando el presupuesto…" />;
+    return (
+      <div className="budget" aria-busy="true">
+        <div className="skeleton-row" />
+        <div className="skeleton-row" />
+      </div>
+    );
   }
 
   if (!wallet.cap) {
-    return <div className="card muted">Esta wallet no tiene un tope configurado.</div>;
+    return <p className="muted">Esta wallet no tiene un tope configurado.</p>;
   }
 
   const { lovelace: cap, spentThisPeriod, periodEnd } = wallet.cap;
   const capAda = Number(cap) / 1_000_000;
   const spentAda = Number(spentThisPeriod) / 1_000_000;
   const remainingAda = Math.max(0, capAda - spentAda);
-  const usedRatio = capAda === 0 ? 0 : spentAda / capAda;
-  const filledSegments = Math.min(SEGMENTS, Math.round(usedRatio * SEGMENTS));
-  const danger = usedRatio >= 0.95;
+  const usedRatio = capAda === 0 ? 0 : Math.min(1, spentAda / capAda);
+  const tone = usedRatio >= 0.95 ? "bad" : usedRatio >= 0.7 ? "warn" : "ok";
 
   const usd = unit === "usd";
   const leftMain = usd ? remainingAda * EXAMPLE_ADA_USD : remainingAda;
-  const unitLabel = usd ? "tUSDM" : "tADA";
 
   const cv = parseFloat(convVal) || 0;
   const convOut = convFromAda ? cv * EXAMPLE_ADA_USD : cv / EXAMPLE_ADA_USD;
+  const lowAgent = agentLovelace !== null && agentLovelace < AGENT_FEE_LOW_LOVELACE;
 
   return (
-    <div className="card allowance-card">
-      <div className="row-between">
-        <h3>Le queda en este período</h3>
-        <div className="budget-unit-toggle" role="radiogroup" aria-label="Moneda de la wallet">
-          <button
-            role="radio"
-            aria-checked={!usd}
-            className={`btn btn-small ${!usd ? "btn-tab-active" : "btn-tab"}`}
-            onClick={() => setUnit("ada")}
-          >
+    <div className="budget">
+      <div className="budget-head">
+        <span className="budget-title">Le queda en este período</span>
+        <div className="seg-toggle well" role="radiogroup" aria-label="Moneda">
+          <button role="radio" aria-checked={!usd} className={!usd ? "is-on" : ""} onClick={() => setUnit("ada")}>
             tADA
           </button>
-          <button
-            role="radio"
-            aria-checked={usd}
-            className={`btn btn-small ${usd ? "btn-tab-active" : "btn-tab"}`}
-            onClick={() => setUnit("usd")}
-          >
+          <button role="radio" aria-checked={usd} className={usd ? "is-on" : ""} onClick={() => setUnit("usd")}>
             tUSDM
           </button>
         </div>
       </div>
 
       <div className="budget-figure">
-        <span className="budget-figure-main">{fmt(leftMain)}</span>
-        <span className="muted">{unitLabel}</span>
+        <span className="budget-big num">{fmt(leftMain)}</span>
+        <span className="budget-unit">{usd ? "tUSDM" : "tADA"}</span>
       </div>
-      <span className="muted small">
-        {usd ? `≈ ${fmt(remainingAda)} ADA · 1 tUSDM = 1 dólar` : `≈ US$ ${fmt(remainingAda * EXAMPLE_ADA_USD)}`}
+      <span className="budget-alt num">
+        {usd ? `≈ ${fmt(remainingAda)} tADA` : `≈ US$ ${fmt(remainingAda * EXAMPLE_ADA_USD)}`}
       </span>
 
       <div
-        className="segmented-bar"
+        className={`budget-bar tone-${tone}`}
         role="progressbar"
+        aria-label="Gastado en este período"
         aria-valuemin={0}
-        aria-valuemax={SEGMENTS}
-        aria-valuenow={filledSegments}
+        aria-valuemax={capAda}
+        aria-valuenow={spentAda}
       >
-        {Array.from({ length: SEGMENTS }, (_, i) => (
-          <span
-            key={i}
-            className={`segmented-bar-seg${i < filledSegments ? (danger ? " segmented-bar-seg-danger" : " segmented-bar-seg-filled") : ""}`}
-          />
-        ))}
+        <span style={{ width: `${usedRatio * 100}%` }} />
       </div>
-      <dl className="allowance-stats">
-        <div>
-          <dt>Usó</dt>
-          <dd>{formatAda(spentThisPeriod)}</dd>
-        </div>
-        <div>
-          <dt>Tope</dt>
-          <dd>{formatAda(cap)}</dd>
-        </div>
-      </dl>
-      <p className="muted small">Se renueva en {formatCountdown(periodEnd)}</p>
+      <div className="budget-stats num">
+        <span>Usó {formatAda(spentThisPeriod)}</span>
+        <span>Tope {formatAda(cap)}</span>
+      </div>
 
-      {agentLovelace !== null && (
-        <p className={agentLovelace < AGENT_FEE_LOW_LOVELACE ? "notice notice-warn" : "muted small"}>
-          La llave del agente tiene {formatAda(agentLovelace)} para pagar las comisiones de red.
-          {agentLovelace < AGENT_FEE_LOW_LOVELACE && " Cargale ADA: sin eso no puede pagar."}
-        </p>
-      )}
+      <dl className="budget-facts">
+        <div>
+          <dt>Se renueva en</dt>
+          <dd className="num">{formatCountdown(periodEnd)}</dd>
+        </div>
+        {agentLovelace !== null && (
+          <div className={lowAgent ? "is-warn" : undefined}>
+            <dt>Llave del agente</dt>
+            <dd className="num" title="Con esto paga las comisiones de red">
+              {formatAda(agentLovelace)}
+              {lowAgent && " · cargale ADA"}
+            </dd>
+          </div>
+        )}
+      </dl>
 
       <div className="converter">
-        <h3 style={{ margin: 0 }}>Conversor</h3>
         <div className="converter-row">
-          <input
-            type="number"
-            min={0}
-            value={convVal}
-            onChange={(e) => setConvVal(e.target.value)}
-            aria-label="Monto a convertir"
-          />
+          <label htmlFor="conv-in" className="sr-only">
+            Monto a convertir
+          </label>
+          <input id="conv-in" className="well num" type="number" min={0} value={convVal} onChange={(e) => setConvVal(e.target.value)} />
           <button className="btn btn-small" onClick={() => setConvFromAda((f) => !f)} title="Invertir">
             {convFromAda ? "ADA" : "US$"}
           </button>
           <span className="muted">=</span>
-          <span className="num">{fmt(convOut)}</span>
+          <span className="num converter-out">{fmt(convOut)}</span>
           <span className="muted small">{convFromAda ? "US$" : "ADA"}</span>
         </div>
-        <span className="muted small">
-          1 ADA = US$ {fmt(EXAMPLE_ADA_USD)}. Precio de ejemplo: en la app real sale de un oráculo on-chain (Orcfax o
-          Charli3) y se muestra con su hora.
+        <span className="converter-note">
+          1 ADA = US$ {fmt(EXAMPLE_ADA_USD)}, precio de ejemplo. En producción sale de un oráculo on-chain (Orcfax o Charli3).
         </span>
       </div>
 

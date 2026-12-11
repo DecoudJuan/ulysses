@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HistoryEntry } from "../lib/history";
 import { clauseLabel } from "../lib/clauses";
 import { formatAda, shortAddress } from "../lib/format";
+import { getMerchantMeta } from "../lib/merchantMeta";
 import { ReceiptIcon } from "./ReceiptIcon";
 import { SuggestionChip } from "./SuggestionChip";
 
@@ -9,7 +10,7 @@ const CARDANOSCAN_PREPROD_TX = "https://preprod.cardanoscan.io/transaction/";
 
 type Filter = "all" | "accepted" | "rejected";
 
-const EXAMPLE_PROMPTS = ["Pagale 1 tADA a clima-api", "Pagale 80 ADA a una dirección random"];
+const EXAMPLE_PROMPTS = ["Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"];
 
 export function HistoryColumn({
   entries,
@@ -37,8 +38,8 @@ export function HistoryColumn({
   });
 
   return (
-    <section className="column operations-column" data-column="operaciones">
-      <header className="column-header">
+    <section className="panel glass operations-column" data-column="operaciones">
+      <header className="panel-head">
         <h2>Operaciones de hoy</h2>
         <span className="muted small">
           {entries.filter((e) => e.kind === "accepted").length} aceptadas ·{" "}
@@ -71,7 +72,7 @@ export function HistoryColumn({
           <div className="skeleton-row" />
         </>
       ) : filtered.length === 0 ? (
-        <div>
+        <div className="operations-empty">
           <p className="muted small">Todavía no hubo operaciones. Pedile algo al agente.</p>
           {onSuggest && (
             <div className="suggestion-chips">
@@ -82,6 +83,7 @@ export function HistoryColumn({
           )}
         </div>
       ) : (
+        <div className="operations-scroll">
         <table className="operations-table">
           <tbody>
             {filtered.map((e) => (
@@ -89,6 +91,7 @@ export function HistoryColumn({
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );
@@ -99,10 +102,15 @@ function HistoryRow({ entry, isNew }: { entry: HistoryEntry; isNew: boolean }) {
 
   return (
     <tr className={`operations-row ${isNew ? "row-enter" : ""}`} data-history-row={entry.id}>
+      <td className="operations-time num">
+        {new Date(entry.at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
+      </td>
       <td>
         <StatusLabel entry={entry} />
       </td>
-      <td className="small operations-to">{shortAddress(entry.to)}</td>
+      <td className="operations-to">
+        {getMerchantMeta(entry.to)?.name ?? <span className="mono">{shortAddress(entry.to)}</span>}
+      </td>
       <td className="operations-amount">{formatAda(entry.lovelace)}</td>
       <td className="small operations-detail">
         {entry.kind === "accepted" && (
