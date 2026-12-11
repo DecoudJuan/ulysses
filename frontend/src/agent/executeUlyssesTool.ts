@@ -48,6 +48,9 @@ export interface ToolExecutionContext {
   onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => void;
   onHistoryChange?: () => void;
   onClauseTriggered?: (clause: UlyssesFailure) => void;
+  // #39.1: a payment to the same destination/amount is already pending the
+  // owner's decision, or was resolved moments ago — don't build a second tx.
+  isApprovalPendingOrRecent?: (to: string, lovelace: bigint) => boolean;
   // Drives the agent dot-matrix's "pagando" state — true for the span of a
   // real build+sign+submit, never set for a precheck-only rejection (no
   // payment was ever in flight for those).
@@ -112,10 +115,13 @@ function reject(
   return { errorText: `${clauseLabel(clause)}: ${message}` };
 }
 
-// Shared by the generic `pay` tool and the canned service tools below: a
-// precheck against the same rules the chain enforces (no network cost),
-// then an owner-approval gate for amounts over the threshold, then the real
-// build+sign+submit.
+const PENDING_APPROVAL_MESSAGE = "Este pago supera el umbral de aprobación (§5). Le avisé al dueño; esperá su decisión.";
+
+// Shared by the generic `pay` tool and the canned service tools below: an
+// already-pending check (#39.1, don't retry while the owner is deciding or
+// just decided), a precheck against the same rules the chain enforces (no
+// network cost), then an owner-approval gate for amounts over the
+// threshold, then the real build+sign+submit.
 /**
  * Before building a payment: wait for the last one this browser sent, then
  * drop what the builders cached about the chain. Otherwise the next payment
@@ -140,6 +146,10 @@ async function payWithGuards(
 ): Promise<ToolExecutionResult> {
   const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
 
+  if (ctx.isApprovalPendingOrRecent?.(to, lovelace)) {
+    return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
+  }
+
   const guard = checkPayGuard(to, lovelace);
   if (!guard.ok) return { errorText: guard.reason };
 
@@ -149,7 +159,7 @@ async function payWithGuards(
     return {
       output: {
         status: "pending_approval",
-        message: "Este pago supera el umbral de aprobación (§5). Le avisé al dueño; esperá su decisión.",
+        message: PENDING_APPROVAL_MESSAGE,
       },
     };
   }
