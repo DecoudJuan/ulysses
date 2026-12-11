@@ -165,6 +165,17 @@ export function SettingsModal({
   const ceilingAda = Math.max(...record.deployment.capMenuAda);
   // The values the wallet will have once signed: everything else is checked against these.
   const effCap = pendingCapAda ?? currentCapAda ?? ceilingAda;
+  // The factory refuses to swap the period cap once it has spent something this
+  // period (otherwise a new cap would restart the count): it opens again when
+  // the period renews.
+  const capLocked = !!wallet.cap && wallet.cap.spentThisPeriod > 0n;
+  const capOpensAt = wallet.cap
+    ? new Date(wallet.cap.periodEnd).toLocaleTimeString("es-AR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      })
+    : "";
   const effApproval =
     pendingApproval !== undefined ? pendingApproval : currentApproval;
   const effPaymentCap =
@@ -365,7 +376,9 @@ export function SettingsModal({
     } catch (err) {
       setSignError(
         err instanceof UlyssesError
-          ? err.message
+          ? err.reason === "admin"
+            ? "Los límites de fábrica rechazaron este cambio. El tope por período sólo se cambia cuando el agente no gastó nada en el período, y todo valor tiene que estar en el menú de la fábrica."
+            : err.message
           : err instanceof Error
             ? err.message
             : "No se pudo firmar con Lace.",
@@ -476,6 +489,16 @@ export function SettingsModal({
                       Lo máximo que el agente puede gastar por período. El techo
                       de fábrica no se puede pasar.
                     </p>
+                    {capLocked && (
+                      <p className="notice notice-warn small">
+                        El tope se puede cambiar cuando el agente no gastó nada
+                        en el período, para que un tope nuevo no reinicie la
+                        cuenta. En este ya gastó{" "}
+                        {toAda(wallet.cap!.spentThisPeriod)} tADA: se habilita a
+                        las {capOpensAt}. Si necesitás frenarlo ya, congelá la
+                        wallet.
+                      </p>
+                    )}
                     <div className="choice-grid">
                       {record.deployment.capMenuAda.map((ada) => {
                         const selected =
@@ -492,6 +515,7 @@ export function SettingsModal({
                             role="radio"
                             aria-checked={selected}
                             className={`choice${selected ? " is-selected" : ""}`}
+                            disabled={capLocked && ada !== currentCapAda}
                             onClick={() =>
                               setPendingCapAda(
                                 ada === currentCapAda ? null : ada,
@@ -808,16 +832,6 @@ export function SettingsModal({
                 <li key={c}>{c}</li>
               ))}
             </ul>
-            {pendingCapAda !== null &&
-              wallet.cap &&
-              wallet.cap.spentThisPeriod > 0n && (
-                <p className="setting-help review-note">
-                  Un tope nuevo arranca su cuenta en cero: lo gastado en este
-                  período ({toAda(wallet.cap.spentThisPeriod)} tADA) no se le
-                  descuenta. Desde que se confirme, el agente puede gastar hasta{" "}
-                  {pendingCapAda} tADA en lo que queda de la hora.
-                </p>
-              )}
             {!laceWallet && (
               <p className="notice notice-warn">
                 Conectá Lace como dueño para poder firmar este cambio.
