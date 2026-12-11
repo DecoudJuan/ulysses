@@ -39,9 +39,12 @@ function dayLabel(at: number): string {
 export function HistoryColumn({
   entries,
   loading,
+  merchantNames = [],
 }: {
   entries: HistoryEntry[];
   loading?: boolean;
+  /** The wallet's merchants by name: the filter offers them before any payment. */
+  merchantNames?: string[];
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [merchant, setMerchant] = useState("");
@@ -53,7 +56,10 @@ export function HistoryColumn({
     for (const id of fresh) seen.current.add(id);
   });
 
-  const merchants = useMemo(() => [...new Set(entries.map(who))].sort(), [entries]);
+  const merchants = useMemo(
+    () => [...new Set([...merchantNames, ...entries.map(who)])].sort(),
+    [entries, merchantNames],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -122,7 +128,7 @@ export function HistoryColumn({
             {label}
           </button>
         ))}
-        {merchants.length > 1 && <MerchantFilter options={merchants} value={merchant} onChange={setMerchant} />}
+        {merchants.length > 0 && <MerchantFilter options={merchants} value={merchant} onChange={setMerchant} />}
       </div>
 
       <div className="history-scroll" ref={scrollFade}>

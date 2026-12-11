@@ -202,6 +202,9 @@ export function ContractCard({
           <div className="skeleton-row" />
         </div>
       )}
+      {!canEdit && (
+        <p className="contract-hint">Estás mirando como visitante. Para cambiar las reglas o congelar la wallet, conectá Lace con una llave de dueño.</p>
+      )}
     </section>
   );
 }

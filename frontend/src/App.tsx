@@ -503,13 +503,6 @@ function App() {
       </header>
 
       <div className="notices">
-        {record && !isOwner && (
-          <p className="visitor-note">
-            {laceState.status === "connected"
-              ? "Tu Lace no es dueña de esta wallet: podés mirar y usar el agente, pero no cambiar las reglas ni congelarla."
-              : "Estás viendo la wallet de demo como visitante: el agente paga solo, dentro de las reglas. Para cambiarlas o congelarla, conectá Lace con una llave de dueño."}
-          </p>
-        )}
         <DeploymentBanner load={deploymentLoad} />
         {selfFreeze && (
           <div className="notice notice-error">
@@ -601,7 +594,11 @@ function App() {
               </div>
             </ChatShell>
           )}
-          <HistoryColumn entries={loadHistory()} loading={loadingWallet} />
+          <HistoryColumn
+            entries={loadHistory()}
+            loading={loadingWallet}
+            merchantNames={(wallet?.merchants ?? []).map((m) => getMerchantMeta(m)?.name ?? shortAddress(m))}
+          />
         </main>
       )}
 

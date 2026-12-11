@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { WalletState } from "ulysses-off-chain";
-import { formatAda, formatCountdown } from "../lib/format";
+import { formatAda } from "../lib/format";
 import { AgentDotMatrix, type AgentState } from "./AgentDotMatrix";
 import { AgentTarjeta } from "./AgentTarjeta";
 import type { AgentLook } from "../lib/prefs";
@@ -43,6 +43,7 @@ export function AgentCard({
 
   return (
     <section className="panel glass agent-card" data-column="agente" aria-label="Agente y presupuesto">
+      <div className="agent-face-wrap">
       {look === "tarjeta" ? (
         <AgentTarjeta
           state={agentState}
@@ -53,12 +54,14 @@ export function AgentCard({
       ) : (
         <AgentDotMatrix state={agentState} />
       )}
+      </div>
 
       {cap && left !== null ? (
         <div className="agent-budget">
+          <span className="agent-budget-label">Puede gastar esta hora</span>
           <div className="agent-budget-figure">
-            <span className="agent-budget-big num">{fmt(left)}</span>
-            <span className="agent-budget-of num">/ {fmt(ada(cap.lovelace))} tADA</span>
+            <span className="agent-budget-big num">{fmt(left)} tADA</span>
+            <span className="agent-budget-of num">de {fmt(ada(cap.lovelace))}</span>
           </div>
           <div
             className={`budget-bar tone-${tone}`}
@@ -72,11 +75,19 @@ export function AgentCard({
           </div>
           <div className="agent-budget-facts">
             <span>
-              Se renueva en <b className="num">{formatCountdown(cap.periodEnd)}</b>
+              Se renueva a las{" "}
+              <b className="num">
+                {new Date(cap.periodEnd).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
+              </b>
             </span>
+            {wallet && (
+              <span>
+                Saldo de la wallet <b className="num">{formatAda(wallet.lovelace)}</b>
+              </span>
+            )}
             {agentLovelace !== null && (
-              <span className={lowAgent ? "is-warn" : undefined} title="Con esto paga las comisiones de red">
-                Llave <b className="num">{formatAda(agentLovelace)}</b>
+              <span className={lowAgent ? "is-warn" : undefined} title="La llave del agente paga las comisiones de red de cada pago">
+                Para comisiones <b className="num">{formatAda(agentLovelace)}</b>
               </span>
             )}
           </div>
