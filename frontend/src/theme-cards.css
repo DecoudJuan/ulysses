@@ -961,3 +961,9 @@ html[data-backdrop="horizonte"] body::after {
   background: #f6f5f1;
   border: 1px solid #eceae4;
 }
+
+/* The face keeps its dark screen; the state label sits under it on the white card. */
+.app .agent-card .agent-face.well {
+  background: #0d0f12;
+  border: 0;
+}
