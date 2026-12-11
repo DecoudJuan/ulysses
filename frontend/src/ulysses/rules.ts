@@ -44,6 +44,22 @@ export function withoutMerchant(current: Rule[], address: string): Rule[] {
   );
 }
 
+/** Sets the per-payment cap (a value from the factory menu), or drops the clause with null. */
+export function withPaymentCap(current: Rule[], ada: number | null): Rule[] {
+  const rest = current.filter((r) => r.kind !== "paymentCap");
+  return ada === null ? rest : [...rest, { kind: "paymentCap", ada }];
+}
+
+/**
+ * Sets each merchant's own cap per period (whole tADA), or drops the clause
+ * with an empty list. No slot: changed caps move to the free instance, as a
+ * changed merchant list does.
+ */
+export function withMerchantCaps(current: Rule[], caps: { merchant: string; ada: number }[]): Rule[] {
+  const rest = current.filter((r) => r.kind !== "merchantCaps");
+  return caps.length === 0 ? rest : [...rest, { kind: "merchantCaps", caps }];
+}
+
 /** Sets the big-payment threshold (a value from the factory menu), or drops the clause with null. */
 export function withApprovalThreshold(current: Rule[], ada: number | null): Rule[] {
   const rest = current.filter((r) => r.kind !== "bigPayment");

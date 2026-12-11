@@ -55,6 +55,18 @@ export const CLAUSES: Clause[] = [
   },
   {
     number: 8,
+    clause: "paymentCap",
+    title: "Tope por pago",
+    description: "Ningún pago puede mover más que este monto, aunque quede tope en el período.",
+  },
+  {
+    number: 9,
+    clause: "merchantCap",
+    title: "Tope por comercio",
+    description: "Cada comercio recibe como mucho su propio máximo por período.",
+  },
+  {
+    number: 10,
     clause: "closed",
     title: "Wallet cerrada",
     description: "Una wallet cerrada no puede recibir ni mandar pagos.",

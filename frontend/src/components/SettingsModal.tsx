@@ -1,8 +1,25 @@
 import { useEffect, useState } from "react";
 import type { BrowserWallet } from "@meshsdk/core";
-import { activeRules, buildUpdateRules, UlyssesError, readWallet, type UlyssesContext, type Rule, type WalletState } from "ulysses-off-chain";
+import {
+  activeRules,
+  sendUpdateRules,
+  DEFAULT_BIG_PAYMENT_MENU_ADA,
+  DEFAULT_PAYMENT_CAP_MENU_ADA,
+  UlyssesError,
+  readWallet,
+  type UlyssesContext,
+  type Rule,
+  type WalletState,
+} from "ulysses-off-chain";
 import type { DeploymentRecord } from "../ulysses/deployment";
-import { withAddedMerchant, withApprovalThreshold, withCap, withoutMerchant } from "../ulysses/rules";
+import {
+  withAddedMerchant,
+  withApprovalThreshold,
+  withCap,
+  withMerchantCaps,
+  withoutMerchant,
+  withPaymentCap,
+} from "../ulysses/rules";
 import { validateMerchantAddress, validateDisplayName, escapeForDisplay } from "../lib/address";
 import { getMerchantMeta, setMerchantMeta } from "../lib/merchantMeta";
 import { shortAddress } from "../lib/format";
@@ -13,9 +30,15 @@ type Tab = "rules" | "danger";
 
 /** Approval thresholds the factory menu allows (the contract refuses any other). */
 function approvalMenu(record: DeploymentRecord): number[] {
-  const menu = record.scripts.ruleMenu as { ada?: number }[] | undefined;
-  return (menu ?? []).flatMap((m) => (typeof m.ada === "number" ? [m.ada] : [])).sort((a, b) => a - b);
+  return [...(record.deployment.bigPaymentMenuAda ?? DEFAULT_BIG_PAYMENT_MENU_ADA)].sort((a, b) => a - b);
 }
+
+/** Per-payment caps the factory menu allows. */
+function paymentCapMenu(record: DeploymentRecord): number[] {
+  return [...(record.deployment.paymentCapMenuAda ?? DEFAULT_PAYMENT_CAP_MENU_ADA)].sort((a, b) => a - b);
+}
+
+const toAda = (lovelace: bigint) => Number(lovelace / 1_000_000n);
 
 export function SettingsModal({
   ulyssesCtx,
@@ -43,6 +66,9 @@ export function SettingsModal({
   const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
   // undefined = unchanged; null = drop the clause; a number = new threshold.
   const [pendingApproval, setPendingApproval] = useState<number | null | undefined>(undefined);
+  const [pendingPaymentCap, setPendingPaymentCap] = useState<number | null | undefined>(undefined);
+  // null = unchanged; otherwise whole tADA per merchant address, "" = no cap.
+  const [pendingMerchantCaps, setPendingMerchantCaps] = useState<Record<string, string> | null>(null);
   const [pendingMerchants, setPendingMerchants] = useState<{ address: string; name: string }[]>([]);
   const [removedMerchants, setRemovedMerchants] = useState<string[]>([]);
   const [addrDraft, setAddrDraft] = useState("");
@@ -73,8 +99,27 @@ export function SettingsModal({
 
   const currentCapAda = wallet.cap ? Number(wallet.cap.lovelace / 1_000_000n) : null;
   const currentApproval = wallet.bigPaymentThreshold !== null ? Number(wallet.bigPaymentThreshold / 1_000_000n) : null;
+  const currentPaymentCap = wallet.paymentCap !== null ? toAda(wallet.paymentCap) : null;
+  const currentMerchantCaps: Record<string, string> = Object.fromEntries(
+    wallet.merchants.map((m) => {
+      const c = wallet.merchantCaps.find((x) => x.merchant === m);
+      return [m, c ? String(toAda(c.lovelace)) : ""];
+    }),
+  );
+  const ceilingAda = Math.max(...record.deployment.capMenuAda);
+  const merchantCapsDraft = pendingMerchantCaps ?? currentMerchantCaps;
+  const merchantCapsInvalid = Object.values(merchantCapsDraft).some(
+    (v) => v !== "" && !(Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= ceilingAda),
+  );
+  const merchantCapsChanged =
+    pendingMerchantCaps !== null && wallet.merchants.some((m) => (pendingMerchantCaps[m] ?? "") !== currentMerchantCaps[m]);
   const hasPending =
-    pendingCapAda !== null || pendingApproval !== undefined || pendingMerchants.length > 0 || removedMerchants.length > 0;
+    pendingCapAda !== null ||
+    pendingApproval !== undefined ||
+    pendingPaymentCap !== undefined ||
+    merchantCapsChanged ||
+    pendingMerchants.length > 0 ||
+    removedMerchants.length > 0;
 
   function addMerchant() {
     const result = validateMerchantAddress(addrDraft, {
@@ -108,12 +153,22 @@ export function SettingsModal({
       let to = currentRules;
       if (pendingCapAda !== null) to = withCap(to, pendingCapAda);
       if (pendingApproval !== undefined) to = withApprovalThreshold(to, pendingApproval);
+      if (pendingPaymentCap !== undefined) to = withPaymentCap(to, pendingPaymentCap);
+      if (merchantCapsChanged && pendingMerchantCaps)
+        to = withMerchantCaps(
+          to,
+          wallet!.merchants.flatMap((m) =>
+            pendingMerchantCaps[m] ? [{ merchant: m, ada: Number(pendingMerchantCaps[m]) }] : [],
+          ),
+        );
       for (const m of removedMerchants) to = withoutMerchant(to, m);
       for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
 
-      const built = await buildUpdateRules(ulyssesCtx, { owner: laceWallet, ownerKeyHash, from: currentRules, to });
-      await built.sign();
-      await built.submit();
+      // Retries once with a re-registration if a rule credential was registered beforehand.
+      await sendUpdateRules(ulyssesCtx, { owner: laceWallet, ownerKeyHash, from: currentRules, to }, async (built) => {
+        await built.sign();
+        await built.submit();
+      });
 
       for (const m of pendingMerchants) setMerchantMeta(m.address, { name: m.name, category: "otro" });
       onWalletChange(await readWallet(ulyssesCtx, to));
@@ -135,6 +190,16 @@ export function SettingsModal({
         ? "§5 Quitar la aprobación de pagos grandes"
         : `§5 Aprobación: pagos de más de ${pendingApproval} tADA esperan tu firma`,
     );
+  if (pendingPaymentCap !== undefined)
+    changes.push(
+      pendingPaymentCap === null ? "§8 Quitar el tope por pago" : `§8 Ningún pago de más de ${pendingPaymentCap} tADA`,
+    );
+  if (merchantCapsChanged && pendingMerchantCaps)
+    for (const m of wallet.merchants)
+      if ((pendingMerchantCaps[m] ?? "") !== currentMerchantCaps[m])
+        changes.push(
+          `§9 ${getMerchantMeta(m)?.name ?? shortAddress(m)}: ${pendingMerchantCaps[m] ? `hasta ${pendingMerchantCaps[m]} tADA por período` : "sin tope propio"}`,
+        );
   for (const m of removedMerchants) changes.push(`§2 Quitar ${getMerchantMeta(m)?.name ?? shortAddress(m)}`);
   for (const m of pendingMerchants) changes.push(`§2 Agregar ${escapeForDisplay(m.name)} (${shortAddress(m.address)})`);
 
@@ -182,6 +247,29 @@ export function SettingsModal({
                     >
                       <span className="choice-value num">{ada}</span>
                       <span className={`choice-tag tag-${tag}`}>{tag}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section id="settings-paymentCap" className={focus === "paymentCap" ? "is-focus" : undefined}>
+              <h3>§8 Tope por pago</h3>
+              <p className="setting-help">Ningún pago solo puede mover más que esto, aunque quede tope en el período.</p>
+              <div className="choice-grid">
+                {[...paymentCapMenu(record).map((a) => a as number | null), null].map((ada) => {
+                  const effective = pendingPaymentCap !== undefined ? pendingPaymentCap : currentPaymentCap;
+                  const selected = effective === ada;
+                  return (
+                    <button
+                      key={ada ?? "none"}
+                      role="radio"
+                      aria-checked={selected}
+                      className={`choice${selected ? " is-selected" : ""}`}
+                      onClick={() => setPendingPaymentCap(ada === currentPaymentCap ? undefined : ada)}
+                    >
+                      <span className="choice-value num">{ada === null ? "Sin" : ada}</span>
+                      <span className="choice-tag">{ada === currentPaymentCap ? "actual" : ada === null ? "sin tope" : "tADA"}</span>
                     </button>
                   );
                 })}
@@ -250,9 +338,42 @@ export function SettingsModal({
               {addrError && <p className="notice notice-error small">{addrError}</p>}
             </section>
 
+            <section id="settings-merchantCaps" className={focus === "merchantCaps" ? "is-focus" : undefined}>
+              <h3>§9 Tope por comercio</h3>
+              <p className="setting-help">
+                Lo máximo que cada comercio puede cobrar por período, en tADA enteros (hasta {ceilingAda}). Vacío: sin tope propio,
+                sólo el general.
+              </p>
+              <ul className="merchant-list">
+                {wallet.merchants.map((m) => (
+                  <li key={m} className="merchant-item merchant-cap-row">
+                    <label className="merchant-name" htmlFor={`mcap-${m}`}>
+                      {getMerchantMeta(m)?.name ?? shortAddress(m)}
+                    </label>
+                    <input
+                      id={`mcap-${m}`}
+                      className="num"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={ceilingAda}
+                      step={1}
+                      placeholder="sin tope"
+                      value={merchantCapsDraft[m] ?? ""}
+                      onChange={(e) => setPendingMerchantCaps({ ...merchantCapsDraft, [m]: e.target.value.trim() })}
+                    />
+                    <span className="merchant-addr">tADA</span>
+                  </li>
+                ))}
+              </ul>
+              {merchantCapsInvalid && (
+                <p className="notice notice-error small">Cada tope tiene que ser un número entero entre 1 y {ceilingAda}.</p>
+              )}
+            </section>
+
             <div className="modal-foot">
               <span className="setting-help">{hasPending ? `${changes.length} cambio${changes.length === 1 ? "" : "s"} sin firmar` : "Sin cambios"}</span>
-              <button className="btn btn-primary" disabled={!hasPending} onClick={() => setReviewing(true)}>
+              <button className="btn btn-primary" disabled={!hasPending || merchantCapsInvalid} onClick={() => setReviewing(true)}>
                 Revisar y firmar
               </button>
             </div>
