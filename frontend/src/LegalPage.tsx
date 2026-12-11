@@ -1,12 +1,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import "@fontsource/instrument-serif/400.css";
 import "./landing.css";
+import { useLang } from "./lib/lang";
 
 // The legal texts live in docs/legal/*.md (one source for the repo and the site).
 const DOCS = import.meta.glob(["../../docs/legal/*.md", "../../docs/site/*.md"], { query: "?raw", import: "default" }) as Record<
   string,
   () => Promise<string>
 >;
+
+const TITLES_EN: Record<string, string> = {
+  privacidad: "Privacy policy",
+  terminos: "Terms of use",
+  cookies: "Cookies and local storage",
+  technical: "Technical details",
+};
 
 const TITLES: Record<string, string> = {
   privacidad: "Política de privacidad",
@@ -128,18 +136,24 @@ function Markdown({ text }: { text: string }) {
 
 export function LegalPage({ slug }: { slug: string }) {
   const [text, setText] = useState<string | null>(null);
+  const { lang, setLang } = useLang();
   useEffect(() => {
-    const load = Object.entries(DOCS).find(([p]) => p.endsWith(`/${slug}.md`))?.[1];
-    document.title = `${TITLES[slug] ?? "Ulysses"} · Ulysses`;
+    // English uses <slug>.en.md when it exists; Spanish is the reference text.
+    const find = (name: string) => Object.entries(DOCS).find(([p]) => p.endsWith(`/${name}`))?.[1];
+    const load = (lang === "en" ? find(`${slug}.en.md`) : undefined) ?? find(`${slug}.md`);
+    document.title = `${(lang === "en" ? TITLES_EN : TITLES)[slug] ?? "Ulysses"} · Ulysses`;
     if (load) void load().then(setText);
-    else setText("# No encontrado");
-  }, [slug]);
+    else setText(lang === "en" ? "# Not found" : "# No encontrado");
+  }, [slug, lang]);
 
   return (
     <div className="lp lg">
       <nav className="lp-nav">
         <div className="lp-links">
-          <a href="/">Inicio</a>
+          <a href="/">{lang === "en" ? "Home" : "Inicio"}</a>
+          <button className="lg-lang" onClick={() => setLang(lang === "en" ? "es" : "en")}>
+            {lang === "en" ? "Español" : "English"}
+          </button>
         </div>
         <a className="lp-brand" href="/">
           <img src="/brand/ulysses-64.png" alt="" width={28} height={28} />
@@ -151,8 +165,8 @@ export function LegalPage({ slug }: { slug: string }) {
       <footer className="lp-foot">
         <span>Ulysses · Cardano DevX Hackathon 2026</span>
         <nav className="lp-legal">
-          <a href="/privacidad">Privacidad</a>
-          <a href="/terminos">Términos</a>
+          <a href="/privacidad">{lang === "en" ? "Privacy" : "Privacidad"}</a>
+          <a href="/terminos">{lang === "en" ? "Terms" : "Términos"}</a>
           <a href="/cookies">Cookies</a>
         </nav>
       </footer>

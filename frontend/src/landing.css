@@ -902,3 +902,17 @@
   -webkit-backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.6);
 }
+
+.lg-lang {
+  font: 500 14px var(--font-ui);
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--lp-ink-2);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.lg .lp-nav {
+  color: var(--lp-ink);
+}
