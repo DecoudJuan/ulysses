@@ -353,7 +353,7 @@ function App() {
       await withLaceTimeout(built.sign());
       await built.submit();
       if (!(await confirmOwnerTx(built.txHash))) throw new UserFacingError(notConfirmedYet(built.txHash));
-      setSettingsFocus(null);
+      closeSettings();
     } catch (err) {
       console.error(err);
       throw err instanceof UserFacingError ? err : new UserFacingError(adminMessage(err));
