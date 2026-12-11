@@ -1,4 +1,4 @@
-import { deserializeAddress, type MeshWallet } from "@meshsdk/core";
+import { CachedFetcher, deserializeAddress, type MeshWallet } from "@meshsdk/core";
 import {
   activeRules,
   buildPay,
@@ -113,6 +113,22 @@ function reject(
 // precheck against the same rules the chain enforces (no network cost),
 // then an owner-approval gate for amounts over the threshold, then the real
 // build+sign+submit.
+/**
+ * Before building a payment: wait for the last one this browser sent, then
+ * drop what the builders cached about the chain. Otherwise the next payment
+ * can be built on inputs the last one (or a service, or the owner) already
+ * spent, and the chain rejects it. The MCP server does the same (settle()).
+ */
+async function settleChain(ctx: ToolExecutionContext): Promise<void> {
+  const pending = loadHistory().find(
+    (e) => e.kind === "accepted" && e.confirmation === "sent" && Date.now() - e.at < 5 * 60_000,
+  );
+  if (pending && pending.kind === "accepted") {
+    await waitForTxConfirmation(ctx.ulyssesCtx.provider, pending.txHash, 90_000).catch(() => false);
+  }
+  CachedFetcher.wrap(ctx.ulyssesCtx.provider).clearVolatile();
+}
+
 async function payWithGuards(
   to: string,
   lovelace: bigint,
@@ -138,6 +154,7 @@ async function payWithGuards(
     return reject(ctx, reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[reason]);
   }
 
+  await settleChain(ctx);
   return runPayment(to, lovelace, ctx);
 }
 
@@ -174,6 +191,7 @@ async function payServiceViaX402(
   ctx.onPaymentPhaseChange?.(true);
   let result;
   try {
+    await settleChain(ctx);
     result = await fetchPaid(url, {
       ctx: ctx.ulyssesCtx,
       network: x402Network("preprod"),
@@ -193,7 +211,11 @@ async function payServiceViaX402(
     if (result.reason === "price" || result.reason === "offer" || result.reason === "review") {
       return reject(ctx, "unknown", to, lovelace, `${X402_REFUSAL_MESSAGES[result.reason]} ${result.detail}`);
     }
-    return reject(ctx, result.reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[result.reason]);
+    const why =
+      result.reason === "unknown"
+        ? `${CLAUSE_PRECHECK_MESSAGES.unknown} Detalle: ${result.detail}`
+        : CLAUSE_PRECHECK_MESSAGES[result.reason];
+    return reject(ctx, result.reason, to, lovelace, why);
   }
 
   if (result.outcome === "paid" || result.outcome === "unsettled") {
