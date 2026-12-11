@@ -22,7 +22,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import type { UlyssesDeployment, Rule } from "./ulysses/scripts.js";
+import { assignSlots, type UlyssesDeployment, type Rule, ulyssesScripts } from "./ulysses/scripts.js";
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
@@ -156,6 +156,30 @@ export interface DeploymentRecord {
     url: string;
     /** Paid service URL of each merchant name; `ulysses_fetch` goes nowhere else. */
     x402: Record<string, string>;
+  };
+}
+
+/** The `scripts` block of a deployment record: every hash and address the app shows. */
+export function recordScripts(deployment: UlyssesDeployment, rules: Rule[]): Record<string, unknown> {
+  const s = ulyssesScripts(deployment);
+  return {
+    walletAddress: s.walletAddress,
+    walletPolicy: s.walletHash,
+    settingsPolicy: s.settingsPolicy,
+    settingsAddress: s.settingsAddress,
+    limitsPolicy: s.limitsPolicy,
+    limitsAddress: s.limitsAddress,
+    ulyssesAdmin: s.adminHash,
+    capMenu: s.capMenu,
+    rules: assignSlots([], rules).map((r) => ({ rule: r, hash: s.ruleHash(r) })),
+    ownerDeposit: s.depositHash,
+    ruleMenu: [...s.merchantSlots, ...s.bigPaymentMenu, ...s.paymentCapMenu, ...s.merchantCapSlots],
+    // The payment windows (UTC hours), payment counts per period and agent key expiry slots.
+    hoursMenu: s.hoursMenu,
+    paymentCountMenu: s.paymentCountMenu,
+    expirySlots: s.expirySlots,
+    // What the agent may add on its own: an empty merchant slot (a freeze).
+    freezeRules: s.merchantSlots,
   };
 }
 
