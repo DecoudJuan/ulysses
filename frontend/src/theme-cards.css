@@ -917,3 +917,47 @@ html[data-backdrop] .app .visitor-note {
   border-radius: 18px;
   padding: 12px;
 }
+
+/* ===== Backdrops: the landing photos ===== */
+html[data-backdrop="barco"] body::before {
+  background: #06121c url("/landing/hero.jpg") center 35% / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="sirenas"] body::before {
+  background: #1a1210 url("/landing/sirenas.jpg") center / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="mastil"] body::before {
+  background: #101418 url("/landing/mastil.jpg") center / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="horizonte"] body::before {
+  background: #0c1420 url("/landing/horizonte.jpg") center / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="barco"] body::after,
+html[data-backdrop="sirenas"] body::after,
+html[data-backdrop="mastil"] body::after,
+html[data-backdrop="horizonte"] body::after {
+  background: rgb(2 8 14 / 0.25);
+}
+.thumb-barco { background-image: url("/landing/hero.jpg"); }
+.thumb-sirenas { background-image: url("/landing/sirenas.jpg"); }
+.thumb-mastil { background-image: url("/landing/mastil.jpg"); }
+.thumb-horizonte { background-image: url("/landing/horizonte.jpg"); }
+
+/* History: state and merchant dropdowns side by side on one row. */
+.app .history-filters {
+  flex-wrap: nowrap;
+}
+
+/* Agent: state label back under the face, on the white card. */
+.app .agent-card .agent {
+  flex-direction: column;
+}
+
+/* The face on a soft off-white tile, as he picked. */
+.app .agent-card .agent-face.well {
+  background: #f6f5f1;
+  border: 1px solid #eceae4;
+}

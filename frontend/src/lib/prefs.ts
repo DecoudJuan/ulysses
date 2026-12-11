@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type AgentLook = "puntos" | "tarjeta";
-export type Backdrop = "oceano" | "negro" | "nogal" | "fresno" | "cuarzo";
+export type Backdrop = "oceano" | "barco" | "sirenas" | "mastil" | "horizonte";
+const BACKDROPS: Backdrop[] = ["oceano", "barco", "sirenas", "mastil", "horizonte"];
 
 export interface Prefs {
   agent: AgentLook;
@@ -14,7 +15,9 @@ const DEFAULTS: Prefs = { agent: "puntos", backdrop: "oceano" };
 
 function load(): Prefs {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>) };
+    const saved = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>) };
+    // A backdrop that no longer exists (the old wood, quartz or black) falls back to the ocean.
+    return BACKDROPS.includes(saved.backdrop) ? saved : { ...saved, backdrop: "oceano" };
   } catch {
     return DEFAULTS;
   }

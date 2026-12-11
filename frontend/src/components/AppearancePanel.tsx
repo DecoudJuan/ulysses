@@ -8,12 +8,12 @@ const LOOKS: { value: AgentLook; label: string }[] = [
 ];
 
 const BACKDROPS: { value: Backdrop; label: string }[] = [
-  { value: "oceano", label: "Océano" },
-  { value: "negro", label: "Negro" },
-  { value: "nogal", label: "Madera oscura" },
-  { value: "fresno", label: "Madera clara" },
-  { value: "cuarzo", label: "Cuarzo" },
-];
+  { value: "oceano", label: "Bajo el agua" },
+  { value: "barco", label: "El barco" },
+  { value: "sirenas", label: "Las sirenas" },
+  { value: "mastil", label: "El mástil" },
+  { value: "horizonte", label: "Horizonte" },
+]
 
 /** Header button: how the agent looks and what is behind the panels. Saved in this browser. */
 export function AppearancePanel({ prefs, onChange }: { prefs: Prefs; onChange: <K extends keyof Prefs>(k: K, v: Prefs[K]) => void }) {

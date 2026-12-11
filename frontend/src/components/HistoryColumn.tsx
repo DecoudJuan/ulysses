@@ -114,21 +114,25 @@ export function HistoryColumn({
       </div>
 
       <div className="history-filters">
-        {([
-          ["all", "Todos"],
-          ["accepted", "Aceptados"],
-          ["rejected", "Frenados"],
-        ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            className={`pill-filter${filter === value ? " is-on" : ""}`}
-            aria-pressed={filter === value}
-            onClick={() => setFilter(value)}
-          >
-            {label}
-          </button>
-        ))}
-        {merchants.length > 0 && <MerchantFilter options={merchants} value={merchant} onChange={setMerchant} />}
+        <FilterDropdown
+          label="Estado"
+          allLabel="Todos los estados"
+          options={[
+            { value: "accepted", label: "Aceptados" },
+            { value: "rejected", label: "Frenados" },
+          ]}
+          value={filter === "all" ? "" : filter}
+          onChange={(v) => setFilter((v || "all") as Filter)}
+        />
+        {merchants.length > 0 && (
+          <FilterDropdown
+            label="Comercio"
+            allLabel="Todos los comercios"
+            options={merchants.map((m) => ({ value: m, label: m }))}
+            value={merchant}
+            onChange={setMerchant}
+          />
+        )}
       </div>
 
       <div className="history-scroll" ref={scrollFade}>
@@ -195,7 +199,19 @@ function HistoryRow({ entry, isNew }: { entry: HistoryEntry; isNew: boolean }) {
 }
 
 /** The merchant filter: a styled popover list instead of the browser's own select. */
-function MerchantFilter({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
+function FilterDropdown({
+  label,
+  allLabel,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  allLabel: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -213,6 +229,7 @@ function MerchantFilter({ options, value, onChange }: { options: string[]; value
     onChange(v);
     setOpen(false);
   };
+  const current = options.find((o) => o.value === value)?.label;
   return (
     <div className="dd" ref={ref}>
       <button
@@ -221,17 +238,23 @@ function MerchantFilter({ options, value, onChange }: { options: string[]; value
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        {value || "Comercio"}
+        {current ?? label}
         <ChevronDown size={13} strokeWidth={2} aria-hidden="true" className={open ? "dd-chev is-open" : "dd-chev"} />
       </button>
       {open && (
-        <ul className="dd-menu" role="listbox" aria-label="Filtrar por comercio">
+        <ul className="dd-menu" role="listbox" aria-label={label}>
           <li role="option" aria-selected={value === ""} className={value === "" ? "is-sel" : ""} onClick={() => choose("")}>
-            Todos los comercios
+            {allLabel}
           </li>
           {options.map((o) => (
-            <li key={o} role="option" aria-selected={value === o} className={value === o ? "is-sel" : ""} onClick={() => choose(o)}>
-              {o}
+            <li
+              key={o.value}
+              role="option"
+              aria-selected={value === o.value}
+              className={value === o.value ? "is-sel" : ""}
+              onClick={() => choose(o.value)}
+            >
+              {o.label}
             </li>
           ))}
         </ul>
