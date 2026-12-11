@@ -18,6 +18,7 @@ import { resolveService, SERVICE_PRICE_ADA } from "../ulysses/demoServices";
 import { waitForTxConfirmation } from "../ulysses/waitForTx";
 import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
+import { getMerchantMeta } from "../lib/merchantMeta";
 import { beginPay, checkPayGuard, endPay } from "./payGuard";
 
 // Default is the demo's deployed Worker (see services/, docs/x402-cardano.md);
@@ -85,7 +86,9 @@ function resolveMerchant(input: string, record: DeploymentRecord, merchants: str
   if (merchants.includes(trimmed)) return trimmed;
   const byName = record.merchants[trimmed];
   if (byName && merchants.includes(byName)) return byName;
-  return null;
+  // A merchant the owner added in Ajustes: matched by the name given there.
+  const wanted = trimmed.toLowerCase();
+  return merchants.find((m) => getMerchantMeta(m)?.name.toLowerCase() === wanted) ?? null;
 }
 
 function reject(
@@ -297,9 +300,17 @@ export async function executeUlyssesTool(
       return {
         output: {
           cap: wallet.cap ? wallet.cap.lovelace.toString() : null,
-          merchants: wallet.merchants,
+          merchants: wallet.merchants.map((m) => {
+            const own = wallet.merchantCaps.find((c) => c.merchant === m);
+            return {
+              name: getMerchantMeta(m)?.name ?? null,
+              address: m,
+              capPerPeriod: own ? own.lovelace.toString() : null,
+            };
+          }),
           frozen: wallet.frozen,
           bigPaymentThreshold: wallet.bigPaymentThreshold?.toString() ?? null,
+          paymentCap: wallet.paymentCap?.toString() ?? null,
         },
       };
     }

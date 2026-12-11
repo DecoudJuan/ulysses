@@ -2627,3 +2627,186 @@ html[data-backdrop="cuarzo"] .visitor-note {
 .modal .modal-body[role="tabpanel"] > .modal-foot {
   margin-top: auto;
 }
+
+/* Settings modal: one fixed size; the tab content slides and scrolls inside. */
+.modal.settings-modal {
+  height: min(720px, calc(100svh - 48px));
+  overflow: hidden;
+}
+.modal.settings-modal .modal-body[role="tabpanel"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  gap: 12px;
+}
+.tab-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-right: 2px;
+  scrollbar-width: none;
+}
+.tab-pane::-webkit-scrollbar {
+  display: none;
+}
+.tab-pane.slide-left {
+  animation: pane-from-right 0.28s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.tab-pane.slide-right {
+  animation: pane-from-left 0.28s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+@keyframes pane-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+}
+@keyframes pane-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-pane.slide-left,
+  .tab-pane.slide-right {
+    animation: none;
+  }
+}
+.modal.settings-modal .modal-body[role="tabpanel"] > .modal-foot {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+/* Cláusulas tab */
+.clause-admin {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.clause-admin-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.25);
+  border: 1px solid rgb(255 255 255 / 0.07);
+  transition:
+    opacity 0.2s,
+    border-color 0.2s;
+}
+.clause-admin-row.is-off {
+  opacity: 0.55;
+}
+.clause-admin-row.is-changed {
+  opacity: 1;
+  border-color: rgb(122 155 255 / 0.55);
+}
+.clause-admin-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.clause-admin-text strong {
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.clause-admin-text span {
+  font-size: 12px;
+  color: rgb(244 239 232 / 0.62);
+}
+.clause-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.clause-fixed {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  color: rgb(244 239 232 / 0.55);
+  white-space: nowrap;
+}
+
+/* Custom dropdown (history merchant filter) */
+.dd {
+  position: relative;
+}
+.dd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dd-chev {
+  transition: transform 0.15s;
+}
+.dd-chev.is-open {
+  transform: rotate(180deg);
+}
+.dd-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 180px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 12px;
+  background: #15110e;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.8);
+  animation: fade-up 0.15s ease-out;
+}
+.dd-menu li {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: rgb(244 239 232 / 0.8);
+  cursor: pointer;
+}
+.dd-menu li:hover {
+  background: rgb(255 255 255 / 0.07);
+  color: var(--color-ink);
+}
+.dd-menu li.is-sel {
+  background: rgb(77 124 255 / 0.2);
+  color: #fff;
+}
+@media (max-width: 640px) {
+  .clause-admin-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .clause-admin-actions {
+    grid-column: 2;
+  }
+}
+
+.notice.conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.choice:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+.review-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(255 217 138 / 0.08);
+  border: 1px solid rgb(255 217 138 / 0.25);
+}

@@ -17,7 +17,7 @@ export const useGpuInput = z.object({ job: z.string().optional() });
 
 export const AGENT_TOOL_DESCRIPTIONS = {
   get_balance: "Devuelve el saldo de la wallet y lo que queda del tope de este período (una hora).",
-  get_rules: "Devuelve las reglas activas: tope, comercios permitidos, estado de congelado, umbral de aprobación.",
+  get_rules: "Devuelve las reglas activas: tope por período, comercios permitidos (nombre, dirección y tope propio), tope por pago, estado de congelado y umbral de aprobación.",
   get_history: "Devuelve los últimos pagos, aceptados y rechazados.",
   pay: "Propone un pago a un comercio. Si el monto supera el umbral de aprobación, queda pendiente de que el dueño lo apruebe. El agente nunca agrega comercios nuevos ni cambia reglas: sólo puede pedirlo.",
   check_weather: "Consulta clima-api (cobra 1 tADA por consulta, pagado automáticamente desde la wallet si las reglas lo permiten).",

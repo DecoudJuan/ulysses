@@ -4,7 +4,7 @@ import { formatAda, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { useScrollFade } from "../lib/useScrollFade";
 
-export type EditSection = "cap" | "paymentCap" | "approval" | "merchants" | "merchantCaps";
+export type EditSection = "clauses" | "cap" | "paymentCap" | "approval" | "merchants" | "merchantCaps";
 
 interface Line {
   n: number;
