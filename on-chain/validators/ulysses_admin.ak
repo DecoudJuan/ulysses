@@ -38,7 +38,7 @@ use ulysses/flow
 use ulysses/limits.{UlyssesLimits, limits_token_name}
 use ulysses/testkit.{
   ada, agent_key, approval_rule, attacker_key, cap_big, cap_off_menu, cap_small,
-  cap_state, freeze_slot, freeze_tx, input, key_address, limits_input, merchant,
+  cap_state, count_rule, expiry_slot, freeze_slot, hours_rule, other_expiry_slot, freeze_tx, input, key_address, limits_input, merchant,
   merchant_rule, no_merchants, owner_key, pay, recovery, second_owner_key,
   settings_input, settings_policy, stateless, test_limits, update_tx,
   wallet_datum, wallet_hash, wallet_output, wallet_token_name,
@@ -755,4 +755,135 @@ test agent_cannot_take_value_while_freezing() fail {
 
 test owner_can_unfreeze() {
   run(update_tx(frozen(), base(), [owner_key], now))
+}
+
+// ------------------------------------- the hours, count and expiry clauses
+
+fn expiry(ms: Int) -> Data {
+  let data: Data = ms
+  data
+}
+
+fn count_state(period: Int, count: Int) -> Data {
+  let data: Data = [period, count]
+  data
+}
+
+/// The wallet with every new clause on.
+fn clauses() -> Pairs<ScriptHash, Data> {
+  list.concat(
+    base(),
+    [
+      Pair(hours_rule, stateless()),
+      Pair(count_rule, count_state(period_end(), 2)),
+      Pair(expiry_slot, expiry(now + day)),
+    ],
+  )
+}
+
+/// `clauses()` with the expiry moved to the other slot, with a later date.
+fn moved_expiry() -> Pairs<ScriptHash, Data> {
+  list.concat(
+    list.take(clauses(), 4),
+    [Pair(other_expiry_slot, expiry(now + 30 * day))],
+  )
+}
+
+/// `clauses()` plus the freeze slot, with the new clauses replaced by `rest`.
+fn frozen_with(rest: Pairs<ScriptHash, Data>) -> Pairs<ScriptHash, Data> {
+  list.concat(base(), list.concat(rest, [Pair(freeze_slot, no_merchants())]))
+}
+
+test owner_can_add_the_new_clauses() {
+  run(update_tx(base(), clauses(), [owner_key], now))
+}
+
+test owner_can_remove_the_new_clauses() {
+  run(update_tx(clauses(), base(), [owner_key], now))
+}
+
+test owner_can_move_the_expiry_to_the_other_slot() {
+  // A new date goes to the other instance; the old one leaves in the same update.
+  run(update_tx(clauses(), moved_expiry(), [owner_key], now))
+}
+
+test agent_cannot_remove_the_new_clauses() fail {
+  // A63: the agent key alone never removes a clause.
+  run(update_tx(clauses(), base(), [agent_key], now))
+}
+
+test agent_cannot_move_the_expiry() fail {
+  // A62 / A63: the agent swaps the expiry to the other slot with a later date.
+  run(update_tx(clauses(), moved_expiry(), [agent_key], now))
+}
+
+test agent_cannot_drop_the_hours_while_freezing() fail {
+  // A63: drop the hours window and add the freeze slot in one update.
+  run(
+    freeze_tx(
+      clauses(),
+      frozen_with(
+        [
+          Pair(count_rule, count_state(period_end(), 2)),
+          Pair(expiry_slot, expiry(now + day)),
+        ],
+      ),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_push_the_expiry_while_freezing() fail {
+  // A62: the freeze must carry the expiry date untouched.
+  run(
+    freeze_tx(
+      clauses(),
+      frozen_with(
+        [
+          Pair(hours_rule, stateless()),
+          Pair(count_rule, count_state(period_end(), 2)),
+          Pair(expiry_slot, expiry(now + 365 * day)),
+        ],
+      ),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_reset_the_count_while_freezing() fail {
+  // A58: the freeze must carry the payment count untouched.
+  run(
+    freeze_tx(
+      clauses(),
+      frozen_with(
+        [
+          Pair(hours_rule, stateless()),
+          Pair(count_rule, count_state(period_end(), 0)),
+          Pair(expiry_slot, expiry(now + day)),
+        ],
+      ),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_can_freeze_with_the_new_clauses() {
+  run(
+    freeze_tx(
+      clauses(),
+      list.concat(clauses(), [Pair(freeze_slot, no_merchants())]),
+      [agent_key],
+    ),
+  )
+}
+
+test agent_cannot_add_an_expiry_of_its_own() fail {
+  // A63: an expiry slot is not a freeze rule, whatever its data.
+  run(
+    freeze_tx(
+      base(),
+      list.concat(base(), [Pair(other_expiry_slot, no_merchants())]),
+      [agent_key],
+    ),
+  )
 }

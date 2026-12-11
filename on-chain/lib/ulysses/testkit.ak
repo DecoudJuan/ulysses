@@ -67,6 +67,20 @@ pub const freeze_slot: ScriptHash =
 pub const approval_rule: ScriptHash =
   #"d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3"
 
+/// The new clauses: a payment hours window, a payment count, and the two
+/// instances of the agent key expiry.
+pub const hours_rule: ScriptHash =
+  #"d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5"
+
+pub const count_rule: ScriptHash =
+  #"d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6"
+
+pub const expiry_slot: ScriptHash =
+  #"d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7"
+
+pub const other_expiry_slot: ScriptHash =
+  #"d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8"
+
 pub const settings_policy: ScriptHash =
   #"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
 
@@ -177,7 +191,10 @@ pub fn test_limits() -> UlyssesLimits {
     wallet_token_name,
     cap_menu: menu(),
     required_rules: [],
-    rule_menu: [merchant_rule, freeze_slot, approval_rule],
+    rule_menu: [
+      merchant_rule, freeze_slot, approval_rule, hours_rule, count_rule,
+      expiry_slot, other_expiry_slot,
+    ],
     recovery: recovery(),
     freeze_rules: [merchant_rule, freeze_slot],
     settings_policy,
