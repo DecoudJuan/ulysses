@@ -52,8 +52,10 @@ export async function rejectQueuedPayment(opts: {
   lovelace: bigint;
   queueId?: string;
   walletAddress: string;
+  /** It expired unsigned: nobody rejected it, so it stays out of the history. */
+  expired?: boolean;
 }): Promise<void> {
-  appendHistory({
+  if (!opts.expired) appendHistory({
     id: `rejowner-${Date.now().toString(16)}`,
     at: Date.now(),
     kind: "rejected-by-owner",

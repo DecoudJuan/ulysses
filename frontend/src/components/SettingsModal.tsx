@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { sameRules } from "../lib/sameRules";
 import type { BrowserWallet } from "@meshsdk/core";
 import {
   activeRules,
@@ -144,6 +145,8 @@ export function SettingsModal({
   onClose,
   agentAddress = null,
   variant = "modal",
+  pendingRef,
+  walletError = null,
 }: {
   ulyssesCtx: UlyssesContext;
   record: DeploymentRecord;
@@ -157,6 +160,10 @@ export function SettingsModal({
   agentAddress?: string | null;
   /** "page": a full page in place of the cards, tabs down the side. */
   variant?: "modal" | "page";
+  /** How many changes are drafted and unsigned: the page asks before the back button drops them. */
+  pendingRef?: { current: number };
+  /** The wallet could not be read: said here, with the way back still on screen. */
+  walletError?: string | null;
 }) {
   const [currentRules, setCurrentRules] = useState<Rule[] | null>(null);
   const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
@@ -198,6 +205,8 @@ export function SettingsModal({
     "build",
   );
   const [signError, setSignError] = useState<string | null>(null);
+  // Sent but not confirmed in time: the review ends there, without a sign button.
+  const [sentTx, setSentTx] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTabRaw] = useState<SettingsTab>(TAB_OF[focus]);
   const [slide, setSlide] = useState<"left" | "right" | "none">("none");
@@ -230,14 +239,116 @@ export function SettingsModal({
 
   useEffect(() => setTabRaw(TAB_OF[focus]), [focus]);
 
+  const asPage = variant === "page";
+  // Unsigned changes, counted on each render below: leaving asks first.
+  const pendingCount = useRef(0);
+  const setPendingCount = (n: number) => {
+    pendingCount.current = n;
+    if (pendingRef) pendingRef.current = n;
+  };
+  const requestClose = () => {
+    const n = pendingCount.current;
+    if (
+      n > 0 &&
+      !window.confirm(
+        `Tenés ${n} cambio${n === 1 ? "" : "s"} sin firmar. ¿Salir igual?`,
+      )
+    )
+      return;
+    setPendingCount(0);
+    onClose();
+  };
+  // Leaving after a signature (or with nothing pending): no question.
+  const closeNow = () => {
+    setPendingCount(0);
+    onClose();
+  };
+
+  // As a page, Escape does not leave: it would drop the drafted changes (and
+  // it also closes the date picker of §12).
   useEffect(() => {
+    if (asPage) return;
     const onKey = (e: KeyboardEvent) =>
-      e.key === "Escape" && !signing && onClose();
+      e.key === "Escape" && !signing && requestClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, signing]);
+  });
 
-  if (!wallet) return null;
+  useEffect(
+    () => () => {
+      if (pendingRef) pendingRef.current = 0;
+    },
+    [pendingRef],
+  );
+
+  // A new screen: the heading takes focus and the tab says where you are.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!asPage) return;
+    headingRef.current?.focus();
+    const previous = document.title;
+    document.title = "Ajustes · Ulysses";
+    return () => {
+      document.title = previous;
+    };
+  }, [asPage]);
+
+  const header = (
+    <header className="modal-header">
+      <div>
+        <h2 ref={headingRef} tabIndex={-1}>
+          Ajustes del contrato
+        </h2>
+        <span className="modal-sub">
+          Cada cambio se firma con tu Lace y queda en la cadena.
+        </span>
+      </div>
+      <button className="btn btn-small" onClick={requestClose} disabled={signing}>
+        {asPage ? "Volver" : "Cerrar"}
+      </button>
+    </header>
+  );
+  const frame = (body: ReactNode) => (
+    <div
+      className={asPage ? "settings-page" : "modal-backdrop"}
+      onMouseDown={(e) =>
+        !asPage && e.target === e.currentTarget && !signing && requestClose()
+      }
+    >
+      <div
+        className={`modal settings-modal glass in${asPage ? " settings-as-page" : ""}`}
+        role={asPage ? "region" : "dialog"}
+        aria-modal={asPage ? undefined : true}
+        aria-label="Ajustes del contrato"
+      >
+        {header}
+        {body}
+      </div>
+    </div>
+  );
+
+  if (!wallet) {
+    setPendingCount(0);
+    return frame(
+      <>
+        {loadError && <p className="notice notice-error">{loadError}</p>}
+        {walletError ? (
+          <div className="modal-body">
+            <p className="notice notice-error">{walletError}</p>
+          </div>
+        ) : (
+          <div className="modal-body" aria-busy="true">
+            <p className="setting-help" role="status">
+              Leyendo la wallet de la cadena…
+            </p>
+            <div className="skeleton-row" />
+            <div className="skeleton-row" />
+            <div className="skeleton-row" />
+          </div>
+        )}
+      </>,
+    );
+  }
 
   const currentCapAda = wallet.cap
     ? Number(wallet.cap.lovelace / 1_000_000n)
@@ -278,6 +389,17 @@ export function SettingsModal({
       v !== "" &&
       !(Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= effCap),
   );
+  // The new merchant's own cap: whole tADA up to the period cap; equal to it means no cap of its own.
+  const newCapTyped = capDraft.trim();
+  const newCapInvalid =
+    newCapTyped !== "" &&
+    !(
+      Number.isInteger(Number(newCapTyped)) &&
+      Number(newCapTyped) >= 1 &&
+      Number(newCapTyped) <= effCap
+    );
+  const newCapAtPeriod =
+    newCapTyped !== "" && !newCapInvalid && Number(newCapTyped) >= effCap;
   const merchantCapsChanged =
     pendingMerchantCaps !== null &&
     wallet.merchants.some(
@@ -364,7 +486,12 @@ export function SettingsModal({
         : pendingPaymentCap === null
           ? "off"
           : "on",
-    merchantCaps: anyCap(merchantCapsDraft) ? "on" : "off",
+    // A new merchant with its own cap turns §9 on when signed.
+    merchantCaps:
+      anyCap(merchantCapsDraft) ||
+      pendingMerchants.some((m) => m.cap && Number(m.cap) < effCap)
+        ? "on"
+        : "off",
     hours: effHours !== null ? "on" : "off",
     payCount: effPayCount !== null ? "on" : "off",
     expiry: expiryText !== "" ? "on" : "off",
@@ -476,6 +603,20 @@ export function SettingsModal({
     setOwnerOp("cambiando las reglas de");
     setSignError(null);
     try {
+      // Ajustes may have been open a while: re-read the rules on chain right
+      // before building, once a payment still in flight has settled.
+      setPhase("build");
+      await settleChain({ ulyssesCtx });
+      const fresh = await activeRules(ulyssesCtx);
+      if (!sameRules(fresh, currentRules)) {
+        setCurrentRules(fresh);
+        onWalletChange(await readWallet(ulyssesCtx, fresh));
+        setReviewing(false);
+        throw new UserFacingError(
+          "Las reglas cambiaron mientras editabas (desde otra pestaña o dispositivo). Revisá tus cambios sobre las reglas de ahora y volvé a firmar.",
+        );
+      }
+      const removed = (m: string) => removedMerchants.includes(m);
       let to = currentRules;
       if (pendingCapAda !== null) to = withCap(to, pendingCapAda);
       if (pendingApproval !== undefined)
@@ -493,7 +634,9 @@ export function SettingsModal({
         const draft = pendingMerchantCaps ?? currentMerchantCaps;
         to = withMerchantCaps(to, [
           ...wallet!.merchants.flatMap((m) =>
-            draft[m] ? [{ merchant: m, ada: Number(draft[m]) }] : [],
+            draft[m] && !removed(m)
+              ? [{ merchant: m, ada: Number(draft[m]) }]
+              : [],
           ),
           ...newCaps,
         ]);
@@ -501,7 +644,7 @@ export function SettingsModal({
         to = withMerchantCaps(
           to,
           wallet!.merchants.flatMap((m) =>
-            pendingMerchantCaps[m]
+            pendingMerchantCaps[m] && !removed(m)
               ? [{ merchant: m, ada: Number(pendingMerchantCaps[m]) }]
               : [],
           ),
@@ -514,10 +657,6 @@ export function SettingsModal({
       if (!hasMerchantList(to)) throw new UserFacingError(LAST_MERCHANT);
 
       // Retries once with a re-registration if a rule credential was registered beforehand.
-      setPhase("build");
-      // A payment of the agent still in flight would leave this change built
-      // on a spent UTxO: wait for it first.
-      await settleChain({ ulyssesCtx });
       let txHash = "";
       await sendUpdateRules(
         ulyssesCtx,
@@ -544,9 +683,7 @@ export function SettingsModal({
           notePendingOwnerTx(txHash);
           for (const m of pendingMerchants)
             setMerchantMeta(m.address, { name: m.name, category: "otro" });
-          setSignError(
-            `La red todavía no confirmó el cambio (tx ${txHash.slice(0, 12)}…). Puede tardar: revisalo en unos minutos.`,
-          );
+          setSentTx(txHash);
           return;
         }
       }
@@ -554,7 +691,7 @@ export function SettingsModal({
       for (const m of pendingMerchants)
         setMerchantMeta(m.address, { name: m.name, category: "otro" });
       onWalletChange(await readWallet(ulyssesCtx, to));
-      onClose();
+      closeNow();
     } catch (err) {
       console.error(err);
       // The library labels any builder failure "admin": the cap text only
@@ -632,36 +769,9 @@ export function SettingsModal({
           : ""),
     );
 
-  const asPage = variant === "page";
-  return (
-    <div
-      className={asPage ? "settings-page" : "modal-backdrop"}
-      onMouseDown={(e) =>
-        !asPage && e.target === e.currentTarget && !signing && onClose()
-      }
-    >
-      <div
-        className={`modal settings-modal glass in${asPage ? " settings-as-page" : ""}`}
-        role={asPage ? "region" : "dialog"}
-        aria-modal={asPage ? undefined : true}
-        aria-label="Ajustes del contrato"
-      >
-        <header className="modal-header">
-          <div>
-            <h2>Ajustes del contrato</h2>
-            <span className="modal-sub">
-              Cada cambio se firma con tu Lace y queda en la cadena.
-            </span>
-          </div>
-          <button
-            className="btn btn-small"
-            onClick={onClose}
-            disabled={signing}
-          >
-            {asPage ? "Volver" : "Cerrar"}
-          </button>
-        </header>
-
+  setPendingCount(hasPending && !sentTx ? changes.length : 0);
+  return frame(
+      <>
         {loadError && <p className="notice notice-error">{loadError}</p>}
 
         {!reviewing && currentRules && (
@@ -968,11 +1078,13 @@ export function SettingsModal({
                     />
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={1}
                       max={effCap}
                       step={1}
                       placeholder={`Tope ${effCap}`}
                       aria-label="Tope propio por período, en tADA"
+                      aria-describedby="new-merchant-cap-help"
                       title="Lo máximo que este comercio puede cobrar por período. Vacío: el tope general."
                       value={capDraft}
                       onChange={(e) => setCapDraft(e.target.value)}
@@ -981,19 +1093,37 @@ export function SettingsModal({
                     <button
                       className="btn btn-small"
                       onClick={addMerchant}
-                      disabled={
-                        !addrDraft.trim() ||
-                        (capDraft.trim() !== "" &&
-                          !(
-                            Number.isInteger(Number(capDraft)) &&
-                            Number(capDraft) >= 1 &&
-                            Number(capDraft) <= effCap
-                          ))
-                      }
+                      disabled={!addrDraft.trim() || newCapInvalid}
                     >
                       Agregar
                     </button>
                   </div>
+                  <p
+                    id="new-merchant-cap-help"
+                    className={
+                      newCapInvalid
+                        ? "notice notice-error small"
+                        : "setting-help"
+                    }
+                  >
+                    {newCapInvalid
+                      ? `El tope propio tiene que ser un número entero entre 1 y ${effCap} tADA (el tope por período). Vacío: rige el general.`
+                      : newCapAtPeriod
+                        ? `${capDraft.trim()} tADA no es menor que el tope por período (${effCap}): el comercio queda con el tope general, sin tope propio.`
+                        : `Tope propio: opcional, entre 1 y ${effCap} tADA. Sólo cuenta si es menor que el tope por período.`}
+                  </p>
+                  {pendingMerchants.some(
+                    (m) => m.cap && Number(m.cap) >= effCap,
+                  ) && (
+                    <p className="setting-help">
+                      {pendingMerchants
+                        .filter((m) => m.cap && Number(m.cap) >= effCap)
+                        .map((m) => escapeForDisplay(m.name) || "Comercio nuevo")
+                        .join(", ")}
+                      : el tope que escribiste no es menor que el tope por
+                      período ({effCap} tADA), así que queda con el tope general.
+                    </p>
+                  )}
                   {addrError && (
                     <p className="notice notice-error small">{addrError}</p>
                   )}
@@ -1013,8 +1143,8 @@ export function SettingsModal({
                   )}
                   <p className="setting-help">
                     Lo máximo que cada comercio puede cobrar por período, en
-                    tADA enteros (hasta {ceilingAda}). Vacío: sin tope propio,
-                    sólo el general.
+                    tADA enteros (hasta {effCap}, el tope por período). Vacío:
+                    sin tope propio, sólo el general.
                   </p>
                   <ul className="merchant-list">
                     {wallet.merchants.map((m) => (
@@ -1028,7 +1158,7 @@ export function SettingsModal({
                           type="number"
                           inputMode="numeric"
                           min={1}
-                          max={ceilingAda}
+                          max={effCap}
                           step={1}
                           placeholder="sin tope"
                           value={merchantCapsDraft[m] ?? ""}
@@ -1046,7 +1176,7 @@ export function SettingsModal({
                   {merchantCapsInvalid && (
                     <p className="notice notice-error small">
                       Cada tope tiene que ser un número entero entre 1 y{" "}
-                      {ceilingAda}.
+                      {effCap} (el tope por período).
                     </p>
                   )}
                 </section>
@@ -1213,6 +1343,11 @@ export function SettingsModal({
               )}
             </div>
 
+            {signError && (
+              <p className="notice notice-warn" role="alert">
+                {signError}
+              </p>
+            )}
             {conflicts.length > 0 && (
               <div className="notice notice-warn conflicts">
                 {conflicts.map((c) => (
@@ -1231,7 +1366,10 @@ export function SettingsModal({
                 disabled={
                   !hasPending || merchantCapsInvalid || conflicts.length > 0
                 }
-                onClick={() => setReviewing(true)}
+                onClick={() => {
+                  setSignError(null);
+                  setReviewing(true);
+                }}
               >
                 Revisar y firmar
               </button>
@@ -1239,7 +1377,30 @@ export function SettingsModal({
           </div>
         )}
 
-        {reviewing && (
+        {reviewing && sentTx && (
+          <div className="modal-body">
+            <h3>Enviado, esperando la red</h3>
+            <ul className="review-list">
+              {changes.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+            <p className="notice" role="status">
+              El cambio ya está firmado y enviado (tx {sentTx.slice(0, 12)}…),
+              pero la red todavía no lo confirmó. Puede tardar unos minutos: no
+              hace falta firmarlo de nuevo. Cuando se confirme, lo vas a ver en
+              la tarjeta del contrato.
+            </p>
+            <div className="modal-foot">
+              <span />
+              <button className="btn btn-primary" onClick={closeNow}>
+                Volver al contrato
+              </button>
+            </div>
+          </div>
+        )}
+
+        {reviewing && !sentTx && (
           <div className="modal-body">
             <h3>Revisá antes de firmar</h3>
             <ul className="review-list">
@@ -1262,7 +1423,10 @@ export function SettingsModal({
             <div className="modal-foot">
               <button
                 className="btn"
-                onClick={() => setReviewing(false)}
+                onClick={() => {
+                  setSignError(null);
+                  setReviewing(false);
+                }}
                 disabled={signing}
               >
                 Volver
@@ -1284,7 +1448,6 @@ export function SettingsModal({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </>,
   );
 }

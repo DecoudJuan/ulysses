@@ -1,4 +1,6 @@
 /// <reference types="vitest/config" />
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
@@ -40,6 +42,31 @@ const LANDING_HEAD = `<title>Ulysses · The contract your agent cannot break</ti
 
 const LANDING_HEAD_STYLE = `<style>html,body{background:#06121c}body::before,body::after{display:none!important}</style>`
 
+/** The legal and technical pages: each gets its own HTML with its own title and canonical. */
+const LEGAL_PAGES: Record<string, { title: string; description: string }> = {
+  privacidad: { title: 'Privacy policy', description: 'What data the Ulysses demo and site keep, where, and for how long.' },
+  terminos: { title: 'Terms of use', description: 'The terms for using the Ulysses site and its test-network demo.' },
+  cookies: { title: 'Cookies and local storage', description: 'What the Ulysses site and demo store in your browser, and why.' },
+  technical: { title: 'Technical details', description: 'How Ulysses works: the on-chain wallet contract, its clauses, the agent key and the MCP server.' },
+}
+
+/** The landing head rewritten for one legal page: title, description, canonical and Open Graph point at it. */
+export function legalHtml(html: string, slug: string): string {
+  const page = LEGAL_PAGES[slug]
+  const url = `${SITE}/${slug}`
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+  return html
+    .replace(/<title>[^<]*<\/title>/, `<title>${esc(page.title)} · Ulysses</title>`)
+    .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${esc(page.description)}" />`)
+    .replace(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${url}" />`)
+    .replace(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${url}" />`)
+    .replace(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${esc(page.title)} · Ulysses" />`)
+    .replace(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${esc(page.description)}" />`)
+    .replace(/<meta name="twitter:title" content="[^"]*" \/>/, `<meta name="twitter:title" content="${esc(page.title)} · Ulysses" />`)
+    .replace(/<meta name="twitter:description" content="[^"]*" \/>/, `<meta name="twitter:description" content="${esc(page.description)}" />`)
+    .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+}
+
 const DEMO_HEAD = `<title>Ulysses · demo</title>
     <meta name="robots" content="noindex, nofollow" />`
 
@@ -76,6 +103,13 @@ export default defineConfig(({ mode }) => {
           return html
             .replace('<html lang="en">', landing ? '<html lang="en">' : '<html lang="es">')
             .replace('<title>Ulysses</title>', landing ? LANDING_HEAD + LANDING_HEAD_STYLE : DEMO_HEAD)
+        },
+        // Pages serves /privacidad from privacidad.html: each legal page gets
+        // its own head instead of declaring itself a copy of the home.
+        writeBundle(options) {
+          if (!landing || !options.dir) return
+          const html = readFileSync(join(options.dir, 'index.html'), 'utf8')
+          for (const slug of Object.keys(LEGAL_PAGES)) writeFileSync(join(options.dir, `${slug}.html`), legalHtml(html, slug))
         },
       },
       // @meshsdk/core's bundled deps reach for Node's `global`, `process`

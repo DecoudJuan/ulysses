@@ -560,9 +560,18 @@ html[data-backdrop] .app .visitor-note {
 .app .dd-menu li {
   color: var(--color-ink-dim);
 }
-.app .dd-menu li:hover {
+.app .dd-menu li:hover,
+.app .dd-menu li.is-active {
   background: var(--color-hover);
   color: var(--color-ink);
+}
+.app .dd-menu:focus {
+  outline: none;
+}
+.app .dd-menu:focus-visible li.is-active,
+.app .dd-menu:focus li.is-active {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 1px;
 }
 .app .dd-menu li.is-sel {
   background: var(--color-ink);
@@ -1283,4 +1292,9 @@ html[data-backdrop] .app .visitor-note {
 }
 .app .contract-hint {
   margin-top: 4px;
+}
+
+/* Ajustes moves focus to its heading when it opens: no ring on a non-control. */
+.app .settings-modal h2[tabindex="-1"]:focus {
+  outline: none;
 }

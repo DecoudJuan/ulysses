@@ -40,6 +40,7 @@ export const MSG = {
   tooManyClauses: "Hay demasiadas cláusulas: cada pago las corre todas. Quitá una antes de agregar otra.",
   noFreeSlot: "No queda un lugar libre en la wallet para este cambio.",
   closeOnlyRecovery: "Sólo se puede cerrar la wallet hacia la dirección de recuperación.",
+  requestExpired: "El pedido venció antes de la firma: pedile al agente que lo arme de nuevo.",
 } as const;
 
 export function clauseText(reason: UlyssesFailure): string {
@@ -86,11 +87,12 @@ function reasonOf(err: unknown): UlyssesFailure | null {
   return null;
 }
 
-type Cause = "declined" | "spent" | "network" | "funds" | "script" | null;
+type Cause = "declined" | "expired" | "spent" | "network" | "funds" | "script" | null;
 
 /** What kind of failure the raw text describes, if we recognize it. */
 export function classifyRaw(text: string): Cause {
   if (/declin|user ?reject|rejected by (the )?user|user canceled|cancell?ed by user|refused to sign|\bcode"?:? ?2\b/i.test(text)) return "declined";
+  if (/OutsideValidity|validity interval|invalid ?hereafter|ttl.*(expired|passed)/i.test(text)) return "expired";
   if (/BadInputs|already (been )?spent|UTxO.*(not found|spent)|missing input|InputsNotFound|unknown (tx )?input/i.test(text)) return "spent";
   if (/insufficient|not enough|UTxO Balance|InsufficientCollateral/i.test(text)) return "funds";
   if (/failed to fetch|networkerror|network error|load failed|timed? ?out|ECONN|ENOTFOUND|\b(429|502|503|504)\b/i.test(text)) return "network";
@@ -120,6 +122,8 @@ export function userMessage(err: unknown, opts: UserMessageOptions = {}): string
   switch (classifyRaw(raw)) {
     case "declined":
       return MSG.laceDeclined;
+    case "expired":
+      return MSG.requestExpired;
     case "spent":
       return MSG.spentInputs;
     case "funds":
@@ -151,6 +155,8 @@ export function adminMessage(err: unknown, p: { capChangeWhileLocked?: boolean }
   switch (classifyRaw(raw)) {
     case "declined":
       return MSG.laceDeclined;
+    case "expired":
+      return MSG.networkRefusedChange;
     case "spent":
       return MSG.spentInputs;
     case "funds":

@@ -9,6 +9,8 @@ import { approveQueuedPayment, rejectQueuedPayment } from "../agent/approvalActi
 import { formatAda, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { WalletConnect } from "./WalletConnect";
+import { clockTime, isApprovalExpired, validUntilFromSlot } from "../lib/approvalExpiry";
+import { MSG, userMessage } from "../lib/userMessage";
 import type { ApprovalRoute } from "./approvalRoute";
 
 type Loaded =
@@ -81,8 +83,23 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
   }, [loaded, walletAddress]);
   const totalLovelace = payments.reduce((sum, o) => sum + o.lovelace, 0n);
 
+  // Until when the prepared transaction holds, from its own TTL.
+  const validUntil = loaded.status === "ready" ? validUntilFromSlot(loaded.view.validUntilSlot) : null;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (validUntil === null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => window.clearInterval(id);
+  }, [validUntil]);
+  const expired = isApprovalExpired(validUntil, now);
+
   async function approve() {
     if (loaded.status !== "ready" || laceState.status !== "connected" || !walletAddress || payments.length === 0) return;
+    if (isApprovalExpired(validUntil, Date.now())) {
+      setNow(Date.now());
+      setActionError(MSG.requestExpired);
+      return;
+    }
     setBusy(true);
     setActionError(null);
     try {
@@ -97,7 +114,8 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
       });
       setDone("approved");
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "No se pudo firmar o enviar con Lace.");
+      console.error(err);
+      setActionError(userMessage(err, { payer: "agent", fallback: "No se pudo firmar o enviar con Lace." }));
     } finally {
       setBusy(false);
     }
@@ -111,7 +129,8 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
       await rejectQueuedPayment({ to: payments[0]!.address, lovelace: totalLovelace, queueId: loaded.queueId, walletAddress });
       setDone("rejected");
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "No se pudo rechazar el pedido.");
+      console.error(err);
+      setActionError(userMessage(err, { fallback: "No se pudo rechazar el pedido." }));
     } finally {
       setBusy(false);
     }
@@ -153,7 +172,7 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
                 </p>
               ) : (
                 <>
-                  <strong className="request-kicker">El agente pide tu aprobación</strong>
+                  <strong className="request-kicker">{expired ? "El pedido venció" : "El agente pide tu aprobación"}</strong>
                   <ul className="gates" style={{ marginTop: 12 }}>
                     {payments.map((o, i) => (
                       <li key={i} className="gate">
@@ -174,6 +193,17 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
                     </p>
                   )}
                   <p className="small muted">Comisión de red: {formatAda(loaded.view.fee)}.</p>
+                  {validUntil !== null &&
+                    (expired ? (
+                      <div className="notice notice-warn">
+                        La transacción valía hasta las {clockTime(validUntil)} y ya no se puede firmar. Descartala; si el pago
+                        sigue haciendo falta, pedile al agente que lo arme de nuevo.
+                      </div>
+                    ) : (
+                      <p className="small muted">
+                        Vence a las {clockTime(validUntil)} (hora local): después hay que pedirlo de nuevo.
+                      </p>
+                    ))}
                   {loaded.note && (
                     <div className="notice notice-warn">
                       <strong>El agente dice (no verificado):</strong> {loaded.note}
@@ -182,16 +212,18 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
                   {actionError && <div className="notice notice-error">{actionError}</div>}
                   <div className="request-actions" style={{ marginTop: 16 }}>
                     <button className="btn btn-small" disabled={busy} onClick={reject}>
-                      Rechazar
+                      {expired ? "Descartar" : "Rechazar"}
                     </button>
-                    <button
-                      className="btn btn-small btn-primary"
-                      disabled={busy || laceState.status !== "connected"}
-                      onClick={approve}
-                      title={laceState.status !== "connected" ? "Conectá Lace como dueño para aprobar." : undefined}
-                    >
-                      Aprobar con Lace
-                    </button>
+                    {!expired && (
+                      <button
+                        className="btn btn-small btn-primary"
+                        disabled={busy || laceState.status !== "connected"}
+                        onClick={approve}
+                        title={laceState.status !== "connected" ? "Conectá Lace como dueño para aprobar." : undefined}
+                      >
+                        Aprobar con Lace
+                      </button>
+                    )}
                   </div>
                 </>
               )}
