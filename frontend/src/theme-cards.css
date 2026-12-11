@@ -757,3 +757,70 @@ html[data-backdrop] .app .visitor-note {
   font-size: 12.5px;
   line-height: 1.25;
 }
+
+/* ===== Three columns: the contract on the left (full height), the agent and
+   the conversation in the centre, the history on the right (full height). ===== */
+@media (min-width: 1024px) {
+  .app .columns.layout-b {
+    grid-template-columns: 320px minmax(0, 1fr) 380px;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .app .contract-card {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    contain: none;
+    min-height: 0;
+  }
+  .app .agent-card {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .app .chat-panel {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .app .history-panel {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .app .columns.layout-b {
+    grid-template-columns: 260px minmax(0, 1fr) 300px;
+  }
+}
+
+/* The clause list goes back to one column, one clause per line, scrolling
+   inside the tall card if it ever needs to. */
+.app .contract-card .contract-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow-y: auto;
+  min-height: 0;
+}
+.app .contract-card .contract-line {
+  padding: 9px 6px;
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 8px;
+}
+.app .contract-card .contract-line:first-child {
+  border-top: 0;
+}
+.app .contract-card .contract-text {
+  font-size: 14px;
+  white-space: normal;
+}
+.app .contract-card .contract-n {
+  font-size: 12px;
+  min-width: 26px;
+}
+
+.app .contract-card h2 {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.app .contract-count {
+  font-size: 28px;
+}
