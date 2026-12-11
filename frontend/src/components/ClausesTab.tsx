@@ -8,6 +8,9 @@ export interface ClauseToggles {
   approval: State;
   paymentCap: State;
   merchantCaps: State;
+  hours: State;
+  payCount: State;
+  expiry: State;
 }
 
 interface Row {
@@ -16,8 +19,10 @@ interface Row {
   text: string;
   fixed?: string;
   toggle?: keyof ClauseToggles;
-  goTo?: "topes" | "comercios" | "porComercio";
+  goTo?: GoTo;
 }
+
+type GoTo = "topes" | "comercios" | "porComercio" | "tiempo";
 
 const ROWS: Row[] = [
   {
@@ -79,6 +84,27 @@ const ROWS: Row[] = [
     toggle: "merchantCaps",
     goTo: "porComercio",
   },
+  {
+    n: 10,
+    title: "Horario permitido",
+    text: "El agente paga sólo dentro de una franja del día.",
+    toggle: "hours",
+    goTo: "tiempo",
+  },
+  {
+    n: 11,
+    title: "Pagos por período",
+    text: "Como mucho esta cantidad de pagos por hora.",
+    toggle: "payCount",
+    goTo: "tiempo",
+  },
+  {
+    n: 12,
+    title: "Vencimiento de la llave",
+    text: "Desde una fecha, el agente ya no puede pagar.",
+    toggle: "expiry",
+    goTo: "tiempo",
+  },
 ];
 
 export function ClausesTab({
@@ -86,11 +112,13 @@ export function ClausesTab({
   draft,
   onToggle,
   onGoTo,
+  unavailable = [],
 }: {
+  unavailable?: (keyof ClauseToggles)[];
   current: ClauseToggles;
   draft: ClauseToggles;
   onToggle: (k: keyof ClauseToggles, next: State) => void;
-  onGoTo: (tab: "topes" | "comercios" | "porComercio") => void;
+  onGoTo: (tab: GoTo) => void;
 }) {
   return (
     <section className="clauses-tab">
@@ -120,7 +148,9 @@ export function ClausesTab({
                     Cambiar
                   </button>
                 )}
-                {r.toggle ? (
+                {r.toggle && unavailable.includes(r.toggle) && state === "off" ? (
+                  <span className="clause-fixed">Llega con el próximo deploy</span>
+                ) : r.toggle ? (
                   <button
                     className={`btn btn-small${state === "on" ? "" : " btn-primary"}`}
                     onClick={() =>

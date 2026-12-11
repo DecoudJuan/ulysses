@@ -29,8 +29,20 @@ const ruleSchema: z.ZodType<Rule> = z.discriminatedUnion("kind", [
     caps: z.array(z.object({ merchant: z.string(), ada: z.number().positive() })),
     slot: z.number().int().optional(),
   }),
+  z.object({
+    kind: z.literal("hours"),
+    fromHour: z.number().int().min(0).max(23),
+    toHour: z.number().int().min(0).max(23),
+  }),
+  z.object({ kind: z.literal("payCount"), max: z.number().int().positive() }),
+  z.object({ kind: z.literal("expiry"), untilMs: z.number().int().positive(), slot: z.number().int().optional() }),
   z.object({ kind: z.literal("fee") }),
 ]);
+
+const hoursWindowSchema = z.object({
+  fromHour: z.number().int().min(0).max(23),
+  toHour: z.number().int().min(0).max(23),
+});
 
 const ulyssesDeploymentSchema: z.ZodType<UlyssesDeployment> = z.object({
   owners: z.array(z.string()).min(1),
@@ -40,6 +52,8 @@ const ulyssesDeploymentSchema: z.ZodType<UlyssesDeployment> = z.object({
   capMenuAda: z.array(z.number().positive()).min(1),
   bigPaymentMenuAda: z.array(z.number().positive()).optional(),
   paymentCapMenuAda: z.array(z.number().positive()).optional(),
+  hoursMenu: z.array(hoursWindowSchema).optional(),
+  paymentCountMenu: z.array(z.number().int().positive()).optional(),
   intervalMs: z.number().positive(),
   applyDelayMs: z.number().min(0),
   protocol: protocolDeploymentSchema.optional(),

@@ -1,10 +1,20 @@
 import { SlidersHorizontal } from "lucide-react";
 import type { UlyssesFailure, WalletState } from "ulysses-off-chain";
+import { hoursAr } from "../lib/clauses";
 import { formatAda, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { useScrollFade } from "../lib/useScrollFade";
 
-export type EditSection = "clauses" | "cap" | "paymentCap" | "approval" | "merchants" | "merchantCaps";
+export type EditSection =
+  | "clauses"
+  | "cap"
+  | "paymentCap"
+  | "approval"
+  | "merchants"
+  | "merchantCaps"
+  | "hours"
+  | "payCount"
+  | "expiry";
 
 interface Line {
   n: number;
@@ -74,7 +84,47 @@ function linesFor(wallet: WalletState, intervalMs: number, ceilingAda: number): 
         ? wallet.merchantCaps.map((c) => `${name(c.merchant)}: ${formatAda(c.spentThisPeriod)} de ${formatAda(c.lovelace)}`).join(" · ")
         : "Cada comercio puede cobrar hasta el tope general.",
     },
+    {
+      n: 10,
+      clause: "hours",
+      text: wallet.hours.length ? wallet.hours.map((w) => `Paga de ${hoursAr(w)}`).join(" y ") : "Sin horario",
+      detail: wallet.hours.length
+        ? `Fuera de esa franja (hora argentina) ningún pago sale. En UTC: ${wallet.hours.map((w) => `${w.fromHour} a ${w.toHour}`).join(", ")}.`
+        : "El agente puede pagar a cualquier hora.",
+    },
+    {
+      n: 11,
+      clause: "payCount",
+      text: wallet.payCount ? `Hasta ${wallet.payCount.max} pagos ${p}` : "Sin límite de pagos",
+      detail: wallet.payCount
+        ? `Lleva ${wallet.payCount.countThisPeriod} de ${wallet.payCount.max} en este período.`
+        : "No hay un máximo de pagos por período.",
+    },
+    {
+      n: 12,
+      clause: "expired",
+      text:
+        wallet.expiresAt === null
+          ? "La llave no vence"
+          : wallet.expiresAt <= Date.now()
+            ? "Llave del agente vencida"
+            : `Llave vence ${formatDate(wallet.expiresAt)}`,
+      detail:
+        wallet.expiresAt === null
+          ? "El agente puede pagar hasta que lo revoques."
+          : "Desde esa fecha el agente no puede pagar; la renovás en Ajustes.",
+    },
   ];
+}
+
+function formatDate(ms: number): string {
+  return new Date(ms).toLocaleString("es-AR", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
 }
 
 /** Left column, bottom: the clauses in force, one line each. Changes go through Ajustes. */

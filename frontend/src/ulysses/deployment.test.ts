@@ -23,6 +23,37 @@ describe("deployments/preprod.json at the app boundary", () => {
     }
   });
 
+  it("accepts a record with the hours, payment count and expiry clauses", async () => {
+    serve(
+      JSON.stringify({
+        ...real,
+        deployment: {
+          ...real.deployment,
+          hoursMenu: [{ fromHour: 12, toHour: 21 }, { fromHour: 11, toHour: 1 }],
+          paymentCountMenu: [5, 10, 30],
+        },
+        rules: [
+          ...real.rules,
+          { kind: "hours", fromHour: 11, toHour: 1 },
+          { kind: "payCount", max: 10 },
+          { kind: "expiry", untilMs: 1_800_000_000_000, slot: 0 },
+        ],
+        scripts: {
+          ...real.scripts,
+          hoursMenu: [{ fromHour: 12, toHour: 21, hash: "ab".repeat(28) }],
+          paymentCountMenu: [{ max: 5, hash: "cd".repeat(28) }],
+          expirySlots: [{ slot: 0, hash: "ef".repeat(28) }],
+        },
+      }),
+    );
+    expect((await loadDemoDeployment()).status).toBe("ok");
+  });
+
+  it("refuses a payment window outside the day", async () => {
+    serve(JSON.stringify({ ...real, rules: [...real.rules, { kind: "hours", fromHour: 12, toHour: 24 }] }));
+    expect((await loadDemoDeployment()).status).toBe("invalid");
+  });
+
   it("refuses a record for another network", async () => {
     serve(JSON.stringify({ ...real, network: "mainnet" }));
     expect((await loadDemoDeployment()).status).toBe("invalid");

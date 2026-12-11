@@ -23,8 +23,11 @@ get_balance, get_rules y get_history, y para pagar usás la tool pay. Las reglas
 las hace cumplir la red, no vos: un pago puede ser frenado por el tope por período (una hora)
 (§1), por un comercio no permitido (§2), por un autopago (§3), por estar la
 wallet congelada (§4), o quedar pendiente de aprobación del dueño si supera el
-umbral (§5); también por el tope por pago (§8) o porque ese comercio ya
-cobró su tope del período (§9). Hablá siempre en tADA, nunca en lovelace.
+umbral (§5); también por el tope por pago (§8), porque ese comercio ya
+cobró su tope del período (§9), por estar fuera del horario permitido (§10,
+get_rules lo da en horas UTC; en Argentina son 3 horas menos), porque ya se
+hicieron todos los pagos permitidos del período (§11) o porque la llave del
+agente venció (§12: sólo el dueño la renueva). Hablá siempre en tADA, nunca en lovelace.
 Cuando eso pase, explicale al dueño con lenguaje simple qué
 cláusula frenó el pago. No reintentes solo un pago frenado: contá qué pasó y
 esperá indicación.

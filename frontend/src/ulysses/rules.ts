@@ -60,6 +60,27 @@ export function withMerchantCaps(current: Rule[], caps: { merchant: string; ada:
   return caps.length === 0 ? rest : [...rest, { kind: "merchantCaps", caps }];
 }
 
+/** Sets the daily payment window (one of the factory menu, UTC hours), or drops the clause with null. */
+export function withHours(current: Rule[], w: { fromHour: number; toHour: number } | null): Rule[] {
+  const rest = current.filter((r) => r.kind !== "hours");
+  return w === null ? rest : [...rest, { kind: "hours", fromHour: w.fromHour, toHour: w.toHour }];
+}
+
+/** Sets the most payments per period (a value from the factory menu), or drops the clause with null. */
+export function withPaymentCount(current: Rule[], max: number | null): Rule[] {
+  const rest = current.filter((r) => r.kind !== "payCount");
+  return max === null ? rest : [...rest, { kind: "payCount", max }];
+}
+
+/**
+ * Sets the date the agent's key expires (POSIX ms), or drops the clause with
+ * null. No slot: a new date moves to the free instance, as changed caps do.
+ */
+export function withExpiry(current: Rule[], untilMs: number | null): Rule[] {
+  const rest = current.filter((r) => r.kind !== "expiry");
+  return untilMs === null ? rest : [...rest, { kind: "expiry", untilMs }];
+}
+
 /** Sets the big-payment threshold (a value from the factory menu), or drops the clause with null. */
 export function withApprovalThreshold(current: Rule[], ada: number | null): Rule[] {
   const rest = current.filter((r) => r.kind !== "bigPayment");

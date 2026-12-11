@@ -5,6 +5,9 @@ import {
   sendUpdateRules,
   DEFAULT_BIG_PAYMENT_MENU_ADA,
   DEFAULT_PAYMENT_CAP_MENU_ADA,
+  DEFAULT_HOURS_MENU,
+  DEFAULT_PAYMENT_COUNT_MENU,
+  type HoursWindow,
   UlyssesError,
   readWallet,
   type UlyssesContext,
@@ -16,10 +19,14 @@ import {
   withAddedMerchant,
   withApprovalThreshold,
   withCap,
+  withExpiry,
+  withHours,
   withMerchantCaps,
   withoutMerchant,
   withPaymentCap,
+  withPaymentCount,
 } from "../ulysses/rules";
+import { hoursAr } from "../lib/clauses";
 import {
   validateMerchantAddress,
   validateDisplayName,
@@ -46,10 +53,52 @@ function paymentCapMenu(record: DeploymentRecord): number[] {
   ].sort((a, b) => a - b);
 }
 
+/** Daily payment windows the factory menu allows (UTC hours). */
+function hoursMenu(record: DeploymentRecord): HoursWindow[] {
+  return record.deployment.hoursMenu ?? DEFAULT_HOURS_MENU;
+}
+
+/** Payments per period the factory menu allows. */
+function paymentCountMenu(record: DeploymentRecord): number[] {
+  return [
+    ...(record.deployment.paymentCountMenu ?? DEFAULT_PAYMENT_COUNT_MENU),
+  ].sort((a, b) => a - b);
+}
+
+const sameWindow = (a: HoursWindow | null, b: HoursWindow | null) =>
+  a === b ||
+  (a !== null && b !== null && a.fromHour === b.fromHour && a.toHour === b.toHour);
+
+/** Whether `time` is inside a daily UTC window (same arithmetic as the contract). */
+function insideWindow(w: HoursWindow, time: number): boolean {
+  const day = 86_400_000;
+  const opens = w.fromHour * 3_600_000;
+  const length = ((((w.toHour - w.fromHour) * 3_600_000) % day) + day) % day;
+  const opened = Math.floor((time - opens) / day) * day + opens;
+  return time < opened + length;
+}
+
+/** `ms` as the value of a datetime-local input, in the browser time zone. */
+function toLocalInput(ms: number): string {
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
+  return d.toISOString().slice(0, 16);
+}
+
+function formatDate(ms: number): string {
+  return new Date(ms).toLocaleString("es-AR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+}
+
 const toAda = (lovelace: bigint) => Number(lovelace / 1_000_000n);
 
 type SettingsTab =
-  "clausulas" | "topes" | "comercios" | "porComercio" | "wallet";
+  "clausulas" | "topes" | "comercios" | "porComercio" | "tiempo" | "wallet";
 const TAB_OF: Record<EditSection, SettingsTab> = {
   clauses: "clausulas",
   cap: "topes",
@@ -57,12 +106,16 @@ const TAB_OF: Record<EditSection, SettingsTab> = {
   approval: "topes",
   merchants: "comercios",
   merchantCaps: "porComercio",
+  hours: "tiempo",
+  payCount: "tiempo",
+  expiry: "tiempo",
 };
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "clausulas", label: "Cláusulas" },
   { id: "topes", label: "Topes" },
   { id: "comercios", label: "Comercios" },
   { id: "porComercio", label: "Tope por comercio" },
+  { id: "tiempo", label: "Horario y llave" },
   { id: "wallet", label: "Wallet" },
 ];
 
@@ -101,6 +154,17 @@ export function SettingsModal({
     string,
     string
   > | null>(null);
+  // undefined = unchanged; null = drop the clause; otherwise the new value.
+  const [pendingHours, setPendingHours] = useState<
+    HoursWindow | null | undefined
+  >(undefined);
+  const [pendingPayCount, setPendingPayCount] = useState<
+    number | null | undefined
+  >(undefined);
+  // The expiry as typed in the date input (local time); "" = no expiry.
+  const [expiryDraft, setExpiryDraft] = useState<string | null>(null);
+  // When the modal opened: the checks against the clock use it.
+  const [now] = useState(() => Date.now());
   const [pendingMerchants, setPendingMerchants] = useState<
     { address: string; name: string }[]
   >([]);
@@ -191,7 +255,24 @@ export function SettingsModal({
     wallet.merchants.some(
       (m) => (pendingMerchantCaps[m] ?? "") !== currentMerchantCaps[m],
     );
+  const currentHours: HoursWindow | null = wallet.hours[0] ?? null;
+  const currentPayCount = wallet.payCount?.max ?? null;
+  const currentExpiry = wallet.expiresAt;
+  const effHours = pendingHours !== undefined ? pendingHours : currentHours;
+  const effPayCount =
+    pendingPayCount !== undefined ? pendingPayCount : currentPayCount;
+  const expiryText =
+    expiryDraft ?? (currentExpiry !== null ? toLocalInput(currentExpiry) : "");
+  const draftExpiry =
+    expiryText === "" ? null : new Date(expiryText).getTime();
+  const expiryChanged = expiryDraft !== null && draftExpiry !== currentExpiry;
   const conflicts: string[] = [];
+  if (expiryChanged && draftExpiry !== null && Number.isNaN(draftExpiry))
+    conflicts.push("§12 La fecha de vencimiento no es válida.");
+  else if (expiryChanged && draftExpiry !== null && draftExpiry <= now + 600_000)
+    conflicts.push(
+      "§12 El vencimiento tiene que ser al menos 10 minutos en el futuro. Para frenar al agente ya, congelá la wallet.",
+    );
   if (effApproval !== null && effApproval >= effCap)
     conflicts.push(
       `§5 tiene que ser menor que el tope por período (${effCap} tADA): bajalo o quitalo en Topes.`,
@@ -214,7 +295,14 @@ export function SettingsModal({
     conflicts.push(
       `§9 Ningún comercio puede tener un tope mayor al del período (${effCap} tADA).`,
     );
+  const hoursChanged =
+    pendingHours !== undefined && !sameWindow(pendingHours, currentHours);
+  const payCountChanged =
+    pendingPayCount !== undefined && pendingPayCount !== currentPayCount;
   const hasPending =
+    hoursChanged ||
+    payCountChanged ||
+    expiryChanged ||
     pendingCapAda !== null ||
     pendingApproval !== undefined ||
     pendingPaymentCap !== undefined ||
@@ -228,6 +316,9 @@ export function SettingsModal({
     approval: currentApproval !== null ? "on" : "off",
     paymentCap: currentPaymentCap !== null ? "on" : "off",
     merchantCaps: anyCap(currentMerchantCaps) ? "on" : "off",
+    hours: currentHours !== null ? "on" : "off",
+    payCount: currentPayCount !== null ? "on" : "off",
+    expiry: currentExpiry !== null ? "on" : "off",
   };
   const draftToggles: ClauseToggles = {
     approval:
@@ -243,7 +334,12 @@ export function SettingsModal({
           ? "off"
           : "on",
     merchantCaps: anyCap(merchantCapsDraft) ? "on" : "off",
+    hours: effHours !== null ? "on" : "off",
+    payCount: effPayCount !== null ? "on" : "off",
+    expiry: expiryText !== "" ? "on" : "off",
   };
+  // Wallets deployed before §10 to §12 do not have them in their factory menus.
+  const newClausesDeployed = "hoursMenu" in record.scripts;
   const pick = (menu: number[], preferred: number) =>
     menu.includes(preferred) ? preferred : menu[0]!;
 
@@ -259,6 +355,21 @@ export function SettingsModal({
       else
         setPendingPaymentCap(
           next === "off" ? null : pick(paymentCapMenu(record), 20),
+        );
+    } else if (k === "hours") {
+      if (next === currentToggles.hours) setPendingHours(undefined);
+      else setPendingHours(next === "off" ? null : hoursMenu(record)[0]!);
+    } else if (k === "payCount") {
+      if (next === currentToggles.payCount) setPendingPayCount(undefined);
+      else
+        setPendingPayCount(
+          next === "off" ? null : pick(paymentCountMenu(record), 10),
+        );
+    } else if (k === "expiry") {
+      if (next === currentToggles.expiry) setExpiryDraft(null);
+      else
+        setExpiryDraft(
+          next === "off" ? "" : toLocalInput(Date.now() + 30 * 86_400_000),
         );
     } else {
       if (next === currentToggles.merchantCaps) setPendingMerchantCaps(null);
@@ -331,6 +442,9 @@ export function SettingsModal({
               : [],
           ),
         );
+      if (hoursChanged) to = withHours(to, pendingHours ?? null);
+      if (payCountChanged) to = withPaymentCount(to, pendingPayCount ?? null);
+      if (expiryChanged) to = withExpiry(to, draftExpiry);
       for (const m of removedMerchants) to = withoutMerchant(to, m);
       for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
 
@@ -411,6 +525,24 @@ export function SettingsModal({
         changes.push(
           `§9 ${getMerchantMeta(m)?.name ?? shortAddress(m)}: ${pendingMerchantCaps[m] ? `hasta ${pendingMerchantCaps[m]} tADA por período` : "sin tope propio"}`,
         );
+  if (hoursChanged)
+    changes.push(
+      pendingHours
+        ? `§10 Pagos sólo de ${hoursAr(pendingHours)} (hora argentina)`
+        : "§10 Quitar el horario permitido",
+    );
+  if (payCountChanged)
+    changes.push(
+      pendingPayCount !== null && pendingPayCount !== undefined
+        ? `§11 Hasta ${pendingPayCount} pagos por período`
+        : "§11 Quitar el límite de pagos por período",
+    );
+  if (expiryChanged)
+    changes.push(
+      draftExpiry !== null && !Number.isNaN(draftExpiry)
+        ? `§12 La llave del agente vence el ${formatDate(draftExpiry)}`
+        : "§12 Quitar el vencimiento de la llave",
+    );
   for (const m of removedMerchants)
     changes.push(`§2 Quitar ${getMerchantMeta(m)?.name ?? shortAddress(m)}`);
   for (const m of pendingMerchants)
@@ -453,7 +585,7 @@ export function SettingsModal({
             role="tablist"
             aria-label="Secciones del contrato"
           >
-            {TABS.map((t) => (
+            {TABS.filter((t) => t.id !== "tiempo" || newClausesDeployed).map((t) => (
               <button
                 key={t.id}
                 role="tab"
@@ -476,6 +608,7 @@ export function SettingsModal({
                   draft={draftToggles}
                   onToggle={toggleClause}
                   onGoTo={setTab}
+                  unavailable={newClausesDeployed ? [] : ["hours", "payCount", "expiry"]}
                 />
               )}
               {tab === "topes" && (
@@ -779,6 +912,146 @@ export function SettingsModal({
                     </p>
                   )}
                 </section>
+              )}
+              {tab === "tiempo" && (
+                <>
+                  <section
+                    id="settings-hours"
+                    className={focus === "hours" ? "is-focus" : undefined}
+                  >
+                    <h3>§10 Horario permitido</h3>
+                    <p className="setting-help">
+                      El agente sólo paga dentro de esta franja, todos los días
+                      (hora argentina). Un pago grande que apruebes también
+                      tiene que entrar en el horario.
+                    </p>
+                    <div className="choice-grid">
+                      {[
+                        ...hoursMenu(record).map((w) => w as HoursWindow | null),
+                        null,
+                      ].map((w) => {
+                        const selected = sameWindow(effHours, w);
+                        return (
+                          <button
+                            key={w ? `${w.fromHour}-${w.toHour}` : "none"}
+                            role="radio"
+                            aria-checked={selected}
+                            className={`choice${selected ? " is-selected" : ""}`}
+                            title={
+                              w
+                                ? `${w.fromHour} a ${w.toHour} h UTC`
+                                : undefined
+                            }
+                            onClick={() =>
+                              setPendingHours(
+                                sameWindow(w, currentHours) ? undefined : w,
+                              )
+                            }
+                          >
+                            <span className="choice-value num">
+                              {w ? hoursAr(w) : "Sin"}
+                            </span>
+                            <span className="choice-tag">
+                              {sameWindow(w, currentHours)
+                                ? "actual"
+                                : w === null
+                                  ? "sin horario"
+                                  : "hora AR"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {hoursChanged && effHours && !insideWindow(effHours, now) && (
+                      <p className="notice notice-warn small">
+                        Ahora está fuera de esa franja: el agente no va a poder
+                        pagar hasta que abra.
+                      </p>
+                    )}
+                  </section>
+
+                  <section
+                    id="settings-payCount"
+                    className={focus === "payCount" ? "is-focus" : undefined}
+                  >
+                    <h3>§11 Pagos por período</h3>
+                    <p className="setting-help">
+                      Como mucho esta cantidad de pagos por período, aunque
+                      quede tope. Cambiar el número empieza la cuenta de nuevo.
+                      {wallet.payCount
+                        ? ` En este período lleva ${wallet.payCount.countThisPeriod}.`
+                        : ""}
+                    </p>
+                    <div className="choice-grid">
+                      {[
+                        ...paymentCountMenu(record).map(
+                          (n) => n as number | null,
+                        ),
+                        null,
+                      ].map((n) => {
+                        const selected = effPayCount === n;
+                        return (
+                          <button
+                            key={n ?? "none"}
+                            role="radio"
+                            aria-checked={selected}
+                            className={`choice${selected ? " is-selected" : ""}`}
+                            onClick={() =>
+                              setPendingPayCount(
+                                n === currentPayCount ? undefined : n,
+                              )
+                            }
+                          >
+                            <span className="choice-value num">
+                              {n === null ? "Sin" : n}
+                            </span>
+                            <span className="choice-tag">
+                              {n === currentPayCount
+                                ? "actual"
+                                : n === null
+                                  ? "sin límite"
+                                  : "pagos"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  <section
+                    id="settings-expiry"
+                    className={focus === "expiry" ? "is-focus" : undefined}
+                  >
+                    <h3>§12 Vencimiento de la llave del agente</h3>
+                    <p className="setting-help">
+                      Desde esta fecha el agente ya no puede pagar. Para
+                      renovarlo, poné una fecha nueva y firmá. Vacío: la llave
+                      no vence.
+                    </p>
+                    {currentExpiry !== null && currentExpiry <= now && (
+                      <p className="notice notice-warn small">
+                        La llave venció el {formatDate(currentExpiry)}: el
+                        agente no puede pagar hasta que la renueves.
+                      </p>
+                    )}
+                    <div className="add-merchant-form">
+                      <input
+                        type="datetime-local"
+                        aria-label="Fecha de vencimiento de la llave del agente"
+                        value={expiryText}
+                        min={toLocalInput(now + 600_000)}
+                        onChange={(e) => setExpiryDraft(e.target.value)}
+                      />
+                      <button
+                        className="btn btn-small"
+                        onClick={() => setExpiryDraft("")}
+                        disabled={expiryText === ""}
+                      >
+                        Sin vencimiento
+                      </button>
+                    </div>
+                  </section>
+                </>
               )}
               {tab === "wallet" && (
                 <section className="danger-zone">
