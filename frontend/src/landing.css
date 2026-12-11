@@ -989,3 +989,71 @@
   gap: 16px;
   padding: 28px clamp(20px, 4vw, 64px);
 }
+
+/* Hero text centred both ways; a bouncing arrow invites to scroll. */
+.lp-hero {
+  justify-content: center;
+  padding: 96px 24px 72px;
+}
+.lp-scroll {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  color: #fff;
+  background: rgb(0 0 0 / 0.2);
+  animation: lp-bounce 1.8s ease-in-out infinite;
+}
+.lp-scroll:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+@keyframes lp-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-scroll { animation: none; }
+}
+
+/* Legal and technical pages: the photo covers the whole page and stays put. */
+.lg::before {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+  z-index: 0;
+  background: #06121c url("/landing/fondo.jpg") center / cover no-repeat;
+}
+.lg::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, rgb(2 10 16 / 0.1), rgb(2 10 16 / 0.55));
+  pointer-events: none;
+}
+.lg > * {
+  z-index: 1;
+}
+.lg-body {
+  margin-top: 64px;
+}
+.lg .lp-foot {
+  background: rgb(11 12 14 / 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.lp-hero .lp-kicker,
+.lp-hero > p {
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.7);
+}
+.lp-hero h1 {
+  text-shadow: 0 2px 30px rgb(0 0 0 / 0.55);
+}

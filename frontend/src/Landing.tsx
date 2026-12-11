@@ -291,14 +291,14 @@ export function Landing() {
             <a className="lp-btn lp-btn-light" href={DEMO}>
               {t.demo}
             </a>
-            {state.status !== "unavailable" && (
-              <button className="lp-btn lp-btn-ghost" onClick={enter} disabled={state.status === "connecting"}>
-                {laceLabel}
-              </button>
-            )}
           </div>
           {state.status === "wrong-network" && <p className="lp-error">{t.wrongNet}</p>}
         </div>
+        <a className="lp-scroll" href="#como" aria-label={t.howKicker}>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </a>
       </header>
 
       <section id="como" className="lp-light">
