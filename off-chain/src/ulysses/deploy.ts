@@ -133,7 +133,8 @@ export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployme
         }),
         output({
           address: s.limitsAddress,
-          value: { lovelace: 6_000_000n, [s.limitsUnit]: 1n },
+          // The datum lists every menu hash (about 30 of them): 8 tADA covers its min-UTxO.
+          value: { lovelace: 8_000_000n, [s.limitsUnit]: 1n },
           datum: { type: "inline", data: s.limitsDatum },
         }),
         registerWithdrawalScript(s.admin),
@@ -159,6 +160,10 @@ export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployme
         // payment cites every rule, so they must be references too.
         ...s.paymentCapMenu.map((c) => s.paymentCapScript(c.ada)),
         ...s.merchantCapSlots.map((m) => s.merchantCapScript(m.slot)),
+        // The payment windows, payment counts and agent key expiry slots.
+        ...s.hoursMenu.map((h) => s.hoursScript(h)),
+        ...s.paymentCountMenu.map((c) => s.paymentCountScript(c.max)),
+        ...s.expirySlots.map((e) => s.expiryScript(e.slot)),
       ],
       send: input.send,
     },

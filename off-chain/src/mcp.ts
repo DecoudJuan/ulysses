@@ -66,6 +66,9 @@ const CLAUSES: Record<string, string> = {
   approval: "it is a big payment and needs an owner's approval",
   paymentCap: "it is more than a single payment may move",
   merchantCap: "it is over this merchant's budget for the period",
+  hours: "it is outside the hours the wallet may pay in (UTC)",
+  payCount: "the wallet already made every payment allowed this period",
+  expired: "the agent's key has expired; an owner must renew it",
   fee: "the protocol fee is missing",
   closed: "the wallet is closed",
 };
@@ -247,6 +250,9 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
         ...s.merchantCaps.map(
           (c) => `${label(c.merchant)}: ${ada(c.lovelace - c.spentThisPeriod)} left of ${ada(c.lovelace)} this period`,
         ),
+        ...s.hours.map((w) => `Pays only from ${w.fromHour}:00 to ${w.toHour}:00 UTC`),
+        s.payCount ? `Payments: ${s.payCount.countThisPeriod} of ${s.payCount.max} made this period` : "",
+        s.expiresAt !== null ? `The agent's key expires ${new Date(s.expiresAt).toISOString()}` : "",
         locked ? "This session is stopped: a payment was blocked earlier." : "",
       ];
       return ok(lines.filter(Boolean).join("\n"), {
@@ -264,6 +270,9 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
           capLovelace: c.lovelace.toString(),
           spentThisPeriodLovelace: c.spentThisPeriod.toString(),
         })),
+        hoursUtc: s.hours,
+        payments: s.payCount,
+        agentKeyExpires: s.expiresAt !== null ? new Date(s.expiresAt).toISOString() : null,
         sessionStopped: locked !== null,
       });
     },

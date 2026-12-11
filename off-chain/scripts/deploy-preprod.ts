@@ -197,6 +197,10 @@ async function main() {
       rules: assignSlots([], rules).map((r) => ({ rule: r, hash: s.ruleHash(r) })),
       ownerDeposit: s.depositHash,
       ruleMenu: [...s.merchantSlots, ...s.bigPaymentMenu, ...s.paymentCapMenu, ...s.merchantCapSlots],
+      // The payment windows (UTC hours), payment counts per period and agent key expiry slots.
+      hoursMenu: s.hoursMenu,
+      paymentCountMenu: s.paymentCountMenu,
+      expirySlots: s.expirySlots,
       // What the agent may add on its own: an empty merchant slot (a freeze).
       freezeRules: s.merchantSlots,
     },

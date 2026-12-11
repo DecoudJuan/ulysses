@@ -58,6 +58,10 @@ import {
   scriptHash,
   merchantCapsData,
   adaToLovelace,
+  expiryData,
+  hoursOpening,
+  type HoursWindow,
+  paymentCountData,
 } from "./scripts.js";
 import { referenceScripts, type ScriptSource, source } from "./refs.js";
 
@@ -99,6 +103,10 @@ export interface ChainRule {
   merchants?: string[];
   /** A per-merchant cap rule's state: period end and, per merchant, max and received (lovelace). */
   merchantCaps?: { period: number; caps: { merchant: string; max: number; spent: number }[] };
+  /** A payment count rule's state: period end and payments made in it. */
+  payCount?: { period: number; count: number };
+  /** Data that is a bare integer: an expiry date, or 0 for a stateless rule. */
+  int?: number;
 }
 
 function decodeWalletDatum(cbor: string, networkId: 0 | 1): ChainRule[] {
@@ -109,6 +117,7 @@ function decodeWalletDatum(cbor: string, networkId: 0 | 1): ChainRule[] {
     if (v.list) {
       return { hash, merchants: v.list.map((a) => serializeAddressObj(a as never, networkId)) };
     }
+    if (v.int !== undefined) return { hash, int: Number(v.int) };
     const twoFields = Number(v.constructor) === 0 && v.fields?.length === 2;
     if (twoFields && v.fields![1]!.list) {
       return {
@@ -141,6 +150,16 @@ function rulesFromChain(s: UlyssesScripts, onChain: ChainRule[]): (ChainRule & {
     const slot = s.merchantSlots.find((m) => m.hash === r.hash);
     const perPayment = s.paymentCapMenu.find((c) => c.hash === r.hash);
     const capSlot = s.merchantCapSlots.find((m) => m.hash === r.hash);
+    // The newer clauses first: a payment count's data has the shape of a cap's.
+    const hours = s.hoursMenu.find((h) => h.hash === r.hash);
+    if (hours) return { ...r, rule: { kind: "hours", fromHour: hours.fromHour, toHour: hours.toHour } };
+    const count = s.paymentCountMenu.find((c) => c.hash === r.hash);
+    if (count) {
+      const { cap: state, ...rest } = r;
+      return { ...rest, payCount: state && { period: state.period, count: state.accSpend }, rule: { kind: "payCount", max: count.max } };
+    }
+    const expiry = s.expirySlots.find((e) => e.hash === r.hash);
+    if (expiry) return { ...r, rule: { kind: "expiry", untilMs: r.int ?? 0, slot: expiry.slot } };
     const rule: Rule | null = cap
       ? { kind: "cap", ada: cap.ada }
       : big
@@ -212,6 +231,35 @@ export function payValidity(now: number, intervalMs: number, windowMs: number): 
   return { from, until: Math.min(from + windowMs, start + intervalMs - 1_000) };
 }
 
+/** How long before an expiry, or the close of a payment window, the last payment can start. */
+const PAY_MARGIN_MS = 10_000;
+
+/**
+ * Narrow a payment's validity range to the clauses that bound it in time: it
+ * starts no earlier than the opening of every payment window it is in, and ends
+ * a second before their close and before the agent key expiry. A bound is only
+ * applied when the range stays non-empty: a payment outside the hours or after
+ * the expiry is left to the chain, which names the clause that refuses it.
+ */
+export function clauseValidity(
+  range: { from: number; until: number },
+  rules: Rule[],
+  now: number,
+): { from: number; until: number } {
+  let { from, until } = range;
+  for (const rule of rules) {
+    if (rule.kind === "hours") {
+      const opening = hoursOpening(rule, now);
+      if (opening && opening.closes - 1_000 > Math.max(from, opening.opens)) {
+        from = Math.max(from, opening.opens);
+        until = Math.min(until, opening.closes - 1_000);
+      }
+    }
+    if (rule.kind === "expiry" && rule.untilMs - 1_000 > from) until = Math.min(until, rule.untilMs - 1_000);
+  }
+  return { from, until };
+}
+
 /** End of the spending period that contains `time`. */
 export function periodEnd(time: number, intervalMs: number): number {
   return (Math.floor(time / intervalMs) + 1) * intervalMs;
@@ -228,6 +276,12 @@ export interface WalletState {
   paymentCap: bigint | null;
   /** Per-merchant budgets in force and what each merchant received this period. */
   merchantCaps: { merchant: string; lovelace: bigint; spentThisPeriod: bigint }[];
+  /** Daily UTC windows in force: a payment must be inside every one of them. */
+  hours: HoursWindow[];
+  /** The tightest payment count in force: its maximum and the payments made this period. */
+  payCount: { max: number; countThisPeriod: number } | null;
+  /** The earliest agent key expiry in force (POSIX ms), if any. */
+  expiresAt: number | null;
   /** Every rule on chain, matched to its descriptor when it is one of `rules`. */
   rules: (ChainRule & { rule: Rule | null })[];
 }
@@ -266,6 +320,15 @@ export async function readWallet(
     })),
   );
 
+  const hours = matched.flatMap((r) =>
+    r.rule?.kind === "hours" ? [{ fromHour: r.rule.fromHour, toHour: r.rule.toHour }] : [],
+  );
+  const counts = matched
+    .flatMap((r) => (r.rule?.kind === "payCount" ? [{ max: r.rule.max, state: r.payCount }] : []))
+    .map((c) => ({ max: c.max, countThisPeriod: c.state && c.state.period === current ? c.state.count : 0 }))
+    .sort((a, b) => a.max - a.countThisPeriod - (b.max - b.countThisPeriod));
+  const expiries = matched.flatMap((r) => (r.rule?.kind === "expiry" ? [r.rule.untilMs] : []));
+
   return {
     lovelace: lovelaceOf(utxo.output.amount),
     cap: caps[0] ? { lovelace: caps[0].lovelace, spentThisPeriod: caps[0].spentThisPeriod, periodEnd: current } : null,
@@ -274,6 +337,9 @@ export async function readWallet(
     bigPaymentThreshold: big.length ? BigInt(Math.min(...big) * LOVELACE_PER_ADA) : null,
     paymentCap: perPayment.length ? BigInt(adaToLovelace(Math.min(...perPayment))) : null,
     merchantCaps,
+    hours,
+    payCount: counts[0] ?? null,
+    expiresAt: expiries.length ? Math.min(...expiries) : null,
     rules: matched,
   };
 }
@@ -288,12 +354,15 @@ export type UlyssesFailure =
   | "approval"
   | "paymentCap"
   | "merchantCap"
+  | "hours"
+  | "payCount"
+  | "expired"
   | "fee"
   | "admin"
   | "closed"
   | "unknown";
 
-const CLAUSE_MESSAGES: Record<UlyssesFailure, string> = {
+export const CLAUSE_MESSAGES: Record<UlyssesFailure, string> = {
   cap: "Over the budget of this period.",
   merchant: "That address is not an allowed merchant.",
   self: "The agent cannot pay itself.",
@@ -301,6 +370,9 @@ const CLAUSE_MESSAGES: Record<UlyssesFailure, string> = {
   approval: "Big payment: it needs an owner's signature.",
   paymentCap: "Over the most a single payment may move.",
   merchantCap: "Over this merchant's budget for the period.",
+  hours: "Outside the hours the wallet may pay in (UTC).",
+  payCount: "Over the number of payments allowed this period.",
+  expired: "The agent's key has expired: an owner must renew it.",
   fee: "The protocol fee is missing.",
   admin: "The factory limits rejected this change.",
   closed: "The wallet is closed.",
@@ -335,6 +407,12 @@ export function clauseFromFailure(
       return "paymentCap";
     case "merchantCaps":
       return "merchantCap";
+    case "hours":
+      return "hours";
+    case "payCount":
+      return "payCount";
+    case "expiry":
+      return "expired";
     case "fee":
       return "fee";
     default:
@@ -364,12 +442,17 @@ export class UlyssesError extends Error {
 /** The clause that stops a payment, checked off-chain with the same rules. */
 export function precheckPayment(
   state: WalletState,
-  p: { to: string; lovelace: bigint; agentAddress: string; ownerSigned?: boolean },
+  p: { to: string; lovelace: bigint; agentAddress: string; ownerSigned?: boolean; now?: number },
 ): UlyssesFailure | null {
+  const now = p.now ?? Date.now();
   if (state.frozen) return "frozen";
+  // A payment needs a little time before the expiry for its validity range.
+  if (state.expiresAt !== null && now + PAY_MARGIN_MS >= state.expiresAt) return "expired";
+  if ((state.hours ?? []).some((w) => !hoursOpening(w, now))) return "hours";
   if (sameAddress(p.to, p.agentAddress)) return "self";
   if (!state.merchants.some((m) => sameAddress(m, p.to))) return "merchant";
   if (state.cap && state.cap.spentThisPeriod + p.lovelace > state.cap.lovelace) return "cap";
+  if (state.payCount && state.payCount.countThisPeriod >= state.payCount.max) return "payCount";
   if (state.paymentCap !== null && p.lovelace > state.paymentCap) return "paymentCap";
   const to = paymentCredentialOf(p.to);
   if (
@@ -417,7 +500,9 @@ function datumFor(s: UlyssesScripts, rules: Rule[], onChain: ChainRule[]): Walle
     spenders: rules.map((rule) => {
       const hash = s.ruleHash(rule);
       const kept = onChain.find((r) => r.hash === hash);
-      const data: Data = kept?.cap
+      const data: Data = kept?.payCount
+        ? paymentCountData(kept.payCount.period, kept.payCount.count)
+        : kept?.cap
         ? spendingPeriodStateToData(kept.cap)
         : kept?.merchantCaps
           ? merchantCapsData(
@@ -433,8 +518,9 @@ function datumFor(s: UlyssesScripts, rules: Rule[], onChain: ChainRule[]): Walle
 
 async function chainState(ctx: UlyssesContext, s: UlyssesScripts) {
   const wallet = await walletUtxo(ctx, s);
-  const onChain = decodeWalletDatum(wallet.output.plutusData!, ctx.deployment.networkId);
-  const rules = rulesFromChain(s, onChain).map((r) => {
+  // Matched to the menus, so each rule's state is decoded by its kind.
+  const onChain = rulesFromChain(s, decodeWalletDatum(wallet.output.plutusData!, ctx.deployment.networkId));
+  const rules = onChain.map((r) => {
     if (!r.rule) throw new UlyssesError("unknown", `Rule ${r.hash} is not in the factory menus.`);
     return r.rule;
   });
@@ -464,14 +550,24 @@ export async function buildPay(ctx: UlyssesContext, p: PayInput): Promise<BuiltT
   const [{ wallet, onChain, rules }, settings] = await Promise.all([chainState(ctx, s), settingsUtxo(ctx, s)]);
 
   const window = p.validForMs ?? (typeof ctx.network === "string" ? VALIDITY_WINDOW_MS : DEVNET_VALIDITY_WINDOW_MS);
-  const range = payValidity(p.now ?? Date.now(), ctx.deployment.intervalMs, window);
-  const from = slotStart(builder, range.from);
-  const end = periodEnd(from, ctx.deployment.intervalMs);
-  const until = Math.min(from + window, end - 1_000);
+  const now = p.now ?? Date.now();
+  const range = payValidity(now, ctx.deployment.intervalMs, window);
+  const first = slotStart(builder, range.from);
+  const end = periodEnd(first, ctx.deployment.intervalMs);
+  const timed = clauseValidity({ from: first, until: Math.min(first + window, end - 1_000) }, rules, now);
+  // Rounding to a slot must not move the start before a window's opening.
+  let from = slotStart(builder, timed.from);
+  if (from < timed.from) from = builder.timeAt(builder.slotAt(timed.from) + 1);
+  const until = timed.until;
 
   const datum = datumFor(s, rules, onChain);
   datum.spenders = datum.spenders.map((entry) => {
     const chain = onChain.find((r) => r.hash === entry.scriptHash);
+    if (chain?.payCount) {
+      // One more payment in this period, or the first of a new one.
+      const continuing = chain.payCount.period === end;
+      return { scriptHash: entry.scriptHash, data: paymentCountData(end, (continuing ? chain.payCount.count : 0) + 1) };
+    }
     if (chain?.merchantCaps) {
       // Each merchant's budget grows by what it receives here (only `p.to`).
       const continuing = chain.merchantCaps.period === end;

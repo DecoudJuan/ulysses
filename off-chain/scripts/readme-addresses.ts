@@ -33,6 +33,12 @@ const describe = (r: Rule): string => {
       return `At most ${r.ada} tADA per payment`;
     case "merchantCaps":
       return `Per-merchant caps, slot ${r.slot} (${r.caps.map((c) => `${names[c.merchant] ?? c.merchant.slice(0, 16)} ${c.ada} tADA`).join(", ")} per ${period})`;
+    case "hours":
+      return `Pays only ${r.fromHour}:00 to ${r.toHour}:00 UTC`;
+    case "payCount":
+      return `At most ${r.max} payments per ${period}`;
+    case "expiry":
+      return `Agent key expires ${new Date(r.untilMs).toISOString()}, slot ${r.slot}`;
     case "fee":
       return `Protocol fee (${(d.protocol!.fee.bps / 100).toFixed(1)} %, min ${d.protocol!.fee.minLovelace / 1e6} tADA)`;
   }
@@ -65,6 +71,21 @@ const rows: [string, string, string][] = [
     `Rule menu: per-merchant caps, slot ${m.slot} (\`merchant_cap\`)`,
     "",
     m.hash,
+  ]),
+  ...s.hoursMenu.map((h): [string, string, string] => [
+    `Rule menu: pays only ${h.fromHour}:00 to ${h.toHour}:00 UTC (\`payment_hours\`)`,
+    "",
+    h.hash,
+  ]),
+  ...s.paymentCountMenu.map((c): [string, string, string] => [
+    `Rule menu: at most ${c.max} payments per ${period} (\`payment_count\`)`,
+    "",
+    c.hash,
+  ]),
+  ...s.expirySlots.map((e): [string, string, string] => [
+    `Rule menu: agent key expiry, slot ${e.slot} (\`agent_expiry\`)`,
+    "",
+    e.hash,
   ]),
 ];
 

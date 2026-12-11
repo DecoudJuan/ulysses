@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
-import { adaToLovelace, assignSlots, feeFor, merchantCapsData, type UlyssesDeployment, ulyssesScripts } from "./scripts.js";
+import {
+  adaToLovelace,
+  assignSlots,
+  expiryData,
+  feeFor,
+  hoursOpening,
+  merchantCapsData,
+  paymentCountData,
+  type Rule,
+  type UlyssesDeployment,
+  ulyssesScripts,
+} from "./scripts.js";
 import {
   clauseFromFailure,
+  clauseValidity,
   payValidity,
   periodEnd,
   precheckPayment,
@@ -41,8 +53,106 @@ const state = (over: Partial<WalletState> = {}): WalletState => ({
   bigPaymentThreshold: 10_000_000n,
   paymentCap: null,
   merchantCaps: [],
+  hours: [],
+  payCount: null,
+  expiresAt: null,
   rules: [],
   ...over,
+});
+
+describe("hours, payment count and agent key expiry", () => {
+  const hour = 3_600_000;
+  const midnight = 1_765_065_600_000;
+  const agentAddress = addr(0);
+  const pay = (over: Partial<WalletState>, now: number) =>
+    precheckPayment(state(over), { to: addr(1), lovelace: 1_000_000n, agentAddress, now });
+
+  it.runIf(hasBundledBlueprint())("puts the three menus in the factory rule menu, one hash each", () => {
+    const s = ulyssesScripts(deployment);
+    expect(s.hoursMenu.map((h) => [h.fromHour, h.toHour])).toEqual([[12, 21], [11, 23], [11, 1]]);
+    expect(s.paymentCountMenu.map((c) => c.max)).toEqual([5, 10, 30]);
+    const hashes = [...s.hoursMenu, ...s.paymentCountMenu, ...s.expirySlots].map((x) => x.hash);
+    expect(new Set(hashes).size).toBe(8);
+    expect(s.ruleHash({ kind: "hours", fromHour: 11, toHour: 1 })).toBe(s.hoursMenu[2]!.hash);
+    expect(s.ruleHash({ kind: "payCount", max: 10 })).toBe(s.paymentCountMenu[1]!.hash);
+    // The expiry's hash depends on its slot, not on its date.
+    expect(s.ruleHash({ kind: "expiry", untilMs: 1, slot: 1 })).toBe(s.ruleHash({ kind: "expiry", untilMs: 9, slot: 1 }));
+    expect(s.expirySlots[0]!.hash).not.toBe(s.expirySlots[1]!.hash);
+    expect(() => s.ruleScript({ kind: "hours", fromHour: 9, toHour: 9 })).toThrow();
+    expect(() => s.ruleScript({ kind: "hours", fromHour: 9, toHour: 24 })).toThrow();
+  });
+
+  it("moves a new expiry date to the other slot, keeps an identical one", () => {
+    const from = assignSlots([], [{ kind: "cap", ada: 20 }, { kind: "expiry", untilMs: 1_000 }]);
+    expect(from[1]).toMatchObject({ slot: 0 });
+    expect(assignSlots(from, [from[0]!, { kind: "expiry", untilMs: 2_000 }])[1]).toMatchObject({ slot: 1 });
+    expect(assignSlots(from, [from[0]!, { kind: "expiry", untilMs: 1_000 }])[1]).toMatchObject({ slot: 0 });
+  });
+
+  it("finds the opening of a window, also across midnight", () => {
+    const office = { fromHour: 12, toHour: 21 };
+    expect(hoursOpening(office, midnight + 14 * hour)).toEqual({ opens: midnight + 12 * hour, closes: midnight + 21 * hour });
+    expect(hoursOpening(office, midnight + 21 * hour)).toBeNull();
+    expect(hoursOpening(office, midnight + 3 * hour)).toBeNull();
+    const late = { fromHour: 11, toHour: 1 };
+    expect(hoursOpening(late, midnight + 30 * 60_000)).toEqual({ opens: midnight - 13 * hour, closes: midnight + hour });
+    expect(hoursOpening(late, midnight + 23 * hour)).toEqual({ opens: midnight + 11 * hour, closes: midnight + 25 * hour });
+    expect(hoursOpening(late, midnight + 5 * hour)).toBeNull();
+  });
+
+  it("narrows a payment's validity to the window and the expiry", () => {
+    const now = midnight + 12 * hour + 30_000;
+    const range = { from: now - 60_000, until: now + 600_000 };
+    const hours: Rule = { kind: "hours", fromHour: 12, toHour: 21 };
+    expect(clauseValidity(range, [hours], now)).toEqual({ from: midnight + 12 * hour, until: now + 600_000 });
+    const closing = midnight + 21 * hour - 120_000;
+    expect(clauseValidity({ from: closing - 60_000, until: closing + 600_000 }, [hours], closing).until).toBe(
+      midnight + 21 * hour - 1_000,
+    );
+    const expiry: Rule = { kind: "expiry", untilMs: now + 120_000, slot: 0 };
+    expect(clauseValidity(range, [expiry], now).until).toBe(now + 119_000);
+    // Outside the window or past the expiry the range is left for the chain to refuse.
+    const night = midnight + 3 * hour;
+    expect(clauseValidity({ from: night, until: night + 1 }, [hours], night)).toEqual({ from: night, until: night + 1 });
+    const past: Rule = { kind: "expiry", untilMs: now - hour, slot: 0 };
+    expect(clauseValidity(range, [past], now)).toEqual(range);
+  });
+
+  it("precheck: outside the hours", () => {
+    const hours = [{ fromHour: 12, toHour: 21 }];
+    expect(pay({ hours }, midnight + 14 * hour)).toBeNull();
+    expect(pay({ hours }, midnight + 22 * hour)).toBe("hours");
+  });
+
+  it("precheck: every payment of the period made", () => {
+    expect(pay({ payCount: { max: 5, countThisPeriod: 4 } }, midnight)).toBeNull();
+    expect(pay({ payCount: { max: 5, countThisPeriod: 5 } }, midnight)).toBe("payCount");
+  });
+
+  it("precheck: the agent key expired", () => {
+    expect(pay({ expiresAt: midnight + hour }, midnight)).toBeNull();
+    expect(pay({ expiresAt: midnight + hour }, midnight + hour)).toBe("expired");
+    expect(pay({ expiresAt: midnight + hour, frozen: true }, midnight + hour)).toBe("frozen");
+  });
+
+  it("names the three rules from the evaluator's error", () => {
+    const rules = [
+      { hash: "01", rule: { kind: "hours", fromHour: 12, toHour: 21 } as const },
+      { hash: "02", rule: { kind: "payCount", max: 5 } as const },
+      { hash: "03", rule: { kind: "expiry", untilMs: 1, slot: 0 } as const },
+    ];
+    const fail = (i: number) => `Script failed: Reward[${i}]`;
+    expect(clauseFromFailure(fail(0), rules, { to: addr(1) })).toBe("hours");
+    expect(clauseFromFailure(fail(1), rules, { to: addr(1) })).toBe("payCount");
+    expect(clauseFromFailure(fail(2), rules, { to: addr(1) })).toBe("expired");
+  });
+
+  it("keeps the count and the date whole numbers", () => {
+    expect(() => expiryData(0)).toThrow();
+    expect(() => expiryData(1.5)).toThrow();
+    expect(expiryData(midnight)).toBe(midnight);
+    expect(() => paymentCountData(0, 0.5)).toThrow();
+  });
 });
 
 describe("ulysses scripts", () => {
