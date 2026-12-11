@@ -107,6 +107,20 @@ function App() {
       .catch((err) => setWalletError(err instanceof Error ? err.message : "No pudimos leer la red."));
   }, [ulyssesCtx, agentAddress]);
 
+  // When the period ends the budget renews: read the wallet again a moment
+  // after, so "used" and the countdown restart instead of sitting at zero.
+  const periodEnd = wallet?.cap?.periodEnd ?? null;
+  useEffect(() => {
+    if (!ulyssesCtx || periodEnd === null) return;
+    const wait = Math.max(1_000, periodEnd - Date.now() + 1_500);
+    const id = window.setTimeout(() => {
+      readWallet(ulyssesCtx)
+        .then(setWallet)
+        .catch(() => {});
+    }, wait);
+    return () => window.clearTimeout(id);
+  }, [ulyssesCtx, periodEnd]);
+
   async function refreshWallet() {
     if (!ulyssesCtx) return;
     try {
@@ -351,9 +365,7 @@ function App() {
     <div className="app">
       <header className="app-header glass">
         <div className="brand">
-          <span className="brand-mark well" aria-hidden="true">
-            <span />
-          </span>
+          <img className="brand-logo" src="/brand/ulysses-256.png" alt="" width={44} height={44} />
           <div>
             <h1>Ulysses</h1>
             <span className="brand-tag">El contrato que tu agente no puede romper</span>
@@ -376,6 +388,13 @@ function App() {
       </header>
 
       <div className="notices">
+        {record && !isOwner && (
+          <p className="visitor-note">
+            {laceState.status === "connected"
+              ? "Tu Lace no es dueña de esta wallet: podés mirar y usar el agente, pero no cambiar las reglas ni congelarla."
+              : "Estás viendo la wallet de demo como visitante: el agente paga solo, dentro de las reglas. Para cambiarlas o congelarla, conectá Lace con una llave de dueño."}
+          </p>
+        )}
         <DeploymentBanner load={deploymentLoad} />
         {walletError && (
           <div className="notice notice-error">
