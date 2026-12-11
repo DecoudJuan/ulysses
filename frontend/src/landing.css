@@ -585,3 +585,68 @@
 .lg-table th {
   color: var(--lp-ink);
 }
+
+/* --- Fix 11/12: photos do not overlap ---------------------------------
+   The hero photo belongs to the hero only (not fixed behind the page), and
+   each band shows its own photo at full strength over the page colour. */
+.lp-ocean {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100svh;
+  min-height: 640px;
+}
+.lp-hero h1 em,
+.lp-section h2 em {
+  font-style: normal;
+  color: inherit;
+}
+.lp-band {
+  background: #020b14;
+}
+.lp-band::before {
+  opacity: 1;
+  background-color: #020b14;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+}
+.lp-band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 75% 70% at 35% 50%, rgb(2 11 20 / 0.62), rgb(2 11 20 / 0.25) 70%, transparent);
+  pointer-events: none;
+}
+.band-horizonte::after {
+  background: radial-gradient(ellipse 60% 50% at 50% 50%, rgb(2 11 20 / 0.45), transparent 75%);
+}
+
+/* How it works: cards over the photo */
+.lp-steps {
+  gap: 18px;
+  border-top: 0;
+}
+.lp-steps article,
+.lp-steps article + article {
+  padding: 26px;
+  border: 1px solid var(--lp-line);
+  border-radius: 22px;
+  background: rgb(2 11 20 / 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.lp-steps p {
+  color: rgb(238 246 248 / 0.82);
+}
+/* Tall screens: the hero stops at a sensible height instead of filling them. */
+.lp-hero {
+  min-height: min(calc(100svh - 96px), 980px);
+}
+.lp-ocean {
+  height: min(100svh, 1076px);
+}
+.lp-closing {
+  min-height: min(70svh, 760px);
+}
