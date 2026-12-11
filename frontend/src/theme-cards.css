@@ -692,3 +692,68 @@ html[data-backdrop] .app .visitor-note {
 .app .gate-hit .gate-title {
   color: #9c2c21;
 }
+
+/* Side panels (demo, appearance) open at the height of the header bar, not
+   of their button: the bar has 12 px of padding and a 1 px border. */
+@media (min-width: 2500px) {
+  .app .debug-panel {
+    top: -13px;
+  }
+}
+
+/* Contract: every clause visible at once, two compact columns, no scroll. */
+.app .contract-card .contract-lines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  row-gap: 0;
+  overflow: visible;
+}
+.app .contract-card .contract-line {
+  padding: 3px 4px;
+  border-top: 0;
+  gap: 6px;
+  border-radius: 6px;
+}
+.app .contract-card .contract-n {
+  min-width: 22px;
+  font-size: 11px;
+}
+.app .contract-card .contract-text {
+  font-size: 12.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app .contract-card {
+  gap: 6px;
+}
+@media (max-width: 1023px) {
+  .app .contract-card .contract-text {
+    white-space: normal;
+  }
+}
+.app .contract-card h2 {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+.app .contract-count {
+  font-size: 22px;
+}
+.app .contract-card .contract-lines,
+.app .contract-card .contract-lines[data-fade] {
+  -webkit-mask-image: none;
+  mask-image: none;
+  align-content: start;
+}
+.app .contract-card .contract-line {
+  padding: 2px 4px;
+  min-height: 0;
+  line-height: 1.25;
+}
+.app .contract-card .contract-text {
+  font-size: 12.5px;
+  line-height: 1.25;
+}
