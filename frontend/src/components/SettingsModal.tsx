@@ -75,7 +75,10 @@ function paymentCountMenu(record: DeploymentRecord): number[] {
 
 const sameWindow = (a: HoursWindow | null, b: HoursWindow | null) =>
   a === b ||
-  (a !== null && b !== null && a.fromHour === b.fromHour && a.toHour === b.toHour);
+  (a !== null &&
+    b !== null &&
+    a.fromHour === b.fromHour &&
+    a.toHour === b.toHour);
 
 /** Whether `time` is inside a daily UTC window (same arithmetic as the contract). */
 function insideWindow(w: HoursWindow, time: number): boolean {
@@ -116,7 +119,7 @@ const TAB_OF: Record<EditSection, SettingsTab> = {
   paymentCap: "topes",
   approval: "topes",
   merchants: "comercios",
-  merchantCaps: "porComercio",
+  merchantCaps: "comercios",
   hours: "tiempo",
   payCount: "tiempo",
   expiry: "tiempo",
@@ -125,7 +128,6 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "clausulas", label: "Cláusulas" },
   { id: "topes", label: "Topes" },
   { id: "comercios", label: "Comercios" },
-  { id: "porComercio", label: "Tope por comercio" },
   { id: "tiempo", label: "Horario y llave" },
   { id: "wallet", label: "Wallet" },
 ];
@@ -194,7 +196,15 @@ export function SettingsModal({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTabRaw] = useState<SettingsTab>(TAB_OF[focus]);
   const [slide, setSlide] = useState<"left" | "right" | "none">("none");
-  const setTab = (next: SettingsTab) => {
+  // Inside Comercios: the list, or each merchant's own cap.
+  const [merchantSub, setMerchantSub] = useState<"lista" | "topes">(
+    focus === "merchantCaps" ? "topes" : "lista",
+  );
+  const setTab = (requested: SettingsTab) => {
+    const next: SettingsTab =
+      requested === "porComercio" ? "comercios" : requested;
+    if (requested === "porComercio") setMerchantSub("topes");
+    else if (requested === "comercios") setMerchantSub("lista");
     const from = TABS.findIndex((t) => t.id === tab);
     const to = TABS.findIndex((t) => t.id === next);
     setSlide(to > from ? "left" : to < from ? "right" : "none");
@@ -276,13 +286,16 @@ export function SettingsModal({
     pendingPayCount !== undefined ? pendingPayCount : currentPayCount;
   const expiryText =
     expiryDraft ?? (currentExpiry !== null ? toLocalInput(currentExpiry) : "");
-  const draftExpiry =
-    expiryText === "" ? null : new Date(expiryText).getTime();
+  const draftExpiry = expiryText === "" ? null : new Date(expiryText).getTime();
   const expiryChanged = expiryDraft !== null && draftExpiry !== currentExpiry;
   const conflicts: string[] = [];
   if (expiryChanged && draftExpiry !== null && Number.isNaN(draftExpiry))
     conflicts.push("§12 La fecha de vencimiento no es válida.");
-  else if (expiryChanged && draftExpiry !== null && draftExpiry <= now + 600_000)
+  else if (
+    expiryChanged &&
+    draftExpiry !== null &&
+    draftExpiry <= now + 600_000
+  )
     conflicts.push(
       "§12 El vencimiento tiene que ser al menos 10 minutos en el futuro. Para frenar al agente ya, congelá la wallet.",
     );
@@ -561,7 +574,9 @@ export function SettingsModal({
     changes.push(
       `§10 Se quitan las ${wallet.hours.length} franjas actuales (${wallet.hours.map(hoursAr).join(", ")})`,
     );
-  const expiryCount = wallet.rules.filter((r) => r.rule?.kind === "expiry").length;
+  const expiryCount = wallet.rules.filter(
+    (r) => r.rule?.kind === "expiry",
+  ).length;
   if (expiryChanged && expiryCount > 1)
     changes.push(`§12 Se quitan los ${expiryCount} vencimientos actuales`);
   if (hoursChanged)
@@ -624,17 +639,19 @@ export function SettingsModal({
             role="tablist"
             aria-label="Secciones del contrato"
           >
-            {TABS.filter((t) => t.id !== "tiempo" || newClausesDeployed).map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={tab === t.id}
-                className={`settings-tab${tab === t.id ? " is-on" : ""}${t.id === "wallet" ? " is-danger" : ""}`}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
+            {TABS.filter((t) => t.id !== "tiempo" || newClausesDeployed).map(
+              (t) => (
+                <button
+                  key={t.id}
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  className={`settings-tab${tab === t.id ? " is-on" : ""}${t.id === "wallet" ? " is-danger" : ""}`}
+                  onClick={() => setTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ),
+            )}
           </div>
         )}
 
@@ -647,7 +664,9 @@ export function SettingsModal({
                   draft={draftToggles}
                   onToggle={toggleClause}
                   onGoTo={setTab}
-                  unavailable={newClausesDeployed ? [] : ["hours", "payCount", "expiry"]}
+                  unavailable={
+                    newClausesDeployed ? [] : ["hours", "payCount", "expiry"]
+                  }
                 />
               )}
               {tab === "topes" && (
@@ -820,6 +839,30 @@ export function SettingsModal({
                 </>
               )}
               {tab === "comercios" && (
+                <div
+                  className="merchant-sub"
+                  role="tablist"
+                  aria-label="Comercios"
+                >
+                  <button
+                    role="tab"
+                    aria-selected={merchantSub === "lista"}
+                    className={merchantSub === "lista" ? "is-on" : ""}
+                    onClick={() => setMerchantSub("lista")}
+                  >
+                    Lista
+                  </button>
+                  <button
+                    role="tab"
+                    aria-selected={merchantSub === "topes"}
+                    className={merchantSub === "topes" ? "is-on" : ""}
+                    onClick={() => setMerchantSub("topes")}
+                  >
+                    Tope por comercio
+                  </button>
+                </div>
+              )}
+              {tab === "comercios" && merchantSub === "lista" && (
                 <section
                   id="settings-merchants"
                   className={focus === "merchants" ? "is-focus" : undefined}
@@ -900,7 +943,7 @@ export function SettingsModal({
                   )}
                 </section>
               )}
-              {tab === "porComercio" && (
+              {tab === "comercios" && merchantSub === "topes" && (
                 <section
                   id="settings-merchantCaps"
                   className={focus === "merchantCaps" ? "is-focus" : undefined}
@@ -966,7 +1009,9 @@ export function SettingsModal({
                     </p>
                     <div className="choice-grid">
                       {[
-                        ...hoursMenu(record).map((w) => w as HoursWindow | null),
+                        ...hoursMenu(record).map(
+                          (w) => w as HoursWindow | null,
+                        ),
                         null,
                       ].map((w) => {
                         const selected = sameWindow(effHours, w);
@@ -1001,12 +1046,14 @@ export function SettingsModal({
                         );
                       })}
                     </div>
-                    {hoursChanged && effHours && !insideWindow(effHours, now) && (
-                      <p className="notice notice-warn small">
-                        Ahora está fuera de esa franja: el agente no va a poder
-                        pagar hasta que abra.
-                      </p>
-                    )}
+                    {hoursChanged &&
+                      effHours &&
+                      !insideWindow(effHours, now) && (
+                        <p className="notice notice-warn small">
+                          Ahora está fuera de esa franja: el agente no va a
+                          poder pagar hasta que abra.
+                        </p>
+                      )}
                   </section>
 
                   <section

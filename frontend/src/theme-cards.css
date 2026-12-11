@@ -967,3 +967,79 @@ html[data-backdrop="horizonte"] body::after {
   background: #0d0f12;
   border: 0;
 }
+
+/* ===== Ajustes: one size for every tab, content scrolls inside ===== */
+.app .modal.settings-modal {
+  height: min(640px, calc(100svh - 48px)) !important;
+  max-height: none;
+  width: min(760px, 100%);
+}
+.app .modal.settings-modal .tab-pane {
+  scrollbar-width: auto;
+  scrollbar-color: #fff #e4e1da;
+  padding-right: 10px;
+}
+.app .modal.settings-modal .tab-pane::-webkit-scrollbar {
+  display: block;
+  width: 14px;
+}
+.app .modal.settings-modal .tab-pane::-webkit-scrollbar-track {
+  background: #e4e1da;
+  border-radius: 999px;
+}
+.app .modal.settings-modal .tab-pane::-webkit-scrollbar-thumb {
+  background: #fff;
+  border: 3px solid #e4e1da;
+  border-radius: 999px;
+  min-height: 48px;
+}
+
+/* Cláusulas tab: compact rows so more fit at once. */
+.app .clause-admin {
+  gap: 4px;
+}
+.app .clause-admin-row {
+  padding: 7px 10px;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+}
+.app .clause-admin-text strong {
+  font-size: 13.5px;
+}
+.app .clause-admin-text span {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.app .clause-admin-actions .btn {
+  min-height: 32px;
+  padding: 0 12px;
+}
+.app .clause-fixed {
+  font-size: 10.5px;
+  padding: 3px 8px;
+}
+
+/* Comercios: a small segmented switch between the list and per-merchant caps. */
+.app .merchant-sub {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f1efe9;
+  border: 1px solid #e6e3dc;
+}
+.app .merchant-sub button {
+  font: 600 13px var(--font-ui);
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink-dim);
+  cursor: pointer;
+}
+.app .merchant-sub button.is-on {
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
