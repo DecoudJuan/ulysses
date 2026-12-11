@@ -8,6 +8,7 @@ const LOOKS: { value: AgentLook; label: string }[] = [
 ];
 
 const BACKDROPS: { value: Backdrop; label: string }[] = [
+  { value: "oceano", label: "Océano" },
   { value: "negro", label: "Negro" },
   { value: "nogal", label: "Madera oscura" },
   { value: "fresno", label: "Madera clara" },

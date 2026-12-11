@@ -114,13 +114,23 @@ body::after {
   inset: 0;
   pointer-events: none;
 }
+/* Default backdrop: the deep-water photo (the wood and the others are
+   choices in Apariencia, see App.css). */
 body::before {
   z-index: -2;
-  background: #120c08 url("/textures/nogal.webp") center / cover no-repeat;
-  filter: saturate(0.95) brightness(1.05);
+  background: #031420 url("/landing/fondo.jpg") center 20% / cover no-repeat;
 }
 body::after {
   z-index: -1;
+  background:
+    radial-gradient(ellipse 80% 60% at 60% 0%, transparent 40%, rgb(2 8 14 / 0.45)),
+    rgb(2 8 14 / 0.25);
+}
+html[data-backdrop="nogal"] body::before {
+  background: #120c08 url("/textures/nogal.webp") center / cover no-repeat;
+  filter: saturate(0.95) brightness(1.05);
+}
+html[data-backdrop="nogal"] body::after {
   background:
     radial-gradient(ellipse at 50% 30%, transparent 45%, rgb(8 5 3 / 0.5)),
     rgb(10 7 5 / 0.18);

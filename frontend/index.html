@@ -10,8 +10,8 @@
     <script>
       // Apply the saved backdrop before the first paint, so a reload does not flash the default.
       try {
-        var p = JSON.parse(localStorage.getItem("ulysses.prefs.v1") || "{}");
-        if (p.backdrop) document.documentElement.dataset.backdrop = p.backdrop;
+        var p = JSON.parse(localStorage.getItem("ulysses.prefs.v2") || "{}");
+        document.documentElement.dataset.backdrop = p.backdrop || "oceano";
       } catch (e) {}
     </script>
   </head>

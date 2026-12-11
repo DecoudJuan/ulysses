@@ -2815,3 +2815,21 @@ a.brand {
   color: inherit;
   text-decoration: none;
 }
+
+/* Ocean backdrop (default): the deep-water photo of the landing, darkened at
+   the edges so the glass panels keep their contrast. */
+html[data-backdrop="oceano"] body::before {
+  background: #031420 url("/landing/fondo.jpg") center 20% / cover no-repeat;
+  filter: none;
+}
+html[data-backdrop="oceano"] body::after {
+  background:
+    radial-gradient(ellipse 80% 60% at 60% 0%, transparent 40%, rgb(2 8 14 / 0.45)),
+    rgb(2 8 14 / 0.25);
+}
+html[data-backdrop="oceano"] .glass {
+  background-color: rgb(6 16 24 / 0.62);
+}
+.thumb-oceano {
+  background-image: url("/landing/fondo.jpg");
+}

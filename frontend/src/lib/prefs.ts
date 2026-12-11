@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type AgentLook = "puntos" | "tarjeta";
-export type Backdrop = "negro" | "nogal" | "fresno" | "cuarzo";
+export type Backdrop = "oceano" | "negro" | "nogal" | "fresno" | "cuarzo";
 
 export interface Prefs {
   agent: AgentLook;
   backdrop: Backdrop;
 }
 
-const KEY = "ulysses.prefs.v1";
-const DEFAULTS: Prefs = { agent: "puntos", backdrop: "nogal" };
+// v2: the ocean became the default backdrop; older saved choices start over.
+const KEY = "ulysses.prefs.v2";
+const DEFAULTS: Prefs = { agent: "puntos", backdrop: "oceano" };
 
 function load(): Prefs {
   try {
