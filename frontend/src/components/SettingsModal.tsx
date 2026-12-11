@@ -610,7 +610,7 @@ export function SettingsModal({
       onMouseDown={(e) => e.target === e.currentTarget && !signing && onClose()}
     >
       <div
-        className="modal glass in"
+        className="modal settings-modal glass in"
         role="dialog"
         aria-modal="true"
         aria-label="Ajustes del contrato"
@@ -840,10 +840,11 @@ export function SettingsModal({
               )}
               {tab === "comercios" && (
                 <div
-                  className="merchant-sub"
+                  className={`merchant-sub is-${merchantSub}`}
                   role="tablist"
                   aria-label="Comercios"
                 >
+                  <span className="merchant-sub-thumb" aria-hidden="true" />
                   <button
                     role="tab"
                     aria-selected={merchantSub === "lista"}

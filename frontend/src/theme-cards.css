@@ -1043,3 +1043,38 @@ html[data-backdrop="horizonte"] body::after {
   color: var(--color-ink);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
 }
+
+/* Lista / Tope por comercio: centred, with a white thumb that slides. */
+.app .merchant-sub {
+  position: relative;
+  align-self: center;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.app .merchant-sub button {
+  position: relative;
+  z-index: 1;
+  min-width: 150px;
+  transition: color 0.25s;
+}
+.app .merchant-sub button.is-on {
+  background: transparent;
+  box-shadow: none;
+}
+.app .merchant-sub-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+  transition: transform 0.28s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.app .merchant-sub.is-topes .merchant-sub-thumb {
+  transform: translateX(100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .merchant-sub-thumb { transition: none; }
+}
