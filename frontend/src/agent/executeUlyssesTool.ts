@@ -27,6 +27,7 @@ import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { userMessage } from "../lib/userMessage";
+import { txValidUntil } from "../lib/approvalExpiry";
 import { beginPay, checkPayGuard, endPay, forgetPayAttempt } from "./payGuard";
 
 // #38: addresses that first showed up inside a service's answer (vs. the
@@ -68,7 +69,7 @@ export interface ToolExecutionContext {
   isApprovalPendingOrRecent?: (to: string, lovelace: bigint) => boolean;
   // #34: attach the agent-signed tx (and the server queue's id, if posted)
   // to the pending-approval entry once it's built.
-  updateApprovalTx?: (id: string, patch: { tx?: string; queueId?: string }) => void;
+  updateApprovalTx?: (id: string, patch: { tx?: string; queueId?: string; validUntil?: number | null }) => void;
   // #38: the agent froze itself after an address traced to external data —
   // show it immediately, don't wait on a notices poll.
   onSelfFreeze?: (freezeTx: string | null, taint: Taint) => void;
@@ -235,7 +236,9 @@ async function requestApproval(
     // payment still in flight already spent.
     await settleChain(ctx);
     const built = await buildBigPayment(ctx, { to, lovelace, ownerKeyHashes: ctx.record.deployment.owners });
-    ctx.updateApprovalTx?.(id, { tx: built.partialTx });
+    // Its validity range already carries every cut (10 minutes, end of the
+    // period, §10 window, §12 expiry): the banner shows until when it holds.
+    ctx.updateApprovalTx?.(id, { tx: built.partialTx, validUntil: await txValidUntil(built.partialTx) });
     try {
       const walletAddress = ctx.record.scripts.walletAddress as string;
       const queued = await queueClient(servicesBaseUrl()).postRequest({

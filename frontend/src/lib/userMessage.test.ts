@@ -46,6 +46,14 @@ describe("userMessage: no English reaches the UI", () => {
     expect(userMessage(new TypeError("Failed to fetch"))).toBe(MSG.network);
   });
 
+  it("an approval signed after its validity says the request expired, not 'rejected'", () => {
+    const ledger = new Error(
+      'Transaction submit failed: {"contents":{"contents":{"era":"ShelleyBasedEraConway","error":["ConwayUtxowFailure (UtxoFailure (OutsideValidityIntervalUTxO (ValidityInterval {invalidBefore = SJust (SlotNo 100), invalidHereafter = SJust (SlotNo 700)}) (SlotNo 900)))"]}}}',
+    );
+    expect(userMessage(ledger, { fallback: "No se pudo enviar el pago." })).toBe(MSG.requestExpired);
+    expect(userMessage(wrapped("unknown", "The wallet rejected this payment.", ledger))).toBe(MSG.requestExpired);
+  });
+
   it("an unrecognized plain error falls back to the given Spanish text", () => {
     expect(userMessage(new Error("weird internal thing"), { fallback: "No pudimos leer la red." })).toBe("No pudimos leer la red.");
   });

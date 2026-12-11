@@ -37,6 +37,7 @@ import type { AttackKind } from "./components/DebugPanel";
 import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
+import { clockTime, EXPIRY_MARGIN_MS, isApprovalExpired } from "./lib/approvalExpiry";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
 import { approveQueuedPayment, rejectQueuedPayment } from "./agent/approvalActions";
 import {
@@ -98,6 +99,17 @@ function App() {
   const [chatBusy, setChatBusy] = useState(false);
   const [ownerOp, setOwnerOpState] = useState<OwnerOp | null>(null);
   const [approving, setApproving] = useState<ApprovalRequest | null>(null);
+  // The clock the approval banner checks expiry against: ticks when the shown request expires.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const firstValidUntil = approvals.queue[0]?.validUntil ?? null;
+  useEffect(() => {
+    if (firstValidUntil === null) return;
+    setNowTick(Date.now());
+    const wait = firstValidUntil - EXPIRY_MARGIN_MS - Date.now();
+    if (wait <= 0) return;
+    const id = window.setTimeout(() => setNowTick(Date.now()), Math.min(wait + 50, 2 ** 31 - 1));
+    return () => window.clearTimeout(id);
+  }, [firstValidUntil]);
   const { prefs, set: setPref } = usePrefs();
   // #38: the agent froze itself after an address traced to external data.
   const [selfFreeze, setSelfFreeze] = useState<{ freezeTx: string | null; taint: Taint } | null>(null);
@@ -385,6 +397,12 @@ function App() {
     if (!ctx || approving || laceState.status !== "connected") return;
     const walletAddress = record?.scripts.walletAddress as string | undefined;
     if (!req.tx || !walletAddress) return; // still building (#34) — the card shouldn't be clickable yet
+    if (isApprovalExpired(req.validUntil, Date.now())) {
+      // Signing it now would only get it refused by the network.
+      setNowTick(Date.now());
+      setAdminError(MSG.requestExpired);
+      return;
+    }
     const what = `${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
     // Out of the queue before signing: a second click (Lace opened behind the
     // browser) finds nothing to approve. It comes back if the owner cancels.
@@ -426,14 +444,17 @@ function App() {
     }
   }
 
-  async function rejectRequest(req: ApprovalRequest) {
+  async function rejectRequest(req: ApprovalRequest, expired = false) {
     if (approving) return;
     const walletAddress = record?.scripts.walletAddress as string | undefined;
-    approvals.resolve(req.id);
+    const what = `${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
+    approvals.resolve(req.id, { expired });
     approvals.notify(
-      `Aviso: ${isOwner ? "el dueño rechazó" : "se descartó"} el pago de ${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}. No se envió nada.`,
+      expired
+        ? `Aviso: el pedido de pago de ${what} venció antes de que el dueño lo firmara y se descartó. No se envió nada. Si el pago sigue haciendo falta, pedilo de nuevo.`
+        : `Aviso: ${isOwner ? "el dueño rechazó" : "se descartó"} el pago de ${what}. No se envió nada.`,
     );
-    await rejectQueuedPayment({ to: req.to, lovelace: req.lovelace, queueId: req.queueId, walletAddress: walletAddress ?? "" });
+    await rejectQueuedPayment({ to: req.to, lovelace: req.lovelace, queueId: req.queueId, walletAddress: walletAddress ?? "", expired });
     setHistoryVersion((v) => v + 1);
   }
 
@@ -453,10 +474,11 @@ function App() {
 
   const shownRequest = approving ?? approvals.queue[0] ?? null;
   const waitingMore = approvals.queue.length - (approving ? 0 : 1);
+  const shownExpired = shownRequest !== null && !approving && isApprovalExpired(shownRequest.validUntil, nowTick);
   const approvalBanner: ReactNode = shownRequest ? (
     <div className="request-card in" role="alert" aria-busy={approving !== null}>
       <div className="request-text">
-        <strong className="request-kicker">El agente pide tu aprobación</strong>
+        <strong className="request-kicker">{shownExpired ? "El pedido venció" : "El agente pide tu aprobación"}</strong>
         <span className="request-amount">
           <span className="num">{formatAda(shownRequest.lovelace)}</span> a{" "}
           {getMerchantMeta(shownRequest.to)?.name ?? shortAddress(shownRequest.to)}
@@ -464,31 +486,38 @@ function App() {
         <span className="request-why">
           {approving
             ? "Lace abrió una ventana para firmar. Si no la ves, tocá el ícono de Lace en la barra del navegador."
-            : isOwner
-              ? "Pasa el monto que puede pagar solo. Sin tu firma, el contrato no lo deja salir."
-              : "Este pago necesita la firma del dueño. Si sos el dueño, conectá Lace."}
+            : shownExpired
+              ? `La transacción preparada valía hasta las ${clockTime(shownRequest.validUntil!)} y ya no se puede firmar. Descartala; si el pago sigue haciendo falta, el agente lo arma de nuevo.`
+              : isOwner
+                ? "Pasa el monto que puede pagar solo. Sin tu firma, el contrato no lo deja salir."
+                : "Este pago necesita la firma del dueño. Si sos el dueño, conectá Lace."}
+          {!approving && !shownExpired && shownRequest.validUntil
+            ? ` Vence a las ${clockTime(shownRequest.validUntil)} (hora local): después hay que pedirlo de nuevo.`
+            : ""}
           {waitingMore > 0 &&
             ` Hay ${waitingMore} ${waitingMore === 1 ? "pedido más" : "pedidos más"} en espera.`}
         </span>
       </div>
       <div className="request-actions">
-        <button className="btn btn-small" onClick={() => rejectRequest(shownRequest)} disabled={approving !== null}>
-          {isOwner ? "Rechazar" : "Descartar"}
+        <button className="btn btn-small" onClick={() => rejectRequest(shownRequest, shownExpired)} disabled={approving !== null}>
+          {isOwner && !shownExpired ? "Rechazar" : "Descartar"}
         </button>
-        <button
-          className="btn btn-small btn-primary"
-          onClick={() => approveRequest(shownRequest)}
-          disabled={!isOwner || !shownRequest.tx || approving !== null || paymentInFlight || ownerOp !== null}
-          title={
-            !isOwner
-              ? "Conectá Lace como dueño para aprobar"
-              : !shownRequest.tx
-                ? "Preparando la transacción…"
-                : undefined
-          }
-        >
-          {approving ? "Firmá en Lace…" : shownRequest.tx ? "Aprobar con Lace" : "Preparando…"}
-        </button>
+        {!shownExpired && (
+          <button
+            className="btn btn-small btn-primary"
+            onClick={() => approveRequest(shownRequest)}
+            disabled={!isOwner || !shownRequest.tx || approving !== null || paymentInFlight || ownerOp !== null}
+            title={
+              !isOwner
+                ? "Conectá Lace como dueño para aprobar"
+                : !shownRequest.tx
+                  ? "Preparando la transacción…"
+                  : undefined
+            }
+          >
+            {approving ? "Firmá en Lace…" : shownRequest.tx ? "Aprobar con Lace" : "Preparando…"}
+          </button>
+        )}
       </div>
     </div>
   ) : null;

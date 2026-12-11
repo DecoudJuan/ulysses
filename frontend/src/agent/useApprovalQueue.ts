@@ -9,6 +9,8 @@ export interface ApprovalRequest {
   tx?: string;
   /** The server queue's id for this request, if it was posted there. */
   queueId?: string;
+  /** When the prepared transaction stops being valid (ms), read from its TTL. */
+  validUntil?: number | null;
 }
 
 // #39.1: once a payment is pending (or just resolved), the model can still
@@ -30,14 +32,18 @@ export function useApprovalQueue() {
     return id;
   }, []);
 
-  const updateRequest = useCallback((id: string, patch: Partial<Pick<ApprovalRequest, "tx" | "queueId">>) => {
+  const updateRequest = useCallback((id: string, patch: Partial<Pick<ApprovalRequest, "tx" | "queueId" | "validUntil">>) => {
     setQueue((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }, []);
 
-  const resolve = useCallback((id: string) => {
+  /**
+   * Takes a request out of the queue. An expired one is dropped without the
+   * cooldown: the agent may ask for the same payment again right away.
+   */
+  const resolve = useCallback((id: string, opts: { expired?: boolean } = {}) => {
     setQueue((prev) => {
       const req = prev.find((r) => r.id === id);
-      if (req) resolvedAt.current.set(key(req.to, req.lovelace), Date.now());
+      if (req && !opts.expired) resolvedAt.current.set(key(req.to, req.lovelace), Date.now());
       return prev.filter((r) => r.id !== id);
     });
   }, []);
