@@ -21,8 +21,14 @@ const protocolDeploymentSchema = z.object({
 
 const ruleSchema: z.ZodType<Rule> = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("cap"), ada: z.number().positive() }),
-  z.object({ kind: z.literal("merchants"), merchants: z.array(z.string()) }),
+  z.object({ kind: z.literal("merchants"), merchants: z.array(z.string()), slot: z.number().int().optional() }),
   z.object({ kind: z.literal("bigPayment"), thresholdAda: z.number().positive() }),
+  z.object({ kind: z.literal("paymentCap"), ada: z.number().positive() }),
+  z.object({
+    kind: z.literal("merchantCaps"),
+    caps: z.array(z.object({ merchant: z.string(), ada: z.number().positive() })),
+    slot: z.number().int().optional(),
+  }),
   z.object({ kind: z.literal("fee") }),
 ]);
 
