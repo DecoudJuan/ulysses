@@ -38,5 +38,9 @@ linearly: each rule decodes the wallet datum and scans the inputs and outputs.
   never stops fitting because the wallet grew (attack A21).
 - A typical wallet (cap, merchants, fee, approval) pays about 0.7 tADA of
   network fee per payment, paid by the agent key.
+- The demo wallet adds the per-payment cap and the per-merchant caps (six
+  clauses): about 0.9 tADA per payment by the table above. `merchant_cap`
+  reads a few merchants and its state, so it costs a little more than a
+  stateless rule; measure again with the command above after a redeploy.
 - Next optimization if more clauses are needed: rules that read the wallet
   datum once (a combined rule) instead of one withdraw-0 per clause.

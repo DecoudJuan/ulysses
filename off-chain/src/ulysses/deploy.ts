@@ -155,6 +155,10 @@ export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployme
         s.depositScript,
         ...rules.map((r) => s.ruleScript(r)),
         ...MERCHANT_SLOTS.map((slot) => s.merchantScript(slot)),
+        // The per-payment and per-merchant caps the owner may add later: a
+        // payment cites every rule, so they must be references too.
+        ...s.paymentCapMenu.map((c) => s.paymentCapScript(c.ada)),
+        ...s.merchantCapSlots.map((m) => s.merchantCapScript(m.slot)),
       ],
       send: input.send,
     },

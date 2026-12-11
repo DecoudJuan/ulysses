@@ -18,6 +18,7 @@ import {
   addressToData,
   type Credential,
   credentialToData,
+  lovelaceSpendingLimitScript,
   lovelaceSpendingPeriodLimitScript,
   SETTINGS_TOKEN_NAME,
   settingsScript,
@@ -98,11 +99,22 @@ export interface UlyssesConfig {
   protocol?: ProtocolDeployment;
   /** The approval thresholds the owner may pick, in whole ADA (default 5, 10, 20, 50). */
   bigPaymentMenuAda?: number[];
+  /** The per-payment caps the owner may pick, in whole ADA (default 2, 5, 10, 20). */
+  paymentCapMenuAda?: number[];
 }
 
 /** Merchant list instances per wallet: active, freeze, and one to switch lists. */
 export const MERCHANT_SLOTS = [0, 1, 2] as const;
+/** Per-merchant cap instances: active, and one to switch to new caps in one update. */
+export const MERCHANT_CAP_SLOTS = [0, 1] as const;
 export const DEFAULT_BIG_PAYMENT_MENU_ADA = [5, 10, 20, 50];
+export const DEFAULT_PAYMENT_CAP_MENU_ADA = [2, 5, 10, 20];
+
+/** One merchant's budget per period, in whole ADA. */
+export interface MerchantCap {
+  merchant: string;
+  ada: number;
+}
 
 /** A deployed wallet: its config plus the one-shot seeds that fix its hashes. */
 export interface UlyssesDeployment extends UlyssesConfig {
@@ -118,6 +130,10 @@ export type Rule =
   /** `slot` is the instance (0, 1 or 2); the builders assign it when missing. */
   | { kind: "merchants"; merchants: string[]; slot?: number }
   | { kind: "bigPayment"; thresholdAda: number }
+  /** No single payment may move more than `ada` (library `lovelace_spending_limit`). */
+  | { kind: "paymentCap"; ada: number }
+  /** Each merchant receives at most its `ada` per period (`merchant_cap`). */
+  | { kind: "merchantCaps"; caps: MerchantCap[]; slot?: number }
   | { kind: "fee" };
 
 function v3(code: string): PlutusScript {
@@ -178,6 +194,26 @@ export function ulyssesScripts(d: UlyssesDeployment) {
       maxSpend: ada * LOVELACE_PER_ADA,
     });
 
+  /**
+   * The library's per-transaction bound is strict (outflow < bound), so a cap
+   * of N ADA uses N ADA + 1 lovelace: a payment of exactly N still passes.
+   */
+  const paymentCapScript = (ada: number) =>
+    lovelaceSpendingLimitScript({
+      wallet: walletCredential,
+      walletTokenName: ULYSSES_WALLET_TOKEN_NAME,
+      bound: adaToLovelace(ada) + 1,
+    });
+
+  const merchantCapScript = (slot: number) =>
+    v3(
+      applyParamsToScript(
+        findValidator(bp, "merchant_cap.withdraw"),
+        [credentialToData(walletCredential), ULYSSES_WALLET_TOKEN_NAME, d.intervalMs, slot],
+        "Mesh",
+      ),
+    );
+
   const merchantScript = (slot: number) =>
     v3(
       applyParamsToScript(
@@ -233,6 +269,11 @@ export function ulyssesScripts(d: UlyssesDeployment) {
         return merchantScript(rule.slot);
       case "bigPayment":
         return bigPaymentScript(rule.thresholdAda);
+      case "paymentCap":
+        return paymentCapScript(rule.ada);
+      case "merchantCaps":
+        if (rule.slot === undefined) throw new Error("Merchant cap rule without a slot: use assignSlots");
+        return merchantCapScript(rule.slot);
       case "fee":
         return feeScript();
     }
@@ -244,6 +285,11 @@ export function ulyssesScripts(d: UlyssesDeployment) {
     hash: scriptHash(bigPaymentScript(ada)),
   }));
   const merchantSlots = MERCHANT_SLOTS.map((slot) => ({ slot, hash: scriptHash(merchantScript(slot)) }));
+  const paymentCapMenu = (d.paymentCapMenuAda ?? DEFAULT_PAYMENT_CAP_MENU_ADA).map((ada) => ({
+    ada,
+    hash: scriptHash(paymentCapScript(ada)),
+  }));
+  const merchantCapSlots = MERCHANT_CAP_SLOTS.map((slot) => ({ slot, hash: scriptHash(merchantCapScript(slot)) }));
   const feeHash = feePolicy ? scriptHash(feeScript()) : null;
 
   /** The `UlyssesLimits` datum stored by `ulysses_limits`. */
@@ -254,7 +300,12 @@ export function ulyssesScripts(d: UlyssesDeployment) {
     ULYSSES_WALLET_TOKEN_NAME,
     capMenu.map((c) => c.hash),
     [...(feeHash ? [feeHash] : []), depositHash],
-    [...merchantSlots.map((m) => m.hash), ...bigPaymentMenu.map((b) => b.hash)],
+    [
+      ...merchantSlots.map((m) => m.hash),
+      ...bigPaymentMenu.map((b) => b.hash),
+      ...paymentCapMenu.map((c) => c.hash),
+      ...merchantCapSlots.map((m) => m.hash),
+    ],
     addressToData(d.recoveryAddress),
     // What the agent may add on its own: an empty merchant slot (a freeze).
     merchantSlots.map((m) => m.hash),
@@ -281,6 +332,10 @@ export function ulyssesScripts(d: UlyssesDeployment) {
     bigPaymentMenu,
     merchantSlots,
     merchantScript,
+    paymentCapMenu,
+    merchantCapSlots,
+    paymentCapScript,
+    merchantCapScript,
     feeHash,
     depositScript,
     depositHash,
@@ -297,7 +352,32 @@ export type UlyssesScripts = ReturnType<typeof ulyssesScripts>;
 export function initialRuleData(rule: Rule): Data {
   if (rule.kind === "cap") return spendingPeriodStateToData({ period: 0, accSpend: 0 });
   if (rule.kind === "merchants") return rule.merchants.map((m) => addressToData(m));
+  if (rule.kind === "merchantCaps") {
+    return merchantCapsData(0, rule.caps.map((c) => ({ merchant: c.merchant, maxLovelace: adaToLovelace(c.ada), spent: 0 })));
+  }
   return 0;
+}
+
+/** Whole lovelace from an ADA amount, rounded explicitly: a float must never reach a datum. */
+export function adaToLovelace(ada: number): number {
+  return Math.round(ada * LOVELACE_PER_ADA);
+}
+
+/**
+ * The `MerchantCapsState` a `merchant_cap` rule stores: the period end and each
+ * merchant's maximum and what it received, all in whole lovelace (the chain
+ * requires a kept rule's data byte for byte).
+ */
+export function merchantCapsData(
+  period: number,
+  caps: { merchant: string; maxLovelace: number; spent: number }[],
+): Data {
+  for (const c of caps) {
+    if (!Number.isSafeInteger(c.maxLovelace) || !Number.isSafeInteger(c.spent)) {
+      throw new Error("Merchant caps are whole lovelace");
+    }
+  }
+  return mConStr0([period, caps.map((c) => mConStr0([addressToData(c.merchant), c.maxLovelace, c.spent]))]);
 }
 
 /**
@@ -307,23 +387,35 @@ export function initialRuleData(rule: Rule): Data {
  * new list goes to another slot and the old one is removed in the same update.
  */
 export function assignSlots(from: Rule[], to: Rule[]): Rule[] {
-  const key = (r: Rule) => (r.kind === "merchants" ? JSON.stringify(r.merchants) : "");
+  return assignSlotsOf("merchantCaps", MERCHANT_CAP_SLOTS, from, assignSlotsOf("merchants", MERCHANT_SLOTS, from, to));
+}
+
+type Slotted = Extract<Rule, { slot?: number }>;
+
+function assignSlotsOf(
+  kind: Slotted["kind"],
+  slots: readonly number[],
+  from: Rule[],
+  to: Rule[],
+): Rule[] {
+  const body = (r: Slotted) => (r.kind === "merchants" ? r.merchants : r.caps);
+  const key = (r: Rule) => (r.kind === kind ? JSON.stringify(body(r as Slotted)) : "");
   const used = new Set<number>();
   const kept = new Map<string, number>();
-  for (const r of from) if (r.kind === "merchants" && r.slot !== undefined) kept.set(key(r), r.slot);
+  for (const r of from) if (r.kind === kind && r.slot !== undefined) kept.set(key(r), r.slot);
   const out = to.map((r) => {
-    if (r.kind !== "merchants") return r;
+    if (r.kind !== kind) return r;
     const slot = r.slot ?? kept.get(key(r));
     if (slot !== undefined) used.add(slot);
     return slot === undefined ? r : { ...r, slot };
   });
   // Slots still held by rules of `from` that leave in this update are free only
   // after it, so avoid them too: a removed and a new rule never share a hash.
-  for (const r of from) if (r.kind === "merchants" && r.slot !== undefined) used.add(r.slot);
+  for (const r of from) if (r.kind === kind && r.slot !== undefined) used.add(r.slot);
   return out.map((r) => {
-    if (r.kind !== "merchants" || r.slot !== undefined) return r;
-    const free = MERCHANT_SLOTS.find((s) => !used.has(s));
-    if (free === undefined) throw new Error("No free merchant slot: remove a merchant rule first");
+    if (r.kind !== kind || r.slot !== undefined) return r;
+    const free = slots.find((s) => !used.has(s));
+    if (free === undefined) throw new Error(`No free ${kind} slot: remove one of those rules first`);
     used.add(free);
     return { ...r, slot: free };
   });

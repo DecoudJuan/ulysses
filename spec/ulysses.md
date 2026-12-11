@@ -127,6 +127,42 @@ guards for all payments: only ADA may leave the wallet (the caps, the approval
 threshold and the fee measure lovelace, so tokens must not leave around them),
 and no other script input may share the fee output.
 
+### 4g. Per-payment cap (library `lovelace_spending_limit`, stateless)
+The contracts-library rule as published: the wallet's net lovelace outflow in
+one transaction stays strictly below `bound`. A cap of N ADA is deployed with
+`bound = N ADA + 1 lovelace`, so a payment of exactly N passes. Its instances
+(one per menu value, default 2, 5, 10 and 20 ADA) are in the factory rule
+menu; an owner may add or remove one, the agent never. It puts on chain the
+most a single call may cost, which until now only the agent's client checked
+(`max_ada` of `ulysses_fetch`).
+
+### 4h. `merchant_cap` (spender rule, stateful)
+Each listed merchant receives at most `max_lovelace` per period from the
+wallet, per merchant. The data is `MerchantCapsState { period, caps }`, one
+`MerchantCap { merchant, max_lovelace, spent }` per merchant, in the rule's own
+entry of the wallet datum (like `merchant_only`, so the script hash depends
+only on the wallet, the interval and a `slot`, and the factory menu can list it
+before the merchants are known). On every spend:
+
+1. Both validity bounds are finite and in the same `[start, end)` period of
+   `interval` ms (the same buckets as the library's period cap).
+2. The period never goes back; in a later one every merchant starts at zero.
+3. Merchants and maxima never change on a spend, and each `spent` grows by
+   exactly what that merchant receives, up to its maximum.
+
+What a merchant receives is the lovelace of every output whose **payment
+credential** is the merchant's, whatever its stake part or datum, except
+outputs back to the wallet. Value the agent adds from its own key also counts;
+that only makes the rule stricter.
+
+`publish` accepts a new instance only with `period = 0`, every `spent = 0` and
+every maximum non-negative. The library keeps a kept rule's data unchanged in
+an update, so a new set of caps goes to the other slot (two slots) and the old
+one is removed in the same update; that resets what each merchant received.
+This is an owner action, and the owner may remove the rule anyway: the
+per-merchant caps tighten the wallet, the period cap (I1, I7, I8) stays the
+ceiling. Decision D69.
+
 ### 4f. `owner_deposit` (depositor rule, stateless, required)
 A deposit needs owner signatures. Open deposits would let anyone spend and
 recreate the wallet UTxO every block (the agent's payments would keep failing)
@@ -178,6 +214,8 @@ breaks that cycle; the limits policy depends only on a seed.
 | I12 | Big payments need an owner signature when the clause is on | `big_payment_approval` |
 | I13 | Every payment pays the protocol fee | `protocol_fee` |
 | I14 | A freeze by the agent changes nothing but one added empty merchant slot | `ulysses_admin` |
+| I15 | No single spend moves more than the per-payment cap, when the clause is on | library `lovelace_spending_limit` |
+| I16 | Each listed merchant receives at most its own maximum per period, when the clause is on | `merchant_cap` |
 
 ## 7. Attacks and the tests that show they fail
 
@@ -224,10 +262,18 @@ ledger-level case on a Yaci devnet
 | A45 | A page makes the agent fetch a local or attacker URL (SSRF, exfiltration), or charge more than expected | `ulysses_fetch` only reaches the services registered in the deployment record, each tied to its merchant, up to `max_ada` | e2e `mcp.integration.test.ts` |
 | A46 | A fake or altered approval request: the note says one thing, the transaction does another | the queue stores a request under the hash of its bytes and the owner's view is decoded from the bytes | `services/src/app.test.ts`, e2e |
 | A47 | Replay a payment to get a paid resource twice, or pay less than the price | the service reads the outputs from the bytes and a transaction is accepted by the network once | `services/src/app.test.ts` |
+| A48 | Pay a merchant more than its budget in one period, or report less than it received | I16 | `rejects_over_the_merchant_cap`, `rejects_under_reported_spent`, e2e |
+| A49 | Split a payment to one merchant into several outputs | I16: every output to the merchant counts | `rejects_split_outputs_over_the_cap` |
+| A50 | Pay the merchant's payment key with another stake part, or with a datum, so the cap does not see it | I16: counted by payment credential, datum or not | `counts_another_stake_part`, `counts_outputs_with_a_datum` |
+| A51 | On a spend, raise a merchant's maximum, swap the merchant or drop it from the list | I16 | `rejects_raised_max_on_a_spend`, `rejects_swapped_merchant_on_a_spend`, `rejects_dropped_merchant_on_a_spend` |
+| A52 | Reset a merchant's budget with the clock: a range across two periods, an earlier period, an open range | I16 | `rejects_range_across_periods`, `rejects_period_going_back`, `rejects_open_validity` |
+| A53 | One payment over the per-payment cap; the agent removes either new rule | I15, I6 | e2e `ulysses.integration.test.ts` |
 
 Property test: `prop_accepts_iff_merchant_covers_loss` checks, for random
 splits of a payment, that `merchant_only` accepts exactly when the merchant
-receives everything the wallet lost.
+receives everything the wallet lost. `prop_accepts_iff_within_cap` checks, for
+random amounts already received and paid now, that `merchant_cap` accepts
+exactly when the merchant stays within its maximum.
 
 ## 8. Trust assumptions and known limits
 
@@ -256,7 +302,14 @@ receives everything the wallet lost.
   leave only when the wallet is closed to the recovery address).
 - ADA sent to the wallet address without going through a deposit does not
   carry the wallet NFT and stays locked: always deposit through Ulysses.
-- All caps of a wallet share one interval (the deploy uses a single interval).
+- All caps of a wallet share one interval (the deploy uses a single interval),
+  the per-merchant caps included.
+- Changing the per-merchant caps (another slot) resets what each merchant
+  received this period. Only an owner can, and an owner can remove them anyway;
+  the period cap is the ceiling that never resets (I8).
+- The per-merchant cap counts by payment credential: two listed merchants that
+  share a payment key each count everything sent to that key (stricter, never
+  looser).
 - An independent adversarial review (2026-12-10) found and we fixed A30 to A35.
 - Reference scripts are stored at the `ulysses_limits` address and can never be
   removed; their min-UTxO ADA stays locked.

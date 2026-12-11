@@ -129,6 +129,15 @@ async function main() {
     { kind: "cap", ada: 20 },
     { kind: "merchants", merchants: Object.values(merchants) },
     { kind: "bigPayment", thresholdAda: 10 },
+    { kind: "paymentCap", ada: 20 },
+    {
+      kind: "merchantCaps",
+      caps: [
+        { merchant: merchants["clima-api"], ada: 10 },
+        { merchant: merchants["datos-api"], ada: 10 },
+        { merchant: merchants["gpu-api"], ada: 20 },
+      ],
+    },
     { kind: "fee" },
   ];
 
@@ -187,7 +196,7 @@ async function main() {
       capMenu: s.capMenu,
       rules: assignSlots([], rules).map((r) => ({ rule: r, hash: s.ruleHash(r) })),
       ownerDeposit: s.depositHash,
-      ruleMenu: [...s.merchantSlots, ...s.bigPaymentMenu],
+      ruleMenu: [...s.merchantSlots, ...s.bigPaymentMenu, ...s.paymentCapMenu, ...s.merchantCapSlots],
       // What the agent may add on its own: an empty merchant slot (a freeze).
       freezeRules: s.merchantSlots,
     },

@@ -241,6 +241,33 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     // Small payments still go through with the agent's key alone.
     await send(await pay(merchant.address, 1n));
 
+    // Per-payment cap (library lovelace_spending_limit) and per-merchant cap
+    // (merchant_cap), added by the owner within the factory menus.
+    const perPayment: Rule = { kind: "paymentCap", ada: 2 };
+    const perMerchant: Rule = { kind: "merchantCaps", caps: [{ merchant: merchant.address, ada: 4 }] };
+    await send(
+      await buildUpdateRules(ctx, { owner: owner.wallet, from: rules, to: [...rules, perPayment, perMerchant] }),
+    );
+    rules = [...rules, perPayment, perMerchant];
+    state = await readWallet(ctx, rules);
+    expect(state.paymentCap).toBe(2n * ADA);
+    expect(state.merchantCaps).toEqual([{ merchant: merchant.address, lovelace: 4n * ADA, spentThisPeriod: 0n }]);
+    // A53: one payment over the per-payment cap.
+    await expect(pay(merchant.address, 3n)).rejects.toMatchObject({ reason: "paymentCap" });
+    // Within both: the merchant's budget fills up across payments.
+    await send(await pay(merchant.address, 2n));
+    await send(await pay(merchant.address, 2n));
+    expect((await readWallet(ctx, rules)).merchantCaps[0]!.spentThisPeriod).toBe(4n * ADA);
+    // A48: the merchant already received its 4 tADA this period.
+    await expect(pay(merchant.address, 1n)).rejects.toMatchObject({ reason: "merchantCap" });
+    // A53: the agent cannot drop either rule.
+    await expect(
+      buildUpdateRules(ctx, { owner: agent.wallet, ownerKeyHash: agent.keyHash, to: [cap20, shops, fee, approval] }),
+    ).rejects.toThrow();
+    // The owner takes them off again for the rest of this test.
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, to: [cap20, shops, fee, approval] }));
+    rules = [cap20, shops, fee, approval];
+
     // A10: rotate the agent key; the old key can no longer pay.
     const newAgent = await newWallet(provider, "50");
     const proposal = await buildProposeAgent(ctx, { owner: owner.wallet, members: [newAgent.keyHash] });

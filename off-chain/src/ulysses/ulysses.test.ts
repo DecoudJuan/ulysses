@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./blueprint.js";
-import { assignSlots, feeFor, type UlyssesDeployment, ulyssesScripts } from "./scripts.js";
-import { clauseFromFailure, periodEnd, precheckPayment, type WalletState } from "./wallet.js";
+import { adaToLovelace, assignSlots, feeFor, merchantCapsData, type UlyssesDeployment, ulyssesScripts } from "./scripts.js";
+import {
+  clauseFromFailure,
+  payValidity,
+  periodEnd,
+  precheckPayment,
+  registeredHashesIn,
+  registrationPlan,
+  type WalletState,
+} from "./wallet.js";
 
 const addr = (n: number) =>
   // Any valid preprod key address works for hashing; these only differ in the key.
@@ -31,6 +39,8 @@ const state = (over: Partial<WalletState> = {}): WalletState => ({
   merchants: [addr(1)],
   frozen: false,
   bigPaymentThreshold: 10_000_000n,
+  paymentCap: null,
+  merchantCaps: [],
   rules: [],
   ...over,
 });
@@ -69,6 +79,104 @@ describe("ulysses scripts", () => {
   it.runIf(hasBundledBlueprint())("changes the wallet when the seed changes", () => {
     const other = { ...deployment, walletSeed: { ...deployment.walletSeed, outputIndex: 2 } };
     expect(ulyssesScripts(other).walletHash).not.toBe(ulyssesScripts(deployment).walletHash);
+  });
+});
+
+describe("per-payment and per-merchant caps", () => {
+  it.runIf(hasBundledBlueprint())("put both menus in the factory rule menu, one hash per value and slot", () => {
+    const s = ulyssesScripts({ ...deployment, paymentCapMenuAda: [2, 5] });
+    expect(s.paymentCapMenu.map((c) => c.ada)).toEqual([2, 5]);
+    expect(new Set(s.paymentCapMenu.map((c) => c.hash)).size).toBe(2);
+    expect(s.merchantCapSlots.map((m) => m.slot)).toEqual([0, 1]);
+    expect(s.merchantCapSlots[0]!.hash).not.toBe(s.merchantCapSlots[1]!.hash);
+    // The merchant cap's hash depends on its slot, not on the caps it holds.
+    const a = s.ruleHash({ kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 5 }], slot: 0 });
+    const b = s.ruleHash({ kind: "merchantCaps", caps: [], slot: 0 });
+    expect(a).toBe(b);
+    expect(s.ruleHash({ kind: "paymentCap", ada: 5 })).toBe(s.paymentCapMenu[1]!.hash);
+  });
+
+  it("assigns merchant cap slots apart from merchant list slots", () => {
+    const from = assignSlots([], [
+      { kind: "merchants", merchants: [addr(1)] },
+      { kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 5 }] },
+    ]);
+    expect(from.map((r) => ("slot" in r ? r.slot : undefined))).toEqual([0, 0]);
+    // New caps go to the other slot; identical caps keep theirs.
+    const changed = assignSlots(from, [from[0]!, { kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 9 }] }]);
+    expect(changed[1]).toMatchObject({ kind: "merchantCaps", slot: 1 });
+    const same = assignSlots(from, [from[0]!, { kind: "merchantCaps", caps: [{ merchant: addr(1), ada: 5 }] }]);
+    expect(same[1]).toMatchObject({ kind: "merchantCaps", slot: 0 });
+  });
+
+  it("precheck: over the per-payment cap", () => {
+    expect(
+      precheckPayment(state({ paymentCap: 4_000_000n }), { to: addr(1), lovelace: 5_000_000n, agentAddress: addr(0) }),
+    ).toBe("paymentCap");
+    expect(
+      precheckPayment(state({ paymentCap: 5_000_000n }), { to: addr(1), lovelace: 5_000_000n, agentAddress: addr(0) }),
+    ).toBeNull();
+  });
+
+  it("precheck: over the merchant's budget for the period", () => {
+    const caps = [{ merchant: addr(1), lovelace: 6_000_000n, spentThisPeriod: 3_000_000n }];
+    expect(
+      precheckPayment(state({ merchantCaps: caps }), { to: addr(1), lovelace: 4_000_000n, agentAddress: addr(0) }),
+    ).toBe("merchantCap");
+    expect(
+      precheckPayment(state({ merchantCaps: caps }), { to: addr(1), lovelace: 3_000_000n, agentAddress: addr(0) }),
+    ).toBeNull();
+  });
+
+  it("names both rules from the evaluator's error", () => {
+    const rules = [
+      { hash: "01", rule: { kind: "paymentCap", ada: 5 } as const },
+      { hash: "02", rule: { kind: "merchantCaps", caps: [], slot: 0 } as const },
+    ];
+    const fail = (i: number) => `Script failed: Reward[${i}]`;
+    expect(clauseFromFailure(fail(0), rules, { to: addr(1) })).toBe("paymentCap");
+    expect(clauseFromFailure(fail(1), rules, { to: addr(1) })).toBe("merchantCap");
+  });
+});
+
+describe("review fixes", () => {
+  const hash = "ab".repeat(28);
+
+  it("re-registers only the credentials somebody registered ahead of time", () => {
+    expect(registrationPlan(hash)).toEqual(["register"]);
+    expect(registrationPlan(hash, ["cd".repeat(28)])).toEqual(["register"]);
+    expect(registrationPlan(hash, [hash])).toEqual(["deregister", "register"]);
+  });
+
+  it("reads the registered script hash from the ledger's refusal", () => {
+    const err = new Error("submit failed", {
+      cause: new Error(`ConwayCertsFailure (CertFailure (DelegFailure (StakeKeyRegisteredDELEG (ScriptHashObj (ScriptHash "${hash.toUpperCase()}")))))`),
+    });
+    expect(registeredHashesIn(err)).toEqual([hash]);
+    expect(registeredHashesIn(new Error("ValueNotConservedUTxO"))).toEqual([]);
+  });
+
+  it("keeps merchant caps and the per-payment bound in whole lovelace", () => {
+    expect(adaToLovelace(0.1)).toBe(100_000);
+    expect(adaToLovelace(2.3)).toBe(2_300_000);
+    expect(() => merchantCapsData(0, [{ merchant: addr(1), maxLovelace: 2_300_000.0000000005, spent: 0 }])).toThrow();
+    expect(() => merchantCapsData(0, [{ merchant: addr(1), maxLovelace: 2_300_000, spent: 0 }])).not.toThrow();
+  });
+
+  it("never starts a payment's validity before the current period", () => {
+    const hour = 3_600_000;
+    const start = 10 * hour;
+    // Thirty seconds into the period: backdating 60 s would land in the previous one.
+    const early = payValidity(start + 30_000, hour, 600_000);
+    expect(early.from).toBe(start);
+    expect(early.until).toBeGreaterThan(start + 30_000);
+    expect(periodEnd(early.from, hour)).toBe(start + hour);
+    // Mid-period: the usual 60 s backdate, ending before the period does.
+    const mid = payValidity(start + 1_800_000, hour, 600_000);
+    expect(mid.from).toBe(start + 1_740_000);
+    expect(mid.until).toBe(start + 2_340_000);
+    const late = payValidity(start + hour - 5_000, hour, 600_000);
+    expect(late.until).toBe(start + hour - 1_000);
   });
 });
 

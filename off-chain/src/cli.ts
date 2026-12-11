@@ -29,6 +29,7 @@ import {
   publishReferenceScripts,
   buildPay,
   buildUpdateRules,
+  sendUpdateRules,
   type UlyssesContext,
   UlyssesError,
   precheckPayment,
@@ -97,7 +98,7 @@ async function main() {
       { provider, network },
       { payer: owner.wallet, address: s.limitsAddress, scripts: assignSlots(await activeRules(ctx), to).map((r) => s.ruleScript(r)), send: async (b) => { await send(b); return b.txHash; } },
     );
-    await send(await buildUpdateRules(ctx, { owner: owner.wallet, ownerKeyHash: owner.keyHash, to }));
+    await sendUpdateRules(ctx, { owner: owner.wallet, ownerKeyHash: owner.keyHash, to }, send);
     record.rules = await activeRules(ctx);
     saveDeploymentRecord(record);
   };
@@ -116,8 +117,15 @@ async function main() {
       if (state.bigPaymentThreshold !== null) {
         console.log(`Approval    payments above ${ada(state.bigPaymentThreshold)} tADA need an owner`);
       }
+      if (state.paymentCap !== null) {
+        console.log(`Per payment at most ${ada(state.paymentCap)} tADA`);
+      }
       const names = Object.fromEntries(Object.entries(record.merchants).map(([n, a]) => [a, n]));
       console.log(`Merchants   ${state.merchants.map((m) => names[m] ?? m).join(", ") || "none"}`);
+      for (const c of state.merchantCaps) {
+        const left = c.lovelace - c.spentThisPeriod;
+        console.log(`  ${(names[c.merchant] ?? c.merchant).padEnd(10)} at most ${ada(c.lovelace)} tADA per period, ${ada(left)} left`);
+      }
       const unknown = state.rules.filter((r) => r.rule === null);
       if (unknown.length) console.log(`Warning     ${unknown.length} on-chain rule(s) not in deployments file`);
       return;
