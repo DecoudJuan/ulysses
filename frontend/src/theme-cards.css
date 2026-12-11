@@ -1135,3 +1135,136 @@ html[data-backdrop] .app .visitor-note {
     animation: none !important;
   }
 }
+
+/* ===== Ajustes as its own page: in place of the cards, tabs down the side ===== */
+.app .settings-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.app .modal.settings-modal.settings-as-page {
+  width: 100%;
+  height: auto !important;
+  min-height: min(760px, calc(100svh - 140px));
+  max-height: none;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 28px;
+  row-gap: 20px;
+  padding: 32px;
+  border-radius: 28px;
+  animation: app-rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.app .settings-as-page > .modal-header {
+  grid-column: 1 / -1;
+}
+.app .settings-as-page > .notice {
+  grid-column: 1 / -1;
+}
+.app .settings-as-page .modal-header h2 {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+.app .settings-as-page > .settings-tabs {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 6px;
+  border-radius: 18px;
+  position: sticky;
+  top: 16px;
+}
+.app .settings-as-page > .settings-tabs .settings-tab {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  text-align: left;
+  border-radius: 12px;
+}
+.app .settings-as-page > .modal-body {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+}
+/* In the review step there are no tabs: the body takes the whole width. */
+.app .settings-as-page > .modal-body:only-of-type {
+  grid-column: 1 / -1;
+}
+.app .settings-as-page .tab-pane {
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
+.app .settings-as-page .modal-foot {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  padding: 16px 0 4px;
+  margin-top: 8px;
+  border-top: 1px solid #eceae4;
+}
+@media (max-width: 900px) {
+  .app .modal.settings-modal.settings-as-page {
+    grid-template-columns: 1fr;
+    padding: 20px;
+  }
+  .app .settings-as-page > .settings-tabs {
+    grid-row: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    position: static;
+  }
+  .app .settings-as-page > .modal-body {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* The chat is swapped once the agent key loads: animate it only with its column, once. */
+.app .columns.layout-b > .chat-panel {
+  animation: none !important;
+}
+.app .columns.layout-b {
+  animation: app-fade 0.5s ease-out both;
+}
+@keyframes app-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Visitor hint: wait a moment, so it never flashes while Lace reconnects. */
+.app .contract-hint {
+  animation: app-fade 0.4s ease-out 1.6s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .modal.settings-modal.settings-as-page,
+  .app .columns.layout-b,
+  .app .contract-hint {
+    animation: none !important;
+  }
+}
+.app .settings-page {
+  overflow-y: auto;
+  border-radius: 28px;
+}
+/* Page: the body grows with its content and the page scrolls; the footer sticks. */
+.app .settings-as-page > .modal-body,
+.app .settings-as-page .modal-body[role="tabpanel"] {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.app .settings-as-page .modal-foot {
+  margin: 0;
+  padding: 16px 4px 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 2;
+}

@@ -67,7 +67,24 @@ function App() {
   const [walletError, setWalletError] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [, setHistoryVersion] = useState(0);
-  const [settingsFocus, setSettingsFocus] = useState<EditSection | null>(null);
+  const [settingsFocus, setSettingsFocusRaw] = useState<EditSection | null>(null);
+  // Ajustes is its own page at /ajustes: the back button returns to the cards.
+  const setSettingsFocus = (focus: EditSection | null) => {
+    setSettingsFocusRaw(focus);
+    if (focus && location.pathname !== "/ajustes") history.pushState({ ajustes: true }, "", "/ajustes");
+  };
+  const closeSettings = () => {
+    if (location.pathname === "/ajustes") history.back();
+    else setSettingsFocusRaw(null);
+  };
+  useEffect(() => {
+    const onPop = () => setSettingsFocusRaw(location.pathname === "/ajustes" ? (settingsFocusRef.current ?? "clauses") : null);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const settingsFocusRef = useRef<EditSection | null>(null);
+  settingsFocusRef.current = settingsFocus;
+
   const [adminError, setAdminError] = useState<string | null>(null);
   const [paymentInFlight, setPaymentInFlight] = useState(false);
   const [activeClause, setActiveClause] = useState<UlyssesFailure | null>(null);
@@ -220,6 +237,10 @@ function App() {
       : null;
 
   const isOwner = ownerKeyHash !== null && record !== null && record.deployment.owners.includes(ownerKeyHash);
+  // Opened straight at /ajustes (a reload): show it once the owner is known.
+  useEffect(() => {
+    if (location.pathname === "/ajustes" && isOwner && !settingsFocusRef.current) setSettingsFocusRaw("clauses");
+  }, [isOwner]);
 
   if (!online) {
     return <FullScreenNotice title="Sin conexión">Reconectate a internet para usar Ulysses.</FullScreenNotice>;
@@ -542,7 +563,7 @@ function App() {
         )}
       </div>
 
-      {record && ulyssesCtx && (
+      {record && ulyssesCtx && !(settingsFocus && isOwner) && (
         <main className="columns layout-b">
           <div className="col-left">
             <AgentCard
@@ -612,8 +633,9 @@ function App() {
           focus={settingsFocus}
           onWalletChange={setWallet}
           onCloseWallet={closeWallet}
-          onClose={() => setSettingsFocus(null)}
+          onClose={closeSettings}
           agentAddress={agentAddress}
+          variant="page"
         />
       )}
     </div>

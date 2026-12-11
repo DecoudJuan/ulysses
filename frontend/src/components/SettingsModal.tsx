@@ -143,6 +143,7 @@ export function SettingsModal({
   onCloseWallet,
   onClose,
   agentAddress = null,
+  variant = "modal",
 }: {
   ulyssesCtx: UlyssesContext;
   record: DeploymentRecord;
@@ -154,6 +155,8 @@ export function SettingsModal({
   onCloseWallet: () => void | Promise<void>;
   onClose: () => void;
   agentAddress?: string | null;
+  /** "page": a full page in place of the cards, tabs down the side. */
+  variant?: "modal" | "page";
 }) {
   const [currentRules, setCurrentRules] = useState<Rule[] | null>(null);
   const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
@@ -436,7 +439,11 @@ export function SettingsModal({
     }
     setPendingMerchants((prev) => [
       ...prev,
-      { address: result.normalized, name: nameResult.normalized, cap: capDraft.trim() },
+      {
+        address: result.normalized,
+        name: nameResult.normalized,
+        cap: capDraft.trim(),
+      },
     ]);
     setAddrDraft("");
     setNameDraft("");
@@ -478,12 +485,16 @@ export function SettingsModal({
       // A new merchant with its own cap below the period cap: it joins §9
       // (with the existing merchants' caps as drafted).
       const newCaps = pendingMerchants.flatMap((m) =>
-        m.cap && Number(m.cap) < effCap ? [{ merchant: m.address, ada: Number(m.cap) }] : [],
+        m.cap && Number(m.cap) < effCap
+          ? [{ merchant: m.address, ada: Number(m.cap) }]
+          : [],
       );
       if (newCaps.length) {
         const draft = pendingMerchantCaps ?? currentMerchantCaps;
         to = withMerchantCaps(to, [
-          ...wallet!.merchants.flatMap((m) => (draft[m] ? [{ merchant: m, ada: Number(draft[m]) }] : [])),
+          ...wallet!.merchants.flatMap((m) =>
+            draft[m] ? [{ merchant: m, ada: Number(draft[m]) }] : [],
+          ),
           ...newCaps,
         ]);
       } else if (merchantCapsChanged && pendingMerchantCaps)
@@ -616,18 +627,23 @@ export function SettingsModal({
   for (const m of pendingMerchants)
     changes.push(
       `§2 Agregar ${escapeForDisplay(m.name)} (${shortAddress(m.address)})` +
-        (m.cap && Number(m.cap) < effCap ? `, con tope propio de ${m.cap} tADA por período` : ""),
+        (m.cap && Number(m.cap) < effCap
+          ? `, con tope propio de ${m.cap} tADA por período`
+          : ""),
     );
 
+  const asPage = variant === "page";
   return (
     <div
-      className="modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && !signing && onClose()}
+      className={asPage ? "settings-page" : "modal-backdrop"}
+      onMouseDown={(e) =>
+        !asPage && e.target === e.currentTarget && !signing && onClose()
+      }
     >
       <div
-        className="modal settings-modal glass in"
-        role="dialog"
-        aria-modal="true"
+        className={`modal settings-modal glass in${asPage ? " settings-as-page" : ""}`}
+        role={asPage ? "region" : "dialog"}
+        aria-modal={asPage ? undefined : true}
         aria-label="Ajustes del contrato"
       >
         <header className="modal-header">
@@ -642,7 +658,7 @@ export function SettingsModal({
             onClick={onClose}
             disabled={signing}
           >
-            Cerrar
+            {asPage ? "Volver" : "Cerrar"}
           </button>
         </header>
 
@@ -918,7 +934,9 @@ export function SettingsModal({
                         <span className="merchant-addr" title={m.address}>
                           {shortAddress(m.address)}
                           {" · "}
-                          {m.cap && Number(m.cap) < effCap ? `tope ${m.cap} tADA` : "tope general"}
+                          {m.cap && Number(m.cap) < effCap
+                            ? `tope ${m.cap} tADA`
+                            : "tope general"}
                         </span>
                         <button
                           className="btn-ghost"
@@ -966,7 +984,11 @@ export function SettingsModal({
                       disabled={
                         !addrDraft.trim() ||
                         (capDraft.trim() !== "" &&
-                          !(Number.isInteger(Number(capDraft)) && Number(capDraft) >= 1 && Number(capDraft) <= effCap))
+                          !(
+                            Number.isInteger(Number(capDraft)) &&
+                            Number(capDraft) >= 1 &&
+                            Number(capDraft) <= effCap
+                          ))
                       }
                     >
                       Agregar
