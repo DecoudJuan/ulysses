@@ -2543,3 +2543,28 @@ html[data-backdrop="cuarzo"] .visitor-note {
     flex: 0 0 auto;
   }
 }
+
+/* Conversation: the owner on the right, the agent on the left. */
+.chat-panel .chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-panel .chat-message {
+  align-self: flex-start;
+  max-width: min(78%, 640px);
+  border-bottom-left-radius: 6px;
+}
+.chat-panel .chat-message-user {
+  align-self: flex-end;
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 6px;
+}
+.chat-panel .chat-message-user .chat-who {
+  text-align: right;
+}
+@media (max-width: 1023px) {
+  .chat-panel .chat-message {
+    max-width: 88%;
+  }
+}
