@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "@fontsource/instrument-serif/400.css";
 import "@fontsource/instrument-serif/400-italic.css";
 import "./landing.css";
@@ -43,6 +43,11 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
 /** The public face: what Ulysses is, a way in with Lace, the demo and the MCP server. */
 export function Landing() {
   const { state, connect } = useLaceWallet();
+
+  // The page renders after the browser looked for #section: scroll to it now.
+  useEffect(() => {
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
 
   async function enter() {
     // Lace authorises each site on its own: the demo connects itself on arrival.
@@ -123,7 +128,7 @@ export function Landing() {
         <h1>
           Tu agente paga solo.
           <br />
-          <em>El contrato</em> le pone los límites.
+          El contrato le pone los límites.
         </h1>
         <p>
           Como Ulises atado al mástil: el agente navega, compra y paga servicios
@@ -193,7 +198,7 @@ export function Landing() {
           <span className="lp-kicker">Por qué un contrato</span>
           <h2>
             Darle una tarjeta a un agente es confiar en que{" "}
-            <em>se porte bien</em>.
+            se porte bien.
           </h2>
           <div className="lp-compare">
             <div>
