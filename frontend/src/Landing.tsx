@@ -21,9 +21,9 @@ const CONFIG = `{
 const T = {
   es: {
     nav: { how: "Cómo funciona", why: "Por qué", agent: "Para tu agente", code: "Código" },
-    enter: "Entrar con Lace",
+    enter: "Abrir la app",
     connecting: "Conectando…",
-    goWallet: "Ir a mi wallet",
+    goWallet: "Abrir la app",
     installLace: "Instalar Lace",
     kicker: "Wallet para agentes de IA · Cardano",
     title: ["Tu agente paga solo.", "El contrato le pone los límites."],
@@ -37,7 +37,7 @@ const T = {
       ["El agente paga por su cuenta", "Con su propia llave, sin pedirte permiso para cada compra. Paga servicios que cobran con x402 y deja el comprobante de cada pago en la cadena."],
       ["La cadena dice que no", "Si el agente se equivoca o alguien lo engaña con un prompt, el pago no sale: los validadores lo rechazan antes de que se mueva un solo ADA. Y lo congelás con un toque."],
     ],
-    sirens: "Las sirenas existen: una página, un mail o un dato con una orden escondida. El agente las escucha; el contrato no.",
+    sirens: "Las sirenas existen: una página, un mail o un dato con una orden escondida. El agente puede escucharlas; el contrato no.",
     whyKicker: "Por qué un contrato",
     whyTitle: "Darle una tarjeta a un agente es confiar en que se porte bien.",
     card: "Un agente con tarjeta",
@@ -68,12 +68,38 @@ const T = {
     seeCode: "Ver el código",
     foot: "Ulysses · Cardano DevX Hackathon 2026 · Red de pruebas Preprod",
     legal: { privacy: "Privacidad", terms: "Términos", cookies: "Cookies" },
+    rows: [
+      ["Dónde viven los límites", "En un prompt que se puede reescribir", "En validadores en la cadena"],
+      ["Una orden escondida en una página", "Puede hacerlo pagar", "El pago no sale"],
+      ["Cuándo te enterás", "Cuando llega el resumen", "Al momento, con comprobante"],
+      ["Cómo lo frenás", "Llamando al banco", "Un toque desde tu Lace"],
+      ["Servicios", "Una cuenta y una clave por servicio", "x402: paga sin cuentas"],
+    ],
+    colAspect: "",
+    toolsTitle: "Lo que el agente puede hacer",
+    tools: [
+      ["ulysses_status", "Saldo, lo que queda del período y las cláusulas vigentes."],
+      ["ulysses_rules", "Las reglas tal como están en la cadena."],
+      ["ulysses_quote", "Si un pago saldría, y por qué no. No envía nada."],
+      ["ulysses_history", "Lo que hizo la wallet: pagos, rechazos y cambios."],
+      ["ulysses_pay", "Paga a un comercio, dentro de las reglas."],
+      ["ulysses_fetch", "Usa un servicio pago por x402."],
+      ["ulysses_request_approval", "Te pide que apruebes un pago grande."],
+      ["ulysses_freeze", "Congela la wallet. Solo vos la descongelás."],
+    ],
+    techKicker: "Detalles técnicos",
+    techTitle: "Validadores en Aiken, pagos por x402 y 53 ataques escritos con su test.",
+    techLead: "Cómo se verifica cada pago, qué controla cada cláusula, la revisión de seguridad y el servidor MCP.",
+    techCta: "Leer los detalles técnicos",
+    footProduct: "Producto",
+    footProject: "Proyecto",
+    footLegal: "Legal",
   },
   en: {
     nav: { how: "How it works", why: "Why", agent: "For your agent", code: "Code" },
-    enter: "Sign in with Lace",
+    enter: "Open the app",
     connecting: "Connecting…",
-    goWallet: "Go to my wallet",
+    goWallet: "Open the app",
     installLace: "Install Lace",
     kicker: "A wallet for AI agents · Cardano",
     title: ["Your agent pays on its own.", "The contract sets the limits."],
@@ -87,7 +113,7 @@ const T = {
       ["The agent pays on its own", "With its own key, without asking you for each purchase. It pays services that charge over x402 and leaves an on-chain receipt for every payment."],
       ["The chain says no", "If the agent gets it wrong or a prompt tricks it, the payment does not go out: the validators refuse it before a single ADA moves. And you freeze it with one tap."],
     ],
-    sirens: "The sirens are real: a web page, an email or a data feed with a hidden order. The agent hears them; the contract does not.",
+    sirens: "The sirens are real: a web page, an email or a data feed with a hidden order. The agent may hear them; the contract does not.",
     whyKicker: "Why a contract",
     whyTitle: "Giving an agent a card means trusting it to behave.",
     card: "An agent with a card",
@@ -118,6 +144,32 @@ const T = {
     seeCode: "See the code",
     foot: "Ulysses · Cardano DevX Hackathon 2026 · Preprod test network",
     legal: { privacy: "Privacy", terms: "Terms", cookies: "Cookies" },
+    rows: [
+      ["Where the limits live", "In a prompt that can be rewritten", "In validators on the chain"],
+      ["A hidden order on a web page", "Can make it pay", "The payment does not go out"],
+      ["When you find out", "When the statement arrives", "Right away, with a receipt"],
+      ["How you stop it", "Calling the bank", "One tap from your Lace"],
+      ["Services", "One account and key per service", "x402: pays without accounts"],
+    ],
+    colAspect: "",
+    toolsTitle: "What the agent can do",
+    tools: [
+      ["ulysses_status", "Balance, what is left this period and the clauses in force."],
+      ["ulysses_rules", "The rules as they are on chain right now."],
+      ["ulysses_quote", "Whether a payment would go through, and why not. Sends nothing."],
+      ["ulysses_history", "What the wallet did: payments, refusals and changes."],
+      ["ulysses_pay", "Pays a merchant, inside the rules."],
+      ["ulysses_fetch", "Uses a paid service over x402."],
+      ["ulysses_request_approval", "Asks you to approve a large payment."],
+      ["ulysses_freeze", "Freezes the wallet. Only you unfreeze it."],
+    ],
+    techKicker: "Technical details",
+    techTitle: "Aiken validators, x402 payments and 53 attacks written down with their tests.",
+    techLead: "How every payment is checked, what each clause enforces, the security review and the MCP server.",
+    techCta: "Read the technical details",
+    footProduct: "Product",
+    footProject: "Project",
+    footLegal: "Legal",
   },
 } as const;
 
@@ -145,7 +197,8 @@ function CopyBlock({ label, text, copy, copied }: { label: string; text: string;
 
 export function LangSwitch({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
   return (
-    <div className="lp-lang" role="group" aria-label="Language / Idioma">
+    <div className={`lp-lang is-${lang}`} role="group" aria-label="Language / Idioma">
+      <span className="lp-lang-thumb" aria-hidden="true" />
       {(["en", "es"] as const).map((l) => (
         <button key={l} aria-pressed={lang === l} className={lang === l ? "is-on" : ""} onClick={() => setLang(l)}>
           {l.toUpperCase()}
@@ -180,13 +233,13 @@ export function Landing() {
 
   return (
     <div className="lp">
-      <header className="lp-hero-wrap">
-        <div className="lp-hero-photo" aria-hidden="true" />
+      <div className="lp-navbar">
         <nav className="lp-nav">
           <div className="lp-links">
             <a href="#como">{t.nav.how}</a>
             <a href="#por-que">{t.nav.why}</a>
             <a href="#agente">{t.nav.agent}</a>
+            <a href="/technical">{t.techKicker}</a>
             <a href={REPO} target="_blank" rel="noreferrer">
               {t.nav.code}
             </a>
@@ -213,6 +266,9 @@ export function Landing() {
             )}
           </div>
         </nav>
+      </div>
+      <header className="lp-hero-wrap">
+        <div className="lp-hero-photo" aria-hidden="true" />
 
         <div className="lp-hero">
           <span className="lp-kicker">{t.kicker}</span>
@@ -260,23 +316,19 @@ export function Landing() {
         <div className="lp-inner">
           <span className="lp-kicker">{t.whyKicker}</span>
           <h2>{t.whyTitle}</h2>
-          <div className="lp-grid2">
-            <div className="lp-card lp-card-dark">
-              <h3 className="lp-card-label">{t.card}</h3>
-              <ol>
-                {t.cardItems.map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ol>
+          <div className="lp-compare-table" role="table">
+            <div className="lp-ct-row lp-ct-head" role="row">
+              <span role="columnheader">{t.colAspect}</span>
+              <span role="columnheader">{t.card}</span>
+              <span role="columnheader" className="lp-ct-us">{t.withUs}</span>
             </div>
-            <div className="lp-card lp-card-white">
-              <h3 className="lp-card-label">{t.withUs}</h3>
-              <ol>
-                {t.withItems.map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ol>
-            </div>
+            {t.rows.map(([k, a, b]) => (
+              <div className="lp-ct-row" role="row" key={k}>
+                <span role="cell" className="lp-ct-k">{k}</span>
+                <span role="cell" className="lp-ct-a">{a}</span>
+                <span role="cell" className="lp-ct-b">{b}</span>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -299,6 +351,30 @@ export function Landing() {
           </div>
           <img className="lp-side-photo" src="/landing/fondo.jpg" alt="" loading="lazy" />
         </div>
+        <div className="lp-inner lp-tools-wrap">
+          <h3 className="lp-subtitle">{t.toolsTitle}</h3>
+          <div className="lp-tools">
+            {t.tools.map(([name, what]) => (
+              <div className="lp-tool" key={name}>
+                <code>{name}</code>
+                <p>{what}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-dark lp-tech">
+        <div className="lp-inner">
+          <span className="lp-kicker">{t.techKicker}</span>
+          <h2>{t.techTitle}</h2>
+          <p className="lp-lead">{t.techLead}</p>
+          <div className="lp-cta lp-cta-left">
+            <a className="lp-btn lp-btn-light" href="/technical">
+              {t.techCta}
+            </a>
+          </div>
+        </div>
       </section>
 
       <section className="lp-closing">
@@ -317,15 +393,33 @@ export function Landing() {
       </section>
 
       <footer className="lp-foot">
-        <span>{t.foot}</span>
-        <nav className="lp-legal">
-          <a href="/privacidad">{t.legal.privacy}</a>
-          <a href="/terminos">{t.legal.terms}</a>
-          <a href="/cookies">{t.legal.cookies}</a>
-        </nav>
-        <a href={REPO} target="_blank" rel="noreferrer">
-          github.com/DecoudJuan/ulysses
-        </a>
+        <div className="lp-foot-cols">
+          <div className="lp-foot-brand">
+            <span className="lp-brand">
+              <img src="/brand/ulysses-64.png" alt="" width={28} height={28} />
+              ulysses
+            </span>
+            <p>{t.foot}</p>
+          </div>
+          <div>
+            <h4>{t.footProduct}</h4>
+            <a href={DEMO}>{t.demo}</a>
+            <a href="#agente">{t.nav.agent}</a>
+            <a href="/technical">{t.techKicker}</a>
+          </div>
+          <div>
+            <h4>{t.footProject}</h4>
+            <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
+            <a href="https://www.npmjs.com/package/ulysses-wallet" target="_blank" rel="noreferrer">npm</a>
+          </div>
+          <div>
+            <h4>{t.footLegal}</h4>
+            <a href="/privacidad">{t.legal.privacy}</a>
+            <a href="/terminos">{t.legal.terms}</a>
+            <a href="/cookies">{t.legal.cookies}</a>
+          </div>
+        </div>
+        <div className="lp-wordmark" aria-hidden="true">ULYSSES</div>
       </footer>
     </div>
   );

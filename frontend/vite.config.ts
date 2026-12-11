@@ -38,6 +38,8 @@ const LANDING_HEAD = `<title>Ulysses · The contract your agent cannot break</ti
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     })}</script>`
 
+const LANDING_HEAD_STYLE = `<style>html,body{background:#06121c}body::before,body::after{display:none!important}</style>`
+
 const DEMO_HEAD = `<title>Ulysses · demo</title>
     <meta name="robots" content="noindex, nofollow" />`
 
@@ -73,7 +75,7 @@ export default defineConfig(({ mode }) => {
         transformIndexHtml(html: string) {
           return html
             .replace('<html lang="en">', landing ? '<html lang="en">' : '<html lang="es">')
-            .replace('<title>Ulysses</title>', landing ? LANDING_HEAD : DEMO_HEAD)
+            .replace('<title>Ulysses</title>', landing ? LANDING_HEAD + LANDING_HEAD_STYLE : DEMO_HEAD)
         },
       },
       // @meshsdk/core's bundled deps reach for Node's `global`, `process`

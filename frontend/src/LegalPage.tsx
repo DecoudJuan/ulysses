@@ -3,7 +3,7 @@ import "@fontsource/instrument-serif/400.css";
 import "./landing.css";
 
 // The legal texts live in docs/legal/*.md (one source for the repo and the site).
-const DOCS = import.meta.glob("../../docs/legal/*.md", { query: "?raw", import: "default" }) as Record<
+const DOCS = import.meta.glob(["../../docs/legal/*.md", "../../docs/site/*.md"], { query: "?raw", import: "default" }) as Record<
   string,
   () => Promise<string>
 >;
@@ -12,6 +12,7 @@ const TITLES: Record<string, string> = {
   privacidad: "Política de privacidad",
   terminos: "Términos de uso",
   cookies: "Cookies y almacenamiento local",
+  technical: "Technical details",
 };
 
 function inline(text: string): ReactNode[] {

@@ -17,7 +17,7 @@ const ApprovalPage = lazy(() => import('./components/ApprovalPage.tsx').then((m)
 if (import.meta.env.DEV && location.search.includes('shot')) document.documentElement.dataset.shot = '1'
 
 const path = location.pathname.replace(/\/+$/, '') || '/'
-const LEGAL = ['/privacidad', '/terminos', '/cookies']
+const LEGAL = ['/privacidad', '/terminos', '/cookies', '/technical']
 const approvalRoute = import.meta.env.MODE === 'landing' ? null : parseApprovalRoute(window.location.hash)
 
 const view =
