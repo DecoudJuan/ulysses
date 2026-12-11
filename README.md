@@ -44,13 +44,14 @@ Built for the Cardano DevX Hackathon 2026 with
 
 | Part | State |
 |---|---|
-| Validators (`merchant_only`, `ulysses_admin`, `ulysses_limits`, `protocol_fee`, `big_payment_approval`, `owner_deposit`, `merchant_cap`) | done, unit and property tests |
+| Validators (`merchant_only`, `ulysses_admin`, `ulysses_limits`, `protocol_fee`, `big_payment_approval`, `owner_deposit`, `merchant_cap`, `payment_hours`, `payment_count`, `agent_expiry`) | done, unit and property tests |
 | Off-chain builders (create, pay, change rules, freeze, close, deposit) | done |
 | End-to-end test on a Yaci devnet (every attack in the spec) | passing |
 | Deploy on preprod | done (below) |
 | Big payment approval, agent key rotation, refusal reasons | done |
 | The agent can freeze its own wallet, on chain, and never unfreeze it | done |
 | Per-payment cap (library `lovelace_spending_limit`) and per-merchant cap per period (`merchant_cap`), in the factory menus | done, not yet on the preprod wallet |
+| Payment hours (§10, daily UTC window), payments per period (§11) and agent key expiry (§12, date in the rule data), in the factory menus and in Ajustes | done, needs a redeploy to reach preprod |
 | MCP server as an npm package (`mcp/`): quote, history, pay, x402 fetch, ask for approval, freeze | done, published as [`ulysses-wallet`](https://www.npmjs.com/package/ulysses-wallet) |
 | x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
 | Request queue between agent and owner (Worker + KV) | done, same Worker |
@@ -80,7 +81,7 @@ points to the test proving each attack fails.
 
 | What | Where |
 |---|---|
-| Ulysses validators | [`on-chain/validators/`](on-chain/validators/) (`merchant_only.ak`, `merchant_cap.ak`, `ulysses_admin.ak`, `ulysses_limits.ak`, `protocol_fee.ak`, `big_payment_approval.ak`, `owner_deposit.ak`) |
+| Ulysses validators | [`on-chain/validators/`](on-chain/validators/) (`merchant_only.ak`, `merchant_cap.ak`, `ulysses_admin.ak`, `ulysses_limits.ak`, `protocol_fee.ak`, `big_payment_approval.ak`, `owner_deposit.ak`, `payment_hours.ak`, `payment_count.ak`, `agent_expiry.ak`) |
 | Shared helpers and test fixtures | [`on-chain/lib/ulysses/`](on-chain/lib/ulysses/) |
 | Transaction builders | [`off-chain/src/ulysses/`](off-chain/src/ulysses/) |
 | Terminal CLI | [`off-chain/src/cli.ts`](off-chain/src/cli.ts) |

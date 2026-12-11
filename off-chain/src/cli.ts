@@ -126,6 +126,9 @@ async function main() {
         const left = c.lovelace - c.spentThisPeriod;
         console.log(`  ${(names[c.merchant] ?? c.merchant).padEnd(10)} at most ${ada(c.lovelace)} tADA per period, ${ada(left)} left`);
       }
+      for (const w of state.hours) console.log(`Hours       pays only ${w.fromHour}:00 to ${w.toHour}:00 UTC`);
+      if (state.payCount) console.log(`Payments    ${state.payCount.countThisPeriod} of ${state.payCount.max} this period`);
+      if (state.expiresAt !== null) console.log(`Agent key   expires ${new Date(state.expiresAt).toISOString()}`);
       const unknown = state.rules.filter((r) => r.rule === null);
       if (unknown.length) console.log(`Warning     ${unknown.length} on-chain rule(s) not in deployments file`);
       return;

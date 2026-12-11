@@ -73,7 +73,7 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 ## The worked example
 
-This project started from the cardano-init gift card example and replaced it with Ulysses: seven validators in `on-chain/validators/`, transaction builders in `off-chain/src/ulysses/`, and the specification in `spec/ulysses.md`.
+This project started from the cardano-init gift card example and replaced it with Ulysses: ten validators in `on-chain/validators/`, transaction builders in `off-chain/src/ulysses/`, and the specification in `spec/ulysses.md`.
 
 
 ## Cardano knowledge: use cardano-dev-skills

@@ -465,6 +465,9 @@ const CLAUSE_PRECHECK_MESSAGES: Record<UlyssesFailure, string> = {
   cap: "Ese pago supera lo que queda del tope de este período.",
   paymentCap: "Ese pago supera el tope por pago.",
   merchantCap: "Ese comercio ya cobró su tope de este período.",
+  hours: "Ahora está fuera del horario en que la wallet puede pagar.",
+  payCount: "La wallet ya hizo todos los pagos permitidos en este período.",
+  expired: "La llave del agente está vencida: el dueño tiene que renovarla.",
   merchant: "Ese comercio no está en la lista de comercios permitidos.",
   self: "No se puede pagar a sí misma ni a la llave del agente.",
   frozen: "La wallet está congelada.",
@@ -510,6 +513,9 @@ export async function executeUlyssesTool(
           frozen: wallet.frozen,
           bigPaymentThreshold: wallet.bigPaymentThreshold?.toString() ?? null,
           paymentCap: wallet.paymentCap?.toString() ?? null,
+          hoursUtc: wallet.hours.map((w) => ({ from: w.fromHour, to: w.toHour })),
+          payments: wallet.payCount ? { max: wallet.payCount.max, madeThisPeriod: wallet.payCount.countThisPeriod } : null,
+          agentKeyExpires: wallet.expiresAt !== null ? new Date(wallet.expiresAt).toISOString() : null,
         },
       };
     }

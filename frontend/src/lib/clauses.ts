@@ -67,11 +67,35 @@ export const CLAUSES: Clause[] = [
   },
   {
     number: 10,
+    clause: "hours",
+    title: "Horario permitido",
+    description: "Sólo se paga dentro de la franja horaria del día que eligió el dueño.",
+  },
+  {
+    number: 11,
+    clause: "payCount",
+    title: "Pagos por período",
+    description: "El agente hace como mucho esta cantidad de pagos por período.",
+  },
+  {
+    number: 12,
+    clause: "expired",
+    title: "Vencimiento de la llave del agente",
+    description: "Desde la fecha de vencimiento el agente ya no puede pagar, hasta que el dueño la renueve.",
+  },
+  {
+    number: 13,
     clause: "closed",
     title: "Wallet cerrada",
     description: "Una wallet cerrada no puede recibir ni mandar pagos.",
   },
 ];
+
+/** A UTC payment window as Argentina sees it (UTC-3): "9 a 18 h". */
+export function hoursAr(w: { fromHour: number; toHour: number }): string {
+  const ar = (h: number) => (h + 21) % 24;
+  return `${ar(w.fromHour)} a ${ar(w.toHour)} h`;
+}
 
 export function clauseLabel(clause: UlyssesFailure): string {
   const found = CLAUSES.find((c) => c.clause === clause);

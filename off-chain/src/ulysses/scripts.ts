@@ -101,6 +101,19 @@ export interface UlyssesConfig {
   bigPaymentMenuAda?: number[];
   /** The per-payment caps the owner may pick, in whole ADA (default 2, 5, 10, 20). */
   paymentCapMenuAda?: number[];
+  /** The daily payment windows the owner may pick, in whole UTC hours (see DEFAULT_HOURS_MENU). */
+  hoursMenu?: HoursWindow[];
+  /** The most payments per period the owner may pick (default 5, 10, 30). */
+  paymentCountMenu?: number[];
+}
+
+/**
+ * A daily window of UTC time, `[fromHour, toHour)` in whole hours (0 to 23).
+ * `toHour` below `fromHour` crosses midnight: 11 to 1 is 11:00 to 01:00 UTC.
+ */
+export interface HoursWindow {
+  fromHour: number;
+  toHour: number;
 }
 
 /** Merchant list instances per wallet: active, freeze, and one to switch lists. */
@@ -109,6 +122,17 @@ export const MERCHANT_SLOTS = [0, 1, 2] as const;
 export const MERCHANT_CAP_SLOTS = [0, 1] as const;
 export const DEFAULT_BIG_PAYMENT_MENU_ADA = [5, 10, 20, 50];
 export const DEFAULT_PAYMENT_CAP_MENU_ADA = [2, 5, 10, 20];
+/** Agent key expiry instances: active, and one to move to a new date in one update. */
+export const EXPIRY_SLOTS = [0, 1] as const;
+/** 12-21, 11-23 and 11-01 UTC: 9 to 18, 8 to 20 and 8 to 22 in Argentina (UTC-3). */
+export const DEFAULT_HOURS_MENU: HoursWindow[] = [
+  { fromHour: 12, toHour: 21 },
+  { fromHour: 11, toHour: 23 },
+  { fromHour: 11, toHour: 1 },
+];
+export const DEFAULT_PAYMENT_COUNT_MENU = [5, 10, 30];
+const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
 
 /** One merchant's budget per period, in whole ADA. */
 export interface MerchantCap {
@@ -134,6 +158,15 @@ export type Rule =
   | { kind: "paymentCap"; ada: number }
   /** Each merchant receives at most its `ada` per period (`merchant_cap`). */
   | { kind: "merchantCaps"; caps: MerchantCap[]; slot?: number }
+  /** Payments only inside a daily UTC window (`payment_hours`), one of the factory menu. */
+  | { kind: "hours"; fromHour: number; toHour: number }
+  /** At most `max` payments per period (`payment_count`), one of the factory menu. */
+  | { kind: "payCount"; max: number }
+  /**
+   * The agent can no longer pay from `untilMs` (POSIX ms) on (`agent_expiry`).
+   * The date is the rule's own data; `slot` (0 or 1) works as for merchant caps.
+   */
+  | { kind: "expiry"; untilMs: number; slot?: number }
   | { kind: "fee" };
 
 function v3(code: string): PlutusScript {
@@ -248,6 +281,37 @@ export function ulyssesScripts(d: UlyssesDeployment) {
       ),
     );
 
+  const hoursScript = (w: HoursWindow) => {
+    if (!hoursWindowValid(w)) throw new Error(`Not a payment window: ${w.fromHour} to ${w.toHour} UTC`);
+    return v3(
+      applyParamsToScript(
+        findValidator(bp, "payment_hours.withdraw"),
+        [credentialToData(walletCredential), ULYSSES_WALLET_TOKEN_NAME, w.fromHour * HOUR_MS, w.toHour * HOUR_MS],
+        "Mesh",
+      ),
+    );
+  };
+
+  const paymentCountScript = (max: number) => {
+    if (!Number.isSafeInteger(max) || max <= 0) throw new Error(`Not a payment count: ${max}`);
+    return v3(
+      applyParamsToScript(
+        findValidator(bp, "payment_count.withdraw"),
+        [credentialToData(walletCredential), ULYSSES_WALLET_TOKEN_NAME, d.intervalMs, max],
+        "Mesh",
+      ),
+    );
+  };
+
+  const expiryScript = (slot: number) =>
+    v3(
+      applyParamsToScript(
+        findValidator(bp, "agent_expiry.withdraw"),
+        [credentialToData(walletCredential), ULYSSES_WALLET_TOKEN_NAME, slot],
+        "Mesh",
+      ),
+    );
+
   const feePolicy = d.protocol ? protocolFeeSettings(d.protocol, d.networkId).policy : null;
   const feeScript = () => {
     if (!feePolicy) throw new Error("This deployment has no protocol fee");
@@ -274,6 +338,13 @@ export function ulyssesScripts(d: UlyssesDeployment) {
       case "merchantCaps":
         if (rule.slot === undefined) throw new Error("Merchant cap rule without a slot: use assignSlots");
         return merchantCapScript(rule.slot);
+      case "hours":
+        return hoursScript(rule);
+      case "payCount":
+        return paymentCountScript(rule.max);
+      case "expiry":
+        if (rule.slot === undefined) throw new Error("Expiry rule without a slot: use assignSlots");
+        return expiryScript(rule.slot);
       case "fee":
         return feeScript();
     }
@@ -290,6 +361,16 @@ export function ulyssesScripts(d: UlyssesDeployment) {
     hash: scriptHash(paymentCapScript(ada)),
   }));
   const merchantCapSlots = MERCHANT_CAP_SLOTS.map((slot) => ({ slot, hash: scriptHash(merchantCapScript(slot)) }));
+  const hoursMenu = (d.hoursMenu ?? DEFAULT_HOURS_MENU).map((w) => ({
+    fromHour: w.fromHour,
+    toHour: w.toHour,
+    hash: scriptHash(hoursScript(w)),
+  }));
+  const paymentCountMenu = (d.paymentCountMenu ?? DEFAULT_PAYMENT_COUNT_MENU).map((max) => ({
+    max,
+    hash: scriptHash(paymentCountScript(max)),
+  }));
+  const expirySlots = EXPIRY_SLOTS.map((slot) => ({ slot, hash: scriptHash(expiryScript(slot)) }));
   const feeHash = feePolicy ? scriptHash(feeScript()) : null;
 
   /** The `UlyssesLimits` datum stored by `ulysses_limits`. */
@@ -305,6 +386,9 @@ export function ulyssesScripts(d: UlyssesDeployment) {
       ...bigPaymentMenu.map((b) => b.hash),
       ...paymentCapMenu.map((c) => c.hash),
       ...merchantCapSlots.map((m) => m.hash),
+      ...hoursMenu.map((h) => h.hash),
+      ...paymentCountMenu.map((c) => c.hash),
+      ...expirySlots.map((e) => e.hash),
     ],
     addressToData(d.recoveryAddress),
     // What the agent may add on its own: an empty merchant slot (a freeze).
@@ -336,6 +420,12 @@ export function ulyssesScripts(d: UlyssesDeployment) {
     merchantCapSlots,
     paymentCapScript,
     merchantCapScript,
+    hoursMenu,
+    hoursScript,
+    paymentCountMenu,
+    paymentCountScript,
+    expirySlots,
+    expiryScript,
     feeHash,
     depositScript,
     depositHash,
@@ -355,7 +445,39 @@ export function initialRuleData(rule: Rule): Data {
   if (rule.kind === "merchantCaps") {
     return merchantCapsData(0, rule.caps.map((c) => ({ merchant: c.merchant, maxLovelace: adaToLovelace(c.ada), spent: 0 })));
   }
+  if (rule.kind === "payCount") return paymentCountData(0, 0);
+  if (rule.kind === "expiry") return expiryData(rule.untilMs);
   return 0;
+}
+
+/** A window `payment_hours` accepts: whole hours 0 to 23, not empty. */
+export function hoursWindowValid(w: HoursWindow): boolean {
+  const hour = (h: number) => Number.isInteger(h) && h >= 0 && h < 24;
+  return hour(w.fromHour) && hour(w.toHour) && w.fromHour !== w.toHour;
+}
+
+/**
+ * The opening of a daily window that contains `time`, or null when `time` is
+ * in the closed hours. Same arithmetic as `payment_hours.inside_hours`.
+ */
+export function hoursOpening(w: HoursWindow, time: number): { opens: number; closes: number } | null {
+  const opensMs = w.fromHour * HOUR_MS;
+  const length = (((w.toHour - w.fromHour) * HOUR_MS) % DAY_MS + DAY_MS) % DAY_MS;
+  const opens = Math.floor((time - opensMs) / DAY_MS) * DAY_MS + opensMs;
+  const closes = opens + length;
+  return time >= opens && time < closes ? { opens, closes } : null;
+}
+
+/** The `PaymentCountState` a `payment_count` rule stores: the period end and the payments in it. */
+export function paymentCountData(period: number, count: number): Data {
+  if (!Number.isSafeInteger(period) || !Number.isSafeInteger(count)) throw new Error("Payment count is whole numbers");
+  return mConStr0([period, count]);
+}
+
+/** The data of an `agent_expiry` rule: the date itself, whole POSIX milliseconds. */
+export function expiryData(untilMs: number): Data {
+  if (!Number.isSafeInteger(untilMs) || untilMs <= 0) throw new Error("The expiry is a positive whole POSIX time in ms");
+  return untilMs;
 }
 
 /** Whole lovelace from an ADA amount, rounded explicitly: a float must never reach a datum. */
@@ -387,7 +509,9 @@ export function merchantCapsData(
  * new list goes to another slot and the old one is removed in the same update.
  */
 export function assignSlots(from: Rule[], to: Rule[]): Rule[] {
-  return assignSlotsOf("merchantCaps", MERCHANT_CAP_SLOTS, from, assignSlotsOf("merchants", MERCHANT_SLOTS, from, to));
+  const merchants = assignSlotsOf("merchants", MERCHANT_SLOTS, from, to);
+  const caps = assignSlotsOf("merchantCaps", MERCHANT_CAP_SLOTS, from, merchants);
+  return assignSlotsOf("expiry", EXPIRY_SLOTS, from, caps);
 }
 
 type Slotted = Extract<Rule, { slot?: number }>;
@@ -398,7 +522,7 @@ function assignSlotsOf(
   from: Rule[],
   to: Rule[],
 ): Rule[] {
-  const body = (r: Slotted) => (r.kind === "merchants" ? r.merchants : r.caps);
+  const body = (r: Slotted) => (r.kind === "merchants" ? r.merchants : r.kind === "merchantCaps" ? r.caps : r.untilMs);
   const key = (r: Rule) => (r.kind === kind ? JSON.stringify(body(r as Slotted)) : "");
   const used = new Set<number>();
   const kept = new Map<string, number>();

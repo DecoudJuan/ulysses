@@ -117,7 +117,17 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     });
     const treasuryBefore = await lovelaceAt(provider, treasury.address);
 
+    // Payment windows around the current UTC hour: one open for the whole test,
+    // one closed for the whole test.
+    const hour = new Date().getUTCHours();
+    const open = { fromHour: (hour + 23) % 24, toHour: (hour + 2) % 24 };
+    const closed = { fromHour: (hour + 4) % 24, toHour: (hour + 6) % 24 };
+    const openHours: Rule = { kind: "hours", ...open };
+    const closedHours: Rule = { kind: "hours", ...closed };
+
     const config: UlyssesConfig = {
+      hoursMenu: [open, closed],
+      paymentCountMenu: [2, 5],
       protocol,
       owners: [owner.keyHash],
       ownerThreshold: 1,
@@ -267,6 +277,39 @@ async function newWallet(provider: YaciProvider, topupAda?: string) {
     // The owner takes them off again for the rest of this test.
     await send(await buildUpdateRules(ctx, { owner: owner.wallet, to: [cap20, shops, fee, approval] }));
     rules = [cap20, shops, fee, approval];
+
+    // §10 to §12: payment hours, payments per period and the agent key expiry,
+    // added by the owner within the factory menus. Every honest payment passes
+    // all three.
+    const twice: Rule = { kind: "payCount", max: 2 };
+    const tomorrow: Rule = { kind: "expiry", untilMs: Date.now() + 86_400_000 };
+    await send(
+      await buildUpdateRules(ctx, { owner: owner.wallet, to: [...rules, openHours, twice, tomorrow] }),
+    );
+    state = await readWallet(ctx);
+    expect(state.hours).toEqual([open]);
+    expect(state.payCount).toEqual({ max: 2, countThisPeriod: 0 });
+    expect(state.expiresAt).toBe((tomorrow as { untilMs: number }).untilMs);
+    await send(await pay(merchant.address, 1n));
+    await send(await pay(merchant.address, 1n));
+    expect((await readWallet(ctx)).payCount).toEqual({ max: 2, countThisPeriod: 2 });
+    // A57: a third payment in the period.
+    await expect(pay(merchant.address, 1n)).rejects.toMatchObject({ reason: "payCount" });
+    // A63: the agent cannot drop any of them.
+    await expect(
+      buildUpdateRules(ctx, { owner: agent.wallet, ownerKeyHash: agent.keyHash, to: [...rules, openHours, tomorrow] }),
+    ).rejects.toThrow();
+    // A54: outside the hours (the owner swaps the window for a closed one).
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, to: [...rules, closedHours, tomorrow] }));
+    await expect(pay(merchant.address, 1n)).rejects.toMatchObject({ reason: "hours" });
+    // A60: after the expiry (the owner moves it to a date already past: the other slot).
+    const expired: Rule = { kind: "expiry", untilMs: Date.now() - 3_600_000 };
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, to: [...rules, expired] }));
+    state = await readWallet(ctx);
+    expect(state.rules.find((r) => r.rule?.kind === "expiry")?.rule).toMatchObject({ slot: 1 });
+    await expect(pay(merchant.address, 1n)).rejects.toMatchObject({ reason: "expired" });
+    // The owner renews the agent: without the expiry it pays again (below).
+    await send(await buildUpdateRules(ctx, { owner: owner.wallet, to: rules }));
 
     // A10: rotate the agent key; the old key can no longer pay.
     const newAgent = await newWallet(provider, "50");

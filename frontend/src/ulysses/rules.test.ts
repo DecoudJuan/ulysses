@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { assignSlots, type Rule } from "ulysses-off-chain";
-import { freezeRules, unfreezeRules, withAddedMerchant, withApprovalThreshold, withCap, withMerchantCaps, withoutMerchant, withPaymentCap } from "./rules";
+import {
+  freezeRules,
+  unfreezeRules,
+  withAddedMerchant,
+  withApprovalThreshold,
+  withCap,
+  withExpiry,
+  withHours,
+  withMerchantCaps,
+  withoutMerchant,
+  withPaymentCap,
+  withPaymentCount,
+} from "./rules";
 
 const A = "addr_test1_a";
 const B = "addr_test1_b";
@@ -57,6 +69,28 @@ describe("rule edits from the settings modal", () => {
     expect(moved.slot).toBeDefined();
     expect(moved.slot).not.toBe(before.slot);
     expect(withMerchantCaps(one, []).some((r) => r.kind === "merchantCaps")).toBe(false);
+  });
+
+  it("sets, replaces and drops the payment window and the payment count", () => {
+    const w = withHours(base, { fromHour: 12, toHour: 21 });
+    expect(w.filter((r) => r.kind === "hours")).toEqual([{ kind: "hours", fromHour: 12, toHour: 21 }]);
+    expect(withHours(w, { fromHour: 11, toHour: 1 }).filter((r) => r.kind === "hours")).toEqual([
+      { kind: "hours", fromHour: 11, toHour: 1 },
+    ]);
+    expect(withHours(w, null).some((r) => r.kind === "hours")).toBe(false);
+    expect(withPaymentCount(base, 10).filter((r) => r.kind === "payCount")).toEqual([{ kind: "payCount", max: 10 }]);
+    expect(withPaymentCount(withPaymentCount(base, 10), null).some((r) => r.kind === "payCount")).toBe(false);
+  });
+
+  it("a new expiry date moves to the other slot; dropping it removes the clause", () => {
+    const placed = assignSlots(base, withExpiry(base, 1_800_000_000_000));
+    const before = placed.find((r) => r.kind === "expiry") as { slot?: number };
+    expect(before.slot).toBe(0);
+    const moved = assignSlots(placed, withExpiry(placed, 1_900_000_000_000)).find((r) => r.kind === "expiry") as {
+      slot?: number;
+    };
+    expect(moved.slot).toBe(1);
+    expect(withExpiry(placed, null).some((r) => r.kind === "expiry")).toBe(false);
   });
 
   it("freeze and unfreeze are inverse", () => {
