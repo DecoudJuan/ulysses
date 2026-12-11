@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { _resetPayGuard, beginPay, checkPayGuard, endPay, forgetPayAttempt, notePayAttempt, setOwnerOp } from "./payGuard";
-import { enqueueApproval } from "./useApprovalQueue";
+import { _resetPayGuard, beginPay, checkPayGuard, endPay, forgetPayAttempt, setOwnerOp } from "./payGuard";
 import { toolLabel } from "../lib/toolLabel";
 
 const gpu = "addr_test1_gpu";
@@ -23,18 +22,10 @@ describe("owner transaction in flight (C1)", () => {
   });
 });
 
-describe("approval requests are not duplicated (C3)", () => {
-  it("a pending approval counts as an attempt: the same request within the minute is refused", () => {
-    notePayAttempt(gpu, big);
+describe("owner signing an approval (C3)", () => {
+  it("holds agent payments while the owner signs a big payment", () => {
+    setOwnerOp("firmando un pago de");
     expect(checkPayGuard(gpu, big).ok).toBe(false);
-  });
-
-  it("the queue keeps one request per destination and amount", () => {
-    let queue = enqueueApproval([], { to: gpu, lovelace: big, toolCallId: "a" }, 1);
-    queue = enqueueApproval(queue, { to: gpu, lovelace: big, toolCallId: "b" }, 2);
-    expect(queue).toHaveLength(1);
-    queue = enqueueApproval(queue, { to: gpu, lovelace: 20_000_000n, toolCallId: "c" }, 3);
-    expect(queue).toHaveLength(2);
   });
 });
 

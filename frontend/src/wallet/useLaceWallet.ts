@@ -80,6 +80,13 @@ export function useLaceWallet() {
         setState({ status: "unavailable" });
         return;
       }
+      // Arriving from the landing with ?lace=1: connect right away (Lace asks
+      // to authorise this site the first time).
+      if (new URLSearchParams(location.search).get("lace") === "1") {
+        history.replaceState(null, "", location.pathname);
+        if (!cancelled) await connect();
+        return;
+      }
       if (localStorage.getItem(REMEMBER_KEY) !== "1") return;
       // Already authorised for this site: enable() returns without a prompt.
       if (!cancelled) await connect(true);

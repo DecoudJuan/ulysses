@@ -21,3 +21,11 @@ dev: _install
 
 clean:
     @rm -rf node_modules dist
+
+# The public site (landing and legal pages): no agent key, no access gate.
+build-landing: _install
+    @npx tsc -b && npx vite build --mode landing
+    @printf "User-agent: *\nAllow: /\nSitemap: https://ulysses-wallet.pages.dev/sitemap.xml\n" > dist-landing/robots.txt
+    @printf "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n  <url><loc>https://ulysses-wallet.pages.dev/</loc></url>\n  <url><loc>https://ulysses-wallet.pages.dev/privacidad</loc></url>\n  <url><loc>https://ulysses-wallet.pages.dev/terminos</loc></url>\n  <url><loc>https://ulysses-wallet.pages.dev/cookies</loc></url>\n</urlset>\n" > dist-landing/sitemap.xml
+    @rm -rf dist-landing/deployments
+    @bash scripts/check-landing-dist.sh

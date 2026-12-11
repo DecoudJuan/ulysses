@@ -6,6 +6,8 @@ import { useLaceWallet } from "./wallet/useLaceWallet";
 
 const MCP_VERSION = "0.3.0";
 const REPO = "https://github.com/DecoudJuan/ulysses";
+// On the public site the demo lives on its own domain; locally it is /app.
+const DEMO = import.meta.env.MODE === "landing" ? "https://demo-ulysses-wallet.pages.dev/" : "/app";
 
 const CONFIG = `{
   "mcpServers": {
@@ -43,12 +45,13 @@ export function Landing() {
   const { state, connect } = useLaceWallet();
 
   async function enter() {
-    if (state.status === "connected") {
-      location.assign("/app");
+    // Lace authorises each site on its own: the demo connects itself on arrival.
+    if (import.meta.env.MODE === "landing") {
+      location.assign(`${DEMO}?lace=1`);
       return;
     }
-    await connect();
-    location.assign("/app");
+    if (state.status !== "connected") await connect();
+    location.assign(DEMO);
   }
 
   const laceLabel =
@@ -128,7 +131,7 @@ export function Landing() {
           en la lista ni saltearse tu firma. Lo frena la cadena, no una promesa.
         </p>
         <div className="lp-cta">
-          <a className="lp-btn lp-btn-primary" href="/app">
+          <a className="lp-btn lp-btn-primary" href={DEMO}>
             Probar la demo
           </a>
           {state.status !== "unavailable" && (
@@ -149,39 +152,41 @@ export function Landing() {
         )}
       </header>
 
-      <section id="como" className="lp-section">
-        <span className="lp-kicker">Cómo funciona</span>
-        <h2>Tres partes, una sola regla: el agente no decide los límites.</h2>
-        <div className="lp-steps">
-          <article>
-            <span className="lp-n">01</span>
-            <h3>Vos escribís el contrato</h3>
-            <p>
-              Elegís cláusulas de un catálogo auditado: tope por hora, comercios
-              permitidos, tope por pago, tu firma para pagos grandes. Cada
-              cambio se firma con tu Lace.
-            </p>
-          </article>
-          <article>
-            <span className="lp-n">02</span>
-            <h3>El agente paga por su cuenta</h3>
-            <p>
-              Con su propia llave, sin pedirte permiso para cada compra. Paga
-              servicios que cobran con x402 y te deja el comprobante de cada
-              pago en la cadena.
-            </p>
-          </article>
-          <article>
-            <span className="lp-n">03</span>
-            <h3>La cadena dice que no</h3>
-            <p>
-              Si el agente se equivoca o alguien lo engaña con un prompt, el
-              pago no sale: los validadores lo rechazan antes de que se mueva un
-              solo ADA. Y lo congelás con un toque.
-            </p>
-          </article>
-        </div>
-      </section>
+      <div className="lp-band band-sirenas">
+        <section id="como" className="lp-section">
+          <span className="lp-kicker">Cómo funciona</span>
+          <h2>Tres partes, una sola regla: el agente no decide los límites.</h2>
+          <div className="lp-steps">
+            <article>
+              <span className="lp-n">01</span>
+              <h3>Vos escribís el contrato</h3>
+              <p>
+                Elegís cláusulas de un catálogo auditado: tope por hora,
+                comercios permitidos, tope por pago, tu firma para pagos
+                grandes. Cada cambio se firma con tu Lace.
+              </p>
+            </article>
+            <article>
+              <span className="lp-n">02</span>
+              <h3>El agente paga por su cuenta</h3>
+              <p>
+                Con su propia llave, sin pedirte permiso para cada compra. Paga
+                servicios que cobran con x402 y te deja el comprobante de cada
+                pago en la cadena.
+              </p>
+            </article>
+            <article>
+              <span className="lp-n">03</span>
+              <h3>La cadena dice que no</h3>
+              <p>
+                Si el agente se equivoca o alguien lo engaña con un prompt, el
+                pago no sale: los validadores lo rechazan antes de que se mueva
+                un solo ADA. Y lo congelás con un toque.
+              </p>
+            </article>
+          </div>
+        </section>
+      </div>
 
       <div className="lp-band band-mastil">
         <section className="lp-section">
@@ -259,7 +264,7 @@ export function Landing() {
       <div className="lp-band band-horizonte lp-closing">
         <h2>Atalo al mástil antes de zarpar.</h2>
         <div className="lp-cta">
-          <a className="lp-btn lp-btn-primary" href="/app">
+          <a className="lp-btn lp-btn-primary" href={DEMO}>
             Probar la demo
           </a>
           <a className="lp-btn" href={REPO} target="_blank" rel="noreferrer">
@@ -269,7 +274,12 @@ export function Landing() {
       </div>
 
       <footer className="lp-foot">
-        <span>Ulysses · Cardano DevX Hackathon 2026</span>
+        <span>Ulysses · Cardano DevX Hackathon 2026 · Red de pruebas Preprod</span>
+        <nav className="lp-legal">
+          <a href="/privacidad">Privacidad</a>
+          <a href="/terminos">Términos</a>
+          <a href="/cookies">Cookies</a>
+        </nav>
         <a href={REPO} target="_blank" rel="noreferrer">
           github.com/DecoudJuan/ulysses
         </a>

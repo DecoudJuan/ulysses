@@ -1,7 +1,7 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import type { MeshWallet } from "@meshsdk/core";
-import type { UlyssesContext, UlyssesFailure, WalletState } from "ulysses-off-chain";
+import type { Taint, UlyssesContext, UlyssesFailure, WalletState } from "ulysses-off-chain";
 import type { DeploymentRecord } from "../ulysses/deployment";
 import { executeUlyssesTool, type ToolExecutionResult } from "./executeUlyssesTool";
 import type { useApprovalQueue } from "./useApprovalQueue";
@@ -20,6 +20,7 @@ export function useUlyssesChat(ctx: {
   onPaymentPhaseChange?: (inFlight: boolean) => void;
   onPaymentSucceeded?: () => void;
   onTxConfirmed?: () => void;
+  onSelfFreeze?: (freezeTx: string | null, taint: Taint) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
 }) {
   const chat = useChat({
@@ -51,6 +52,9 @@ export function useUlyssesChat(ctx: {
             onPaymentPhaseChange: ctx.onPaymentPhaseChange,
             onPaymentSucceeded: ctx.onPaymentSucceeded,
             onTxConfirmed: ctx.onTxConfirmed,
+            isApprovalPendingOrRecent: ctx.approvals.isPendingOrRecent,
+            updateApprovalTx: ctx.approvals.updateRequest,
+            onSelfFreeze: ctx.onSelfFreeze,
           },
         );
       } catch (err) {

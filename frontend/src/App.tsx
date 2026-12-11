@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CachedFetcher, deserializeAddress } from "@meshsdk/core";
-import { buildClose, sendUpdateRules, UlyssesError, activeRules, readWallet, type UlyssesFailure, type WalletState } from "ulysses-off-chain";
+import {
+  buildClose,
+  sendUpdateRules,
+  UlyssesError,
+  activeRules,
+  readWallet,
+  type Taint,
+  type UlyssesFailure,
+  type WalletState,
+} from "ulysses-off-chain";
 import { adminMessage, MSG, userMessage, UserFacingError, withLaceTimeout } from "./lib/userMessage";
 import { setOwnerOp as guardOwnerOp } from "./agent/payGuard";
 import "./App.css";
@@ -28,8 +37,8 @@ import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
+import { approveQueuedPayment, rejectQueuedPayment } from "./agent/approvalActions";
 import {
-  buildBigPayment,
   notePendingOwnerTx,
   runPayment,
   settleChain,
@@ -68,6 +77,8 @@ function App() {
   const [ownerOp, setOwnerOpState] = useState<OwnerOp | null>(null);
   const [approving, setApproving] = useState<ApprovalRequest | null>(null);
   const { prefs, set: setPref } = usePrefs();
+  // #38: the agent froze itself after an address traced to external data.
+  const [selfFreeze, setSelfFreeze] = useState<{ freezeTx: string | null; taint: Taint } | null>(null);
 
   /** Marks an owner transaction in flight, for the UI and for the payment guard. */
   function setOwnerOp(op: OwnerOp | null) {
@@ -292,7 +303,9 @@ function App() {
       agentKeyHash: agentKey.state.keyHash,
       agentAddress: agentKey.state.address,
       onWalletChange: setWallet,
-      onApprovalNeeded: () => {},
+      // Only used by runAttackerPayment below, which calls runPayment
+      // directly and never goes through payWithGuards's approval gate.
+      onApprovalNeeded: () => "",
       onHistoryChange: () => setHistoryVersion((v) => v + 1),
       onClauseTriggered: triggerClause,
       onPaymentPhaseChange: setPaymentInFlight,
@@ -344,6 +357,8 @@ function App() {
   async function approveRequest(req: ApprovalRequest) {
     const ctx = baseToolCtx();
     if (!ctx || approving || laceState.status !== "connected") return;
+    const walletAddress = record?.scripts.walletAddress as string | undefined;
+    if (!req.tx || !walletAddress) return; // still building (#34) — the card shouldn't be clickable yet
     const what = `${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
     // Out of the queue before signing: a second click (Lace opened behind the
     // browser) finds nothing to approve. It comes back if the owner cancels.
@@ -351,17 +366,17 @@ function App() {
     setApproving(req);
     guardOwnerOp("firmando un pago de");
     try {
-      await settleChain(ctx);
-      const built = await buildBigPayment(ctx, { to: req.to, lovelace: req.lovelace, ownerAddress: laceState.address });
-      let txHash: string;
-      if (built.missing.length > 0) {
-        const cosigned = await withLaceTimeout(laceState.wallet.signTx(built.partialTx, true));
-        txHash = await ctx.agentWallet.submitTx(cosigned);
-      } else {
-        await built.submit();
-        txHash = built.txHash;
-      }
-      appendHistory({ id: txHash, at: Date.now(), kind: "accepted", to: req.to, lovelace: req.lovelace, txHash, confirmation: "sent" });
+      const txHash = await withLaceTimeout(
+        approveQueuedPayment({
+          tx: req.tx,
+          to: req.to,
+          lovelace: req.lovelace,
+          queueId: req.queueId,
+          walletAddress,
+          ownerWallet: laceState.wallet,
+          submitter: ctx.agentWallet,
+        }),
+      );
       trackConfirmation(ctx, txHash);
       triggerCelebrate();
       approvals.notify(`Aviso: el dueño aprobó el pago de ${what}. Se envió a la red (tx ${txHash.slice(0, 12)}…).`);
@@ -385,19 +400,14 @@ function App() {
     }
   }
 
-  function rejectRequest(req: ApprovalRequest) {
+  async function rejectRequest(req: ApprovalRequest) {
     if (approving) return;
-    appendHistory({
-      id: `rejowner-${Date.now().toString(16)}`,
-      at: Date.now(),
-      kind: "rejected-by-owner",
-      to: req.to,
-      lovelace: req.lovelace,
-    });
+    const walletAddress = record?.scripts.walletAddress as string | undefined;
     approvals.resolve(req.id);
     approvals.notify(
       `Aviso: ${isOwner ? "el dueño rechazó" : "se descartó"} el pago de ${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}. No se envió nada.`,
     );
+    await rejectQueuedPayment({ to: req.to, lovelace: req.lovelace, queueId: req.queueId, walletAddress: walletAddress ?? "" });
     setHistoryVersion((v) => v + 1);
   }
 
@@ -442,10 +452,16 @@ function App() {
         <button
           className="btn btn-small btn-primary"
           onClick={() => approveRequest(shownRequest)}
-          disabled={!isOwner || approving !== null || paymentInFlight || ownerOp !== null}
-          title={isOwner ? undefined : "Conectá Lace como dueño para aprobar"}
+          disabled={!isOwner || !shownRequest.tx || approving !== null || paymentInFlight || ownerOp !== null}
+          title={
+            !isOwner
+              ? "Conectá Lace como dueño para aprobar"
+              : !shownRequest.tx
+                ? "Preparando la transacción…"
+                : undefined
+          }
         >
-          {approving ? "Firmá en Lace…" : "Aprobar con Lace"}
+          {approving ? "Firmá en Lace…" : shownRequest.tx ? "Aprobar con Lace" : "Preparando…"}
         </button>
       </div>
     </div>
@@ -454,7 +470,7 @@ function App() {
   return (
     <div className="app">
       <header className="app-header glass">
-        <a className="brand" href="/" title="Inicio">
+        <a className="brand" href="https://ulysses-wallet.pages.dev/" title="Inicio">
           <img className="brand-logo" src="/brand/ulysses-256.png" alt="" width={44} height={44} />
           <div>
             <h1>Ulysses</h1>
@@ -494,6 +510,23 @@ function App() {
           </p>
         )}
         <DeploymentBanner load={deploymentLoad} />
+        {selfFreeze && (
+          <div className="notice notice-error">
+            El agente se congeló a sí mismo: intentó pagar una dirección que apareció en datos de {selfFreeze.taint.source},
+            no en tu lista de comercios.{" "}
+            {selfFreeze.freezeTx ? (
+              <a href={`https://preprod.cardanoscan.io/transaction/${selfFreeze.freezeTx}`} target="_blank" rel="noreferrer">
+                Ver la transacción
+              </a>
+            ) : (
+              "No se pudo confirmar el congelamiento en la cadena."
+            )}{" "}
+            Solo vos podés descongelarlo con Lace.{" "}
+            <button className="btn btn-link" onClick={() => setSelfFreeze(null)}>
+              Cerrar
+            </button>
+          </div>
+        )}
         {walletError && (
           <div className="notice notice-error">
             {walletError}{" "}
@@ -549,6 +582,7 @@ function App() {
               onPaymentSucceeded={triggerCelebrate}
               onClauseTriggered={triggerClause}
               onTxConfirmed={onTxConfirmed}
+              onSelfFreeze={(freezeTx, taint) => setSelfFreeze({ freezeTx, taint })}
               approvals={approvals}
               banner={approvalBanner}
               onBusyChange={setChatBusy}
@@ -604,6 +638,7 @@ function ChatSection({
   onPaymentSucceeded,
   onClauseTriggered,
   onTxConfirmed,
+  onSelfFreeze,
   approvals,
   banner,
   onBusyChange,
@@ -618,6 +653,7 @@ function ChatSection({
   onPaymentSucceeded: () => void;
   onClauseTriggered: (clause: UlyssesFailure) => void;
   onTxConfirmed: () => void;
+  onSelfFreeze: (freezeTx: string | null, taint: Taint) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
   banner: ReactNode;
   onBusyChange: (busy: boolean) => void;
@@ -635,6 +671,7 @@ function ChatSection({
     onPaymentPhaseChange,
     onPaymentSucceeded,
     onTxConfirmed,
+    onSelfFreeze,
     approvals,
   });
 

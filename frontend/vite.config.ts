@@ -5,11 +5,49 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { ulyssesAgentDevPlugin } from './vite.agentPlugin.js'
 import { ulyssesChainProxyDevPlugin } from './vite.chainProxyPlugin.js'
 
+const SITE = 'https://ulysses-wallet.pages.dev'
+const DESCRIPTION =
+  'Ulysses es una wallet para agentes de IA en Cardano: el agente paga solo y un contrato en la cadena le pone los límites. Topes, comercios permitidos y tu firma para pagos grandes.'
+
+const LANDING_HEAD = `<title>Ulysses · El contrato que tu agente no puede romper</title>
+    <meta name="description" content="${DESCRIPTION}" />
+    <link rel="canonical" href="${SITE}/" />
+    <meta name="theme-color" content="#031a28" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ulysses" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:url" content="${SITE}/" />
+    <meta property="og:title" content="Ulysses · Tu agente paga solo. El contrato le pone los límites." />
+    <meta property="og:description" content="${DESCRIPTION}" />
+    <meta property="og:image" content="${SITE}/landing/hero.jpg" />
+    <meta property="og:image:width" content="1344" />
+    <meta property="og:image:height" content="756" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Ulysses · El contrato que tu agente no puede romper" />
+    <meta name="twitter:description" content="${DESCRIPTION}" />
+    <meta name="twitter:image" content="${SITE}/landing/hero.jpg" />
+    <script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'Ulysses',
+      applicationCategory: 'FinanceApplication',
+      operatingSystem: 'Web',
+      description: DESCRIPTION,
+      url: `${SITE}/`,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    })}</script>`
+
+const DEMO_HEAD = `<title>Ulysses · demo</title>
+    <meta name="robots" content="noindex, nofollow" />`
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   // Empty prefix: also loads LLM_API_KEY/LLM_MODEL, which deliberately have
   // no VITE_ prefix so Vite's client-env exposure never picks them up.
   const env = loadEnv(mode, process.cwd(), '')
+  // `--mode landing` builds the public site: the landing and the legal pages,
+  // without the demo agent key and without the access gate (deployed apart).
+  const landing = mode === 'landing'
 
   return {
     // ulysses-off-chain is a symlinked local package (file:../off-chain) with
@@ -24,9 +62,19 @@ export default defineConfig(({ mode }) => {
     // AGENT_MNEMONIC is the one deliberate exception (demo-only convenience,
     // see src/wallet/useAgentKey.ts) — LLM_API_KEY and KOIOS_API_KEY stay
     // server-side because they aren't listed here.
-    envPrefix: ['VITE_', 'AGENT_MNEMONIC'],
+    envPrefix: landing ? ['VITE_'] : ['VITE_', 'AGENT_MNEMONIC'],
+    build: { outDir: landing ? 'dist-landing' : 'dist' },
+    server: { fs: { allow: ['..'] } },
     plugins: [
       react(),
+      {
+        name: 'ulysses-head',
+        transformIndexHtml(html: string) {
+          return html
+            .replace('<html lang="en">', '<html lang="es">')
+            .replace('<title>Ulysses</title>', landing ? LANDING_HEAD : DEMO_HEAD)
+        },
+      },
       // @meshsdk/core's bundled deps reach for Node's `global`, `process`
       // and `Buffer` at module load, which don't exist in a browser;
       // without this the app throws "global/process is not defined"

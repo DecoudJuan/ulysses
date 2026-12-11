@@ -28,7 +28,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: url("/landing/hero.webp") center / cover no-repeat;
+  background: url("/landing/hero.jpg") center / cover no-repeat;
   z-index: 1;
 }
 .lp-ocean::after {
@@ -457,13 +457,13 @@
   mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
 }
 .band-mastil::before {
-  background-image: url("/landing/mastil.webp");
+  background-image: url("/landing/mastil.jpg");
 }
 .band-fondo::before {
-  background-image: url("/landing/fondo.webp");
+  background-image: url("/landing/fondo.jpg");
 }
 .band-horizonte::before {
-  background-image: url("/landing/horizonte.webp");
+  background-image: url("/landing/horizonte.jpg");
   opacity: 0.85;
 }
 .lp-closing {
@@ -483,4 +483,105 @@
   line-height: 1.05;
   margin: 0;
   max-width: 16ch;
+}
+
+.band-sirenas::before {
+  background-image: url("/landing/sirenas.jpg");
+}
+
+/* The hero photo has the ship in the sky and dark water below the line: the
+   text sits under the waterline, where it reads best and leaves the ship in view. */
+.lp-hero {
+  justify-content: flex-end;
+  padding-bottom: 9vh;
+}
+.lp-hero h1 {
+  text-shadow: 0 2px 30px rgb(2 11 20 / 0.6);
+}
+.lp-ocean::after {
+  background:
+    linear-gradient(180deg, rgb(2 11 20 / 0.35) 0%, transparent 18%, transparent 42%, rgb(2 11 20 / 0.55) 62%, rgb(2 11 20 / 0.85) 100%);
+}
+.lp-hero {
+  padding-bottom: 5vh;
+  gap: 16px;
+}
+.lp-hero h1 {
+  font-size: clamp(40px, 4.6vw, 72px);
+  max-width: 20ch;
+}
+.lp-hero .lp-kicker {
+  color: #eef6f8;
+  text-shadow: 0 1px 12px rgb(2 11 20 / 0.9);
+}
+
+.lp-legal {
+  display: flex;
+  gap: 18px;
+}
+
+/* Legal pages */
+.lg {
+  background: #031a28;
+}
+.lg-body {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 24px 96px;
+  line-height: 1.65;
+  color: var(--lp-dim);
+}
+.lg-body h1 {
+  font-family: var(--lp-serif);
+  font-weight: 400;
+  font-size: clamp(38px, 5vw, 56px);
+  line-height: 1.05;
+  color: var(--lp-ink);
+  margin: 0 0 24px;
+}
+.lg-body h2 {
+  font-size: 20px;
+  color: var(--lp-ink);
+  margin: 36px 0 10px;
+}
+.lg-body h3 {
+  font-size: 16px;
+  color: var(--lp-ink);
+  margin: 24px 0 8px;
+}
+.lg-body p,
+.lg-body li {
+  font-size: 15.5px;
+}
+.lg-body a {
+  color: #9fe6f0;
+}
+.lg-body strong {
+  color: var(--lp-ink);
+}
+.lg-body blockquote {
+  margin: 18px 0;
+  padding: 12px 16px;
+  border-left: 3px solid #9fe6f0;
+  background: rgb(159 230 240 / 0.06);
+  border-radius: 0 10px 10px 0;
+}
+.lg-table {
+  overflow-x: auto;
+  margin: 14px 0;
+}
+.lg-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.lg-table th,
+.lg-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--lp-line);
+  vertical-align: top;
+}
+.lg-table th {
+  color: var(--lp-ink);
 }

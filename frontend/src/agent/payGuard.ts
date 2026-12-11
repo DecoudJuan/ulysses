@@ -61,14 +61,6 @@ export function endPay(): void {
   inFlight = false;
 }
 
-/**
- * Records a payment that does not go through runPayment (one waiting for
- * the owner's approval), so the same request is not queued or sent twice.
- */
-export function notePayAttempt(to: string, lovelace: bigint): void {
-  callTimestamps.push(Date.now());
-  lastAttempts.push({ to, lovelace, at: Date.now() });
-}
 
 /** A refused payment moved nothing: asking again (after unfreezing, say) is not a duplicate. */
 export function forgetPayAttempt(to: string, lovelace: bigint): void {

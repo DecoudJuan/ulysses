@@ -332,6 +332,13 @@ owner tool: changing rules, unfreezing and approving are done in the Ulysses app
 with the owner's wallet. Links handed to the agent are built from the `app` URL
 of the deployment record, never from a tool argument.
 
+The web app (`frontend/`) holds a second agent key and plays the same role for
+its own chat: `frontend/src/agent/executeUlyssesTool.ts` is the browser's
+counterpart of this file's tool handlers, built against the same off-chain
+primitives (`buildPay`, `buildAgentFreeze`, `precheckPayment`, the request
+queue) so the two stay equivalent in what they refuse and why, not just in
+spirit.
+
 ### 9b. x402 on Cardano
 A paid service answers `402` with what it accepts; `ulysses_fetch` pays with a
 Ulysses payment and asks again, sending the signed transaction in the
@@ -349,6 +356,15 @@ is accepted only with a CIP-8 signature and is stored with the hash of the key
 that signed it, so the app shows only what the wallet's agent key sent. The
 approval link also carries the whole transaction in the URL fragment, so the
 app can show what it does without the queue.
+
+The web app's own `#/approve/<id>` page (`frontend/src/components/ApprovalPage.tsx`)
+is one such consumer: it fetches the queued request (or decodes the URL
+fragment directly), decodes the transaction itself with `viewTx` and shows
+only what that decoding finds — never the agent's `note`, which is rendered
+apart and labelled unverified — before letting the owner co-sign it with
+Lace. It does not yet decode a rule-change transaction's datum, only a plain
+payment's outputs; nothing in this app currently queues a rule change, so
+that gap has no live path today.
 
 ### 9d. A prompt injection, answered in layers
 1. **Data, not orders.** What a service answers reaches the model framed as
@@ -372,3 +388,16 @@ services, so a stranger's web page cannot make an agent freeze its wallet.
 `onInjection: "lock"` in the server's config stops the session without
 freezing. `mcp.integration.test.ts` walks the four layers on a devnet with a
 scripted client and no model.
+
+The web app runs layers 1–3 live, against the deployed services Worker and a
+real model, not a scripted client: `fetch_data`'s x402 response is the one
+place datos-api's injected text is observed (`AddressProvenance.observe`),
+and `pay`/`use_gpu` are the one place an address is checked against it
+before anything is built. Unlike the MCP server, the web app has no
+session-wide "stop paying" lock after an injection — it relies on the
+self-freeze itself (once confirmed on chain) to block further payments via
+the ordinary "frozen" clause, so there is a short window, before that
+confirmation, where a second attempt could still reach the chain and be
+refused there instead of here. `frontend/src/agent/executeUlyssesTool.injection.test.ts`
+covers layers 1–2 with a scripted client and no model, same spirit as
+`mcp.integration.test.ts`.

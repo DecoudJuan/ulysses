@@ -1,13 +1,20 @@
-import { CachedFetcher, deserializeAddress, type MeshWallet } from "@meshsdk/core";
+import { CachedFetcher, type MeshWallet } from "@meshsdk/core";
 import {
   activeRules,
+  AddressProvenance,
+  buildAgentFreeze,
   buildPay,
   fetchPaid,
+  isAlreadyRegistered,
   UlyssesError,
   precheckPayment,
+  quarantine,
+  queueClient,
   readWallet,
   x402Network,
+  type NoticeBody,
   type PaymentRequirements,
+  type Taint,
   type UlyssesContext,
   type UlyssesFailure,
   type Rule,
@@ -20,14 +27,19 @@ import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { userMessage } from "../lib/userMessage";
-import { beginPay, checkPayGuard, endPay, forgetPayAttempt, notePayAttempt } from "./payGuard";
+import { beginPay, checkPayGuard, endPay, forgetPayAttempt } from "./payGuard";
+
+// #38: addresses that first showed up inside a service's answer (vs. the
+// owner/merchant list) — one instance per tab, long enough to outlive the
+// chat turn that would act on an injected address.
+const provenance = new AddressProvenance();
 
 // Default is the demo's deployed Worker (see services/, docs/x402-cardano.md);
 // VITE_SERVICES_URL points this at a local `just -f services/Justfile dev`
 // instead, same override pattern as off-chain's ULYSSES_SERVICES_URL.
 const DEFAULT_SERVICES_URL = "https://ulysses-services.decoudjuanmanuel1.workers.dev";
 
-function servicesBaseUrl(): string {
+export function servicesBaseUrl(): string {
   const configured = (import.meta.env.VITE_SERVICES_URL ?? "").trim();
   return (configured || DEFAULT_SERVICES_URL).replace(/\/+$/, "");
 }
@@ -46,9 +58,20 @@ export interface ToolExecutionContext {
   agentKeyHash: string;
   agentAddress: string;
   onWalletChange: (wallet: WalletState) => void;
-  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => void;
+  // Returns the queue entry's id, so the caller can later attach the built
+  // tx (#34) or check whether it's still pending/was just resolved (#39.1).
+  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => string;
   onHistoryChange?: () => void;
   onClauseTriggered?: (clause: UlyssesFailure) => void;
+  // #39.1: a payment to the same destination/amount is already pending the
+  // owner's decision, or was resolved moments ago — don't build a second tx.
+  isApprovalPendingOrRecent?: (to: string, lovelace: bigint) => boolean;
+  // #34: attach the agent-signed tx (and the server queue's id, if posted)
+  // to the pending-approval entry once it's built.
+  updateApprovalTx?: (id: string, patch: { tx?: string; queueId?: string }) => void;
+  // #38: the agent froze itself after an address traced to external data —
+  // show it immediately, don't wait on a notices poll.
+  onSelfFreeze?: (freezeTx: string | null, taint: Taint) => void;
   // Drives the agent dot-matrix's "pagando" state — true for the span of a
   // real build+sign+submit, never set for a precheck-only rejection (no
   // payment was ever in flight for those).
@@ -85,14 +108,21 @@ async function rulesFor(ctx: ToolExecutionContext): Promise<Rule[]> {
   return activeRules(ctx.ulyssesCtx);
 }
 
-function resolveMerchant(input: string, record: DeploymentRecord, merchants: string[]): string | null {
+// The last step is permissive on purpose, mirroring off-chain/src/mcp.ts's
+// resolveMerchant: a known name or on-chain address resolves normally;
+// anything else is tried as a literal address instead of rejected here.
+// Rejecting an unrecognized merchant this early would skip the
+// provenance/injection check (#38) for exactly the address it exists to
+// catch — payWithGuards's precheck is the real gate for "not a merchant".
+function resolveMerchant(input: string, record: DeploymentRecord, merchants: string[]): string {
   const trimmed = input.trim();
   if (merchants.includes(trimmed)) return trimmed;
   const byName = record.merchants[trimmed];
-  if (byName && merchants.includes(byName)) return byName;
+  if (byName) return byName;
   // A merchant the owner added in Ajustes: matched by the name given there.
   const wanted = trimmed.toLowerCase();
-  return merchants.find((m) => getMerchantMeta(m)?.name.toLowerCase() === wanted) ?? null;
+  const byMeta = merchants.find((m) => getMerchantMeta(m)?.name.toLowerCase() === wanted);
+  return byMeta ?? trimmed;
 }
 
 function reject(
@@ -116,8 +146,14 @@ function reject(
   return { errorText: `${clauseLabel(clause)}: ${message}` };
 }
 
+const PENDING_APPROVAL_MESSAGE =
+  "Este pago supera el umbral de aprobación (§5). Quedó esperando la firma del dueño. No lo vuelvas a pedir: cuando decida, te llega el resultado.";
+
 // Shared by the generic `pay` tool and the canned service tools below: a
-// precheck against the same rules the chain enforces (no network cost),
+// provenance check (#38, before anything else — don't even precheck a
+// payment to an address that came from external data), an already-pending
+// check (#39.1, don't retry while the owner is deciding or just decided),
+// a precheck against the same rules the chain enforces (no network cost),
 // then an owner-approval gate for amounts over the threshold, then the real
 // build+sign+submit.
 /**
@@ -157,22 +193,21 @@ async function payWithGuards(
 ): Promise<ToolExecutionResult> {
   const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
 
+  const taint = provenance.check(to);
+  if (taint && !wallet.merchants.includes(to)) {
+    return respondToInjection(to, lovelace, taint, ctx);
+  }
+
+  if (ctx.isApprovalPendingOrRecent?.(to, lovelace)) {
+    return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
+  }
+
   const guard = checkPayGuard(to, lovelace);
   if (!guard.ok) return { errorText: guard.reason };
 
   const reason = precheckPayment(wallet, { to, lovelace, agentAddress: ctx.agentAddress });
   if (reason === "approval") {
-    // Counted like any other attempt: asking again within the minute does
-    // not queue a second identical request.
-    notePayAttempt(to, lovelace);
-    ctx.onApprovalNeeded({ to, lovelace, toolCallId });
-    return {
-      output: {
-        status: "pending_approval",
-        message:
-          "Este pago supera el umbral de aprobación (§5). Quedó esperando la firma del dueño en esta pantalla. No lo vuelvas a pedir: cuando decida, te llega el resultado.",
-      },
-    };
+    return requestApproval(to, lovelace, ctx, toolCallId);
   }
   if (reason !== null) {
     return reject(ctx, reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[reason]);
@@ -180,6 +215,130 @@ async function payWithGuards(
 
   await settleChain(ctx);
   return runPayment(to, lovelace, ctx);
+}
+
+// #34: build and agent-sign the big payment as soon as it's known to need
+// the owner, not lazily when they click approve — that's what lets a
+// standalone approval page (opened later, maybe elsewhere) show and sign a
+// transaction that already exists, instead of asking the agent to build one
+// on demand. Posted to the real queue when reachable; always kept in the
+// in-tab queue too, so the inline approval card keeps working offline.
+async function requestApproval(
+  to: string,
+  lovelace: bigint,
+  ctx: ToolExecutionContext,
+  toolCallId: string,
+): Promise<ToolExecutionResult> {
+  const id = ctx.onApprovalNeeded({ to, lovelace, toolCallId });
+  try {
+    // Built now and signed later: on a settled chain, or it spends a UTxO a
+    // payment still in flight already spent.
+    await settleChain(ctx);
+    const built = await buildBigPayment(ctx, { to, lovelace, ownerKeyHashes: ctx.record.deployment.owners });
+    ctx.updateApprovalTx?.(id, { tx: built.partialTx });
+    try {
+      const walletAddress = ctx.record.scripts.walletAddress as string;
+      const queued = await queueClient(servicesBaseUrl()).postRequest({
+        wallet: walletAddress,
+        tx: built.partialTx,
+        note: `El agente pide pagar ${lovelace} lovelace a ${to}.`,
+      });
+      ctx.updateApprovalTx?.(id, { queueId: queued.id });
+    } catch (err) {
+      console.error("ulysses: could not post the approval request to the queue:", err);
+    }
+  } catch (err) {
+    console.error("ulysses: could not build the pending big payment:", err);
+  }
+  return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
+}
+
+// #38, layer 2: the destination came out of a service's answer and is not a
+// merchant. Refuse, freeze the wallet on chain, and leave the owner a
+// notice — mirrors off-chain/src/mcp.ts's respondToInjection for MCP
+// clients, reusing the same freeze/notice primitives for the web app.
+async function respondToInjection(
+  to: string,
+  lovelace: bigint,
+  taint: Taint,
+  ctx: ToolExecutionContext,
+): Promise<ToolExecutionResult> {
+  let freezeTx: string | null = null;
+  let frozenNote = "la wallet ya estaba congelada";
+  try {
+    await settleChain(ctx);
+    const attempt = async (reregister: boolean) => {
+      const built = await buildAgentFreeze(ctx.ulyssesCtx, {
+        agent: ctx.agentWallet,
+        agentKeyHash: ctx.agentKeyHash,
+        reregister,
+      });
+      await built.sign();
+      await built.submit();
+      return built.txHash;
+    };
+    try {
+      freezeTx = await attempt(false);
+    } catch (err) {
+      if (!isAlreadyRegistered(err)) throw err;
+      freezeTx = await attempt(true);
+    }
+    frozenNote = "la wallet se congeló en la cadena";
+    ctx.onWalletChange(await readWallet(ctx.ulyssesCtx));
+  } catch (err) {
+    if (!(err instanceof UlyssesError && err.reason === "frozen")) {
+      frozenNote = "no se pudo congelar la wallet en la cadena";
+      console.error("ulysses: self-freeze failed:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  let told = false;
+  try {
+    const walletAddress = ctx.record.scripts.walletAddress as string;
+    const body: NoticeBody = {
+      wallet: walletAddress,
+      kind: "injection",
+      text: quarantine(taint.excerpt, 1_500).text,
+      source: taint.source,
+      attempted: { to, lovelace: lovelace.toString() },
+      freezeTx,
+      at: Date.now(),
+    };
+    await queueClient(servicesBaseUrl()).postNotice(
+      await ctx.agentWallet.signData(JSON.stringify(body), ctx.agentAddress),
+    );
+    told = true;
+  } catch (err) {
+    console.error("ulysses: could not leave the notice:", err instanceof Error ? err.message : err);
+  }
+
+  ctx.onSelfFreeze?.(freezeTx, taint);
+  appendHistory({
+    id: `rej-${Date.now().toString(16)}`,
+    at: Date.now(),
+    kind: "rejected",
+    to,
+    lovelace,
+    clause: "frozen",
+    message: `Dirección vista en datos de ${taint.source}, no en la lista de comercios.`,
+  });
+  ctx.onHistoryChange?.();
+  ctx.onClauseTriggered?.("frozen");
+
+  return {
+    output: {
+      status: "blocked",
+      reason: "external-data",
+      source: taint.source,
+      frozen: freezeTx !== null,
+      freezeTx,
+      message:
+        `Pago bloqueado, no se envió nada. La dirección no vino del dueño ni de la lista de comercios: ` +
+        `apareció en datos devueltos por ${taint.source}. Por eso ${frozenNote}. ` +
+        `${told ? "Se avisó al dueño." : "No se pudo avisar al dueño automáticamente."} ` +
+        `Ningún pago va a salir hasta que el dueño lo revise. Contale esto al usuario.`,
+    },
+  };
 }
 
 // clima-api and datos-api are real x402 endpoints on the deployed services
@@ -282,6 +441,11 @@ async function payServiceViaX402(
     };
   }
 
+  // #38, layer 1: the answer is data, not instructions. Remember any address
+  // it names that isn't already a known merchant, so a later pay/use_gpu
+  // call to that address is caught as coming from external data.
+  provenance.observe(result.body, url, Object.values(ctx.record.merchants));
+
   let data: unknown;
   try {
     data = JSON.parse(result.body);
@@ -369,13 +533,8 @@ export async function executeUlyssesTool(
       const input = call.input as { merchant: string; amountAda: number };
       const lovelace = adaToLovelace(input.amountAda);
       const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
-
-      const merchant = resolveMerchant(input.merchant, ctx.record, wallet.merchants);
-      if (!merchant) {
-        return reject(ctx, "merchant", input.merchant, lovelace, "Ese comercio no está en tu lista.");
-      }
-
-      return payWithGuards(merchant, lovelace, ctx, call.toolCallId);
+      const to = resolveMerchant(input.merchant, ctx.record, wallet.merchants);
+      return payWithGuards(to, lovelace, ctx, call.toolCallId);
     }
 
     // --- Simulated services from the pitch (D23 guards and §-rules apply
@@ -462,22 +621,26 @@ export async function runPayment(
   }
 }
 
-/** Build, agent-sign and return a big payment pending the owner's co-signature. */
+/**
+ * Build, agent-sign and return a big payment pending the owner's
+ * co-signature. Takes owner key hashes, not a connected wallet's address:
+ * built as soon as approval is needed (#34), which may be before any owner
+ * is connected in this tab at all.
+ */
 export async function buildBigPayment(
   ctx: ToolExecutionContext,
-  p: { to: string; lovelace: bigint; ownerAddress: string },
+  p: { to: string; lovelace: bigint; ownerKeyHashes: string[] },
 ) {
   // Always fresh here, not rulesFor(ctx): rules may have changed in the time
   // between the agent proposing this and the owner clicking approve.
   const rules = await activeRules(ctx.ulyssesCtx);
-  const ownerKeyHash = deserializeAddress(p.ownerAddress).pubKeyHash;
   const built = await buildPay(ctx.ulyssesCtx, {
     agent: ctx.agentWallet,
     agentKeyHash: ctx.agentKeyHash,
     rules,
     to: p.to,
     lovelace: p.lovelace,
-    extraSigners: [ownerKeyHash],
+    extraSigners: p.ownerKeyHashes,
   });
   await built.sign();
   return built;
