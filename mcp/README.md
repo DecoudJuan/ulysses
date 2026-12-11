@@ -36,6 +36,17 @@ creates `~/.ulysses/agent.key` (the agent's recovery phrase, mode 600) and `~/.u
 agent's address. The owner registers that address as the wallet's agent in the Ulysses app. Send the agent address
 a few ADA for fees; keep it small, that key has no rules of its own.
 
+Or create a wallet of your own, owned by your Lace, and point the server at it in one go:
+
+```sh
+npx -y ulysses-wallet create --owner <your Lace addr_test1...> [--cap 20] [--approval 10|off] \
+  [--merchants "name=addr_test1...,name=addr_test1..."] [--deposit 20]
+```
+
+It prints a one-time payer address and how much tADA it needs (about 450, from the preprod faucet), waits for it,
+deploys the wallet, writes `~/.ulysses/wallets/<wallet>.json`, points `~/.ulysses/config.json` at it, returns what is
+left to your Lace and deletes the payer key. The web app at `/crear` builds the command for you.
+
 Then add the server to your client, with the version pinned:
 
 **Claude Desktop** (`claude_desktop_config.json`) and **Cursor** (`~/.cursor/mcp.json`):

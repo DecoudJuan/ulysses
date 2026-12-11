@@ -116,6 +116,48 @@ the request queue, the end-to-end tests, the frontend and the agent.
 
 The cardano-init gift card example was removed: Ulysses replaces it.
 
+## Create your own wallet
+
+Anyone with Lace on preprod and Node 22+ can have a Ulysses wallet of their
+own, owned by their Lace, with one pasted command:
+
+```bash
+npx -y ulysses-wallet create --owner <your Lace addr_test1...> --cap 20 --approval 10 --deposit 20 \
+  --merchants "clima-api=addr_test1...,datos=addr_test1..."
+```
+
+The web app builds that command for you at `/crear` (connect Lace, pick the
+rules, copy). What it does:
+
+1. Creates a one-time payer key (`~/.ulysses/payer.key`, mode 600), prints its
+   address and how much tADA it needs (about 450: most of it stays locked in the
+   wallet's reference scripts), and waits until it arrives from the
+   [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
+2. Deploys the wallet (about 17 transactions, each printed as it is sent).
+   Owners are the payer key and your Lace, one signature enough; the payer key
+   is an owner only to sign the creation.
+3. Writes the record to `~/.ulysses/wallets/<wallet>.json`, creates the agent
+   key if missing and points `~/.ulysses/config.json` at the new wallet, so
+   `npx ulysses-wallet` (the MCP server) pays from it.
+4. Sends what is left to your Lace (5 tADA to the agent for fees) and deletes
+   the payer key: from then on your Lace is the only owner anyone holds a key
+   for.
+5. Registers the record (public data) with the services Worker
+   (`POST /registry`). In the web app, connecting that Lace lists your wallets;
+   `/w/<wallet address>` opens one. The app never trusts the registry: it
+   recomputes the wallet address from the record, and checks on chain that the
+   wallet NFT is there and that the factory limits list your key as an owner.
+
+Defaults: cap 20 tADA per day (menu 5, 10, 20, 40, 80), your signature above
+10 tADA (5, 10, 20, 50 or `off`), 20 tADA starting budget, no merchant list
+(the agent may pay any address within the cap; add a list from the web app
+later). Chain data comes from Koios, or set `DEMETER_API_KEY`,
+`BLOCKFROST_PROJECT_ID` or `KOIOS_API_KEY`.
+
+Known limit: the agent-key rotation authority of a created wallet is the
+deleted payer key, so the agent key cannot be rotated; close the wallet (the
+funds go to your Lace) and create a new one instead.
+
 ## Quick start
 
 ```bash
