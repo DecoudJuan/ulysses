@@ -2568,3 +2568,62 @@ html[data-backdrop="cuarzo"] .visitor-note {
     max-width: 88%;
   }
 }
+
+/* Settings modal tabs */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 4px 0 2px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.3);
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+.settings-tab {
+  flex: 1;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: rgb(244 239 232 / 0.65);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.settings-tab:hover {
+  color: var(--color-ink);
+}
+.settings-tab.is-on {
+  background: rgb(77 124 255 / 0.22);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(122 155 255 / 0.45);
+}
+.settings-tab.is-danger.is-on {
+  background: rgb(255 90 79 / 0.18);
+  box-shadow: inset 0 0 0 1px rgb(255 120 110 / 0.45);
+}
+.modal .modal-body[role="tabpanel"] {
+  min-height: 360px;
+}
+.modal .modal-body[role="tabpanel"] section.is-focus {
+  box-shadow: none;
+}
+@media (max-width: 640px) {
+  .settings-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .settings-tab {
+    flex: 0 0 auto;
+    padding: 0 12px;
+  }
+}
+.modal .modal-body[role="tabpanel"] {
+  display: flex;
+  flex-direction: column;
+}
+.modal .modal-body[role="tabpanel"] > .modal-foot {
+  margin-top: auto;
+}

@@ -20,24 +20,46 @@ import {
   withoutMerchant,
   withPaymentCap,
 } from "../ulysses/rules";
-import { validateMerchantAddress, validateDisplayName, escapeForDisplay } from "../lib/address";
+import {
+  validateMerchantAddress,
+  validateDisplayName,
+  escapeForDisplay,
+} from "../lib/address";
 import { getMerchantMeta, setMerchantMeta } from "../lib/merchantMeta";
 import { shortAddress } from "../lib/format";
 import type { EditSection } from "./ContractCard";
 import { CloseWalletControl } from "./CloseWalletControl";
 
-
 /** Approval thresholds the factory menu allows (the contract refuses any other). */
 function approvalMenu(record: DeploymentRecord): number[] {
-  return [...(record.deployment.bigPaymentMenuAda ?? DEFAULT_BIG_PAYMENT_MENU_ADA)].sort((a, b) => a - b);
+  return [
+    ...(record.deployment.bigPaymentMenuAda ?? DEFAULT_BIG_PAYMENT_MENU_ADA),
+  ].sort((a, b) => a - b);
 }
 
 /** Per-payment caps the factory menu allows. */
 function paymentCapMenu(record: DeploymentRecord): number[] {
-  return [...(record.deployment.paymentCapMenuAda ?? DEFAULT_PAYMENT_CAP_MENU_ADA)].sort((a, b) => a - b);
+  return [
+    ...(record.deployment.paymentCapMenuAda ?? DEFAULT_PAYMENT_CAP_MENU_ADA),
+  ].sort((a, b) => a - b);
 }
 
 const toAda = (lovelace: bigint) => Number(lovelace / 1_000_000n);
+
+type SettingsTab = "topes" | "comercios" | "porComercio" | "wallet";
+const TAB_OF: Record<EditSection, SettingsTab> = {
+  cap: "topes",
+  paymentCap: "topes",
+  approval: "topes",
+  merchants: "comercios",
+  merchantCaps: "porComercio",
+};
+const TABS: { id: SettingsTab; label: string }[] = [
+  { id: "topes", label: "Topes" },
+  { id: "comercios", label: "Comercios" },
+  { id: "porComercio", label: "Tope por comercio" },
+  { id: "wallet", label: "Wallet" },
+];
 
 export function SettingsModal({
   ulyssesCtx,
@@ -63,11 +85,20 @@ export function SettingsModal({
   const [currentRules, setCurrentRules] = useState<Rule[] | null>(null);
   const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
   // undefined = unchanged; null = drop the clause; a number = new threshold.
-  const [pendingApproval, setPendingApproval] = useState<number | null | undefined>(undefined);
-  const [pendingPaymentCap, setPendingPaymentCap] = useState<number | null | undefined>(undefined);
+  const [pendingApproval, setPendingApproval] = useState<
+    number | null | undefined
+  >(undefined);
+  const [pendingPaymentCap, setPendingPaymentCap] = useState<
+    number | null | undefined
+  >(undefined);
   // null = unchanged; otherwise whole tADA per merchant address, "" = no cap.
-  const [pendingMerchantCaps, setPendingMerchantCaps] = useState<Record<string, string> | null>(null);
-  const [pendingMerchants, setPendingMerchants] = useState<{ address: string; name: string }[]>([]);
+  const [pendingMerchantCaps, setPendingMerchantCaps] = useState<Record<
+    string,
+    string
+  > | null>(null);
+  const [pendingMerchants, setPendingMerchants] = useState<
+    { address: string; name: string }[]
+  >([]);
   const [removedMerchants, setRemovedMerchants] = useState<string[]>([]);
   const [addrDraft, setAddrDraft] = useState("");
   const [nameDraft, setNameDraft] = useState("");
@@ -76,28 +107,40 @@ export function SettingsModal({
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [tab, setTab] = useState<SettingsTab>(TAB_OF[focus]);
 
   useEffect(() => {
     activeRules(ulyssesCtx)
       .then(setCurrentRules)
-      .catch((err) => setLoadError(err instanceof Error ? err.message : "No se pudieron leer las reglas activas."));
+      .catch((err) =>
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "No se pudieron leer las reglas activas.",
+        ),
+      );
   }, [ulyssesCtx]);
 
-  useEffect(() => {
-    document.getElementById(`settings-${focus}`)?.scrollIntoView({ block: "nearest" });
-  }, [focus, currentRules]);
+  useEffect(() => setTab(TAB_OF[focus]), [focus]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !signing && onClose();
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && !signing && onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose, signing]);
 
   if (!wallet) return null;
 
-  const currentCapAda = wallet.cap ? Number(wallet.cap.lovelace / 1_000_000n) : null;
-  const currentApproval = wallet.bigPaymentThreshold !== null ? Number(wallet.bigPaymentThreshold / 1_000_000n) : null;
-  const currentPaymentCap = wallet.paymentCap !== null ? toAda(wallet.paymentCap) : null;
+  const currentCapAda = wallet.cap
+    ? Number(wallet.cap.lovelace / 1_000_000n)
+    : null;
+  const currentApproval =
+    wallet.bigPaymentThreshold !== null
+      ? Number(wallet.bigPaymentThreshold / 1_000_000n)
+      : null;
+  const currentPaymentCap =
+    wallet.paymentCap !== null ? toAda(wallet.paymentCap) : null;
   const currentMerchantCaps: Record<string, string> = Object.fromEntries(
     wallet.merchants.map((m) => {
       const c = wallet.merchantCaps.find((x) => x.merchant === m);
@@ -107,10 +150,19 @@ export function SettingsModal({
   const ceilingAda = Math.max(...record.deployment.capMenuAda);
   const merchantCapsDraft = pendingMerchantCaps ?? currentMerchantCaps;
   const merchantCapsInvalid = Object.values(merchantCapsDraft).some(
-    (v) => v !== "" && !(Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= ceilingAda),
+    (v) =>
+      v !== "" &&
+      !(
+        Number.isInteger(Number(v)) &&
+        Number(v) >= 1 &&
+        Number(v) <= ceilingAda
+      ),
   );
   const merchantCapsChanged =
-    pendingMerchantCaps !== null && wallet.merchants.some((m) => (pendingMerchantCaps[m] ?? "") !== currentMerchantCaps[m]);
+    pendingMerchantCaps !== null &&
+    wallet.merchants.some(
+      (m) => (pendingMerchantCaps[m] ?? "") !== currentMerchantCaps[m],
+    );
   const hasPending =
     pendingCapAda !== null ||
     pendingApproval !== undefined ||
@@ -121,8 +173,14 @@ export function SettingsModal({
 
   function addMerchant() {
     const result = validateMerchantAddress(addrDraft, {
-      excludedAddresses: [record.scripts.walletAddress as string, record.roles.recoveryAddress ?? ""],
-      existingMerchants: [...(wallet?.merchants ?? []), ...pendingMerchants.map((m) => m.address)],
+      excludedAddresses: [
+        record.scripts.walletAddress as string,
+        record.roles.recoveryAddress ?? "",
+      ],
+      existingMerchants: [
+        ...(wallet?.merchants ?? []),
+        ...pendingMerchants.map((m) => m.address),
+      ],
     });
     if (!result.ok) {
       setAddrError(result.reason);
@@ -133,14 +191,21 @@ export function SettingsModal({
       setAddrError(nameResult.reason);
       return;
     }
-    setPendingMerchants((prev) => [...prev, { address: result.normalized, name: nameResult.normalized }]);
+    setPendingMerchants((prev) => [
+      ...prev,
+      { address: result.normalized, name: nameResult.normalized },
+    ]);
     setAddrDraft("");
     setNameDraft("");
     setAddrError(null);
   }
 
   function toggleRemove(address: string) {
-    setRemovedMerchants((prev) => (prev.includes(address) ? prev.filter((a) => a !== address) : [...prev, address]));
+    setRemovedMerchants((prev) =>
+      prev.includes(address)
+        ? prev.filter((a) => a !== address)
+        : [...prev, address],
+    );
   }
 
   async function confirmAndSign() {
@@ -150,30 +215,43 @@ export function SettingsModal({
     try {
       let to = currentRules;
       if (pendingCapAda !== null) to = withCap(to, pendingCapAda);
-      if (pendingApproval !== undefined) to = withApprovalThreshold(to, pendingApproval);
-      if (pendingPaymentCap !== undefined) to = withPaymentCap(to, pendingPaymentCap);
+      if (pendingApproval !== undefined)
+        to = withApprovalThreshold(to, pendingApproval);
+      if (pendingPaymentCap !== undefined)
+        to = withPaymentCap(to, pendingPaymentCap);
       if (merchantCapsChanged && pendingMerchantCaps)
         to = withMerchantCaps(
           to,
           wallet!.merchants.flatMap((m) =>
-            pendingMerchantCaps[m] ? [{ merchant: m, ada: Number(pendingMerchantCaps[m]) }] : [],
+            pendingMerchantCaps[m]
+              ? [{ merchant: m, ada: Number(pendingMerchantCaps[m]) }]
+              : [],
           ),
         );
       for (const m of removedMerchants) to = withoutMerchant(to, m);
       for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
 
       // Retries once with a re-registration if a rule credential was registered beforehand.
-      await sendUpdateRules(ulyssesCtx, { owner: laceWallet, ownerKeyHash, from: currentRules, to }, async (built) => {
-        await built.sign();
-        await built.submit();
-      });
+      await sendUpdateRules(
+        ulyssesCtx,
+        { owner: laceWallet, ownerKeyHash, from: currentRules, to },
+        async (built) => {
+          await built.sign();
+          await built.submit();
+        },
+      );
 
-      for (const m of pendingMerchants) setMerchantMeta(m.address, { name: m.name, category: "otro" });
+      for (const m of pendingMerchants)
+        setMerchantMeta(m.address, { name: m.name, category: "otro" });
       onWalletChange(await readWallet(ulyssesCtx, to));
       onClose();
     } catch (err) {
       setSignError(
-        err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "No se pudo firmar con Lace.",
+        err instanceof UlyssesError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "No se pudo firmar con Lace.",
       );
     } finally {
       setSigning(false);
@@ -181,7 +259,10 @@ export function SettingsModal({
   }
 
   const changes: string[] = [];
-  if (pendingCapAda !== null) changes.push(`§1 Tope: de ${currentCapAda ?? "sin tope"} a ${pendingCapAda} tADA por período`);
+  if (pendingCapAda !== null)
+    changes.push(
+      `§1 Tope: de ${currentCapAda ?? "sin tope"} a ${pendingCapAda} tADA por período`,
+    );
   if (pendingApproval !== undefined)
     changes.push(
       pendingApproval === null
@@ -190,7 +271,9 @@ export function SettingsModal({
     );
   if (pendingPaymentCap !== undefined)
     changes.push(
-      pendingPaymentCap === null ? "§8 Quitar el tope por pago" : `§8 Ningún pago de más de ${pendingPaymentCap} tADA`,
+      pendingPaymentCap === null
+        ? "§8 Quitar el tope por pago"
+        : `§8 Ningún pago de más de ${pendingPaymentCap} tADA`,
     );
   if (merchantCapsChanged && pendingMerchantCaps)
     for (const m of wallet.merchants)
@@ -198,18 +281,36 @@ export function SettingsModal({
         changes.push(
           `§9 ${getMerchantMeta(m)?.name ?? shortAddress(m)}: ${pendingMerchantCaps[m] ? `hasta ${pendingMerchantCaps[m]} tADA por período` : "sin tope propio"}`,
         );
-  for (const m of removedMerchants) changes.push(`§2 Quitar ${getMerchantMeta(m)?.name ?? shortAddress(m)}`);
-  for (const m of pendingMerchants) changes.push(`§2 Agregar ${escapeForDisplay(m.name)} (${shortAddress(m.address)})`);
+  for (const m of removedMerchants)
+    changes.push(`§2 Quitar ${getMerchantMeta(m)?.name ?? shortAddress(m)}`);
+  for (const m of pendingMerchants)
+    changes.push(
+      `§2 Agregar ${escapeForDisplay(m.name)} (${shortAddress(m.address)})`,
+    );
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !signing && onClose()}>
-      <div className="modal glass in" role="dialog" aria-modal="true" aria-label="Ajustes del contrato">
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && !signing && onClose()}
+    >
+      <div
+        className="modal glass in"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ajustes del contrato"
+      >
         <header className="modal-header">
           <div>
             <h2>Ajustes del contrato</h2>
-            <span className="modal-sub">Cada cambio se firma con tu Lace y queda en la cadena.</span>
+            <span className="modal-sub">
+              Cada cambio se firma con tu Lace y queda en la cadena.
+            </span>
           </div>
-          <button className="btn btn-small" onClick={onClose} disabled={signing}>
+          <button
+            className="btn btn-small"
+            onClick={onClose}
+            disabled={signing}
+          >
             Cerrar
           </button>
         </header>
@@ -217,164 +318,315 @@ export function SettingsModal({
         {loadError && <p className="notice notice-error">{loadError}</p>}
 
         {!reviewing && currentRules && (
-          <div className="modal-body">
-            <section id="settings-cap" className={focus === "cap" ? "is-focus" : undefined}>
-              <h3>§1 Tope por período (una hora)</h3>
-              <p className="setting-help">Lo máximo que el agente puede gastar por período. El techo de fábrica no se puede pasar.</p>
-              <div className="choice-grid">
-                {record.deployment.capMenuAda.map((ada) => {
-                  const selected = (pendingCapAda ?? currentCapAda) === ada;
-                  const tag =
-                    currentCapAda === null || ada === currentCapAda ? "actual" : ada > currentCapAda ? "afloja" : "endurece";
-                  return (
-                    <button
-                      key={ada}
-                      role="radio"
-                      aria-checked={selected}
-                      className={`choice${selected ? " is-selected" : ""}`}
-                      onClick={() => setPendingCapAda(ada === currentCapAda ? null : ada)}
-                    >
-                      <span className="choice-value num">{ada}</span>
-                      <span className={`choice-tag tag-${tag}`}>{tag}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+          <div
+            className="settings-tabs"
+            role="tablist"
+            aria-label="Secciones del contrato"
+          >
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                className={`settings-tab${tab === t.id ? " is-on" : ""}${t.id === "wallet" ? " is-danger" : ""}`}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-            <section id="settings-paymentCap" className={focus === "paymentCap" ? "is-focus" : undefined}>
-              <h3>§8 Tope por pago</h3>
-              <p className="setting-help">Ningún pago solo puede mover más que esto, aunque quede tope en el período.</p>
-              <div className="choice-grid">
-                {[...paymentCapMenu(record).map((a) => a as number | null), null].map((ada) => {
-                  const effective = pendingPaymentCap !== undefined ? pendingPaymentCap : currentPaymentCap;
-                  const selected = effective === ada;
-                  return (
-                    <button
-                      key={ada ?? "none"}
-                      role="radio"
-                      aria-checked={selected}
-                      className={`choice${selected ? " is-selected" : ""}`}
-                      onClick={() => setPendingPaymentCap(ada === currentPaymentCap ? undefined : ada)}
-                    >
-                      <span className="choice-value num">{ada === null ? "Sin" : ada}</span>
-                      <span className="choice-tag">{ada === currentPaymentCap ? "actual" : ada === null ? "sin tope" : "tADA"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+        {!reviewing && currentRules && (
+          <div className="modal-body" role="tabpanel">
+            {tab === "topes" && (
+              <>
+                <section
+                  id="settings-cap"
+                  className={focus === "cap" ? "is-focus" : undefined}
+                >
+                  <h3>§1 Tope por período (una hora)</h3>
+                  <p className="setting-help">
+                    Lo máximo que el agente puede gastar por período. El techo
+                    de fábrica no se puede pasar.
+                  </p>
+                  <div className="choice-grid">
+                    {record.deployment.capMenuAda.map((ada) => {
+                      const selected = (pendingCapAda ?? currentCapAda) === ada;
+                      const tag =
+                        currentCapAda === null || ada === currentCapAda
+                          ? "actual"
+                          : ada > currentCapAda
+                            ? "afloja"
+                            : "endurece";
+                      return (
+                        <button
+                          key={ada}
+                          role="radio"
+                          aria-checked={selected}
+                          className={`choice${selected ? " is-selected" : ""}`}
+                          onClick={() =>
+                            setPendingCapAda(ada === currentCapAda ? null : ada)
+                          }
+                        >
+                          <span className="choice-value num">{ada}</span>
+                          <span className={`choice-tag tag-${tag}`}>{tag}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
 
-            <section id="settings-approval" className={focus === "approval" ? "is-focus" : undefined}>
-              <h3>§5 Pagos grandes con tu firma</h3>
-              <p className="setting-help">Un pago de más de este monto espera que lo apruebes con Lace.</p>
-              <div className="choice-grid">
-                {[...approvalMenu(record).map((a) => a as number | null), null].map((ada) => {
-                  const effective = pendingApproval !== undefined ? pendingApproval : currentApproval;
-                  const selected = effective === ada;
-                  return (
-                    <button
-                      key={ada ?? "none"}
-                      role="radio"
-                      aria-checked={selected}
-                      className={`choice${selected ? " is-selected" : ""}`}
-                      onClick={() => setPendingApproval(ada === currentApproval ? undefined : ada)}
-                    >
-                      <span className="choice-value num">{ada === null ? "Sin" : `> ${ada}`}</span>
-                      <span className="choice-tag">{ada === currentApproval ? "actual" : ada === null ? "sin aprobación" : "tADA"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+                <section
+                  id="settings-paymentCap"
+                  className={focus === "paymentCap" ? "is-focus" : undefined}
+                >
+                  <h3>§8 Tope por pago</h3>
+                  <p className="setting-help">
+                    Ningún pago solo puede mover más que esto, aunque quede tope
+                    en el período.
+                  </p>
+                  <div className="choice-grid">
+                    {[
+                      ...paymentCapMenu(record).map((a) => a as number | null),
+                      null,
+                    ].map((ada) => {
+                      const effective =
+                        pendingPaymentCap !== undefined
+                          ? pendingPaymentCap
+                          : currentPaymentCap;
+                      const selected = effective === ada;
+                      return (
+                        <button
+                          key={ada ?? "none"}
+                          role="radio"
+                          aria-checked={selected}
+                          className={`choice${selected ? " is-selected" : ""}`}
+                          onClick={() =>
+                            setPendingPaymentCap(
+                              ada === currentPaymentCap ? undefined : ada,
+                            )
+                          }
+                        >
+                          <span className="choice-value num">
+                            {ada === null ? "Sin" : ada}
+                          </span>
+                          <span className="choice-tag">
+                            {ada === currentPaymentCap
+                              ? "actual"
+                              : ada === null
+                                ? "sin tope"
+                                : "tADA"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
 
-            <section id="settings-merchants" className={focus === "merchants" ? "is-focus" : undefined}>
-              <h3>§2 Comercios permitidos</h3>
-              <ul className="merchant-list">
-                {wallet.merchants.map((m) => {
-                  const removing = removedMerchants.includes(m);
-                  return (
-                    <li key={m} className={`merchant-item${removing ? " is-removing" : ""}`}>
-                      <span className="merchant-name">{getMerchantMeta(m)?.name ?? "Comercio"}</span>
-                      <span className="merchant-addr" title={m}>
-                        {shortAddress(m)}
+                <section
+                  id="settings-approval"
+                  className={focus === "approval" ? "is-focus" : undefined}
+                >
+                  <h3>§5 Pagos grandes con tu firma</h3>
+                  <p className="setting-help">
+                    Un pago de más de este monto espera que lo apruebes con
+                    Lace.
+                  </p>
+                  <div className="choice-grid">
+                    {[
+                      ...approvalMenu(record).map((a) => a as number | null),
+                      null,
+                    ].map((ada) => {
+                      const effective =
+                        pendingApproval !== undefined
+                          ? pendingApproval
+                          : currentApproval;
+                      const selected = effective === ada;
+                      return (
+                        <button
+                          key={ada ?? "none"}
+                          role="radio"
+                          aria-checked={selected}
+                          className={`choice${selected ? " is-selected" : ""}`}
+                          onClick={() =>
+                            setPendingApproval(
+                              ada === currentApproval ? undefined : ada,
+                            )
+                          }
+                        >
+                          <span className="choice-value num">
+                            {ada === null ? "Sin" : `> ${ada}`}
+                          </span>
+                          <span className="choice-tag">
+                            {ada === currentApproval
+                              ? "actual"
+                              : ada === null
+                                ? "sin aprobación"
+                                : "tADA"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              </>
+            )}
+            {tab === "comercios" && (
+              <section
+                id="settings-merchants"
+                className={focus === "merchants" ? "is-focus" : undefined}
+              >
+                <h3>§2 Comercios permitidos</h3>
+                <ul className="merchant-list">
+                  {wallet.merchants.map((m) => {
+                    const removing = removedMerchants.includes(m);
+                    return (
+                      <li
+                        key={m}
+                        className={`merchant-item${removing ? " is-removing" : ""}`}
+                      >
+                        <span className="merchant-name">
+                          {getMerchantMeta(m)?.name ?? "Comercio"}
+                        </span>
+                        <span className="merchant-addr" title={m}>
+                          {shortAddress(m)}
+                        </span>
+                        <button
+                          className="btn-ghost"
+                          onClick={() => toggleRemove(m)}
+                        >
+                          {removing ? "Dejar" : "Quitar"}
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {pendingMerchants.map((m) => (
+                    <li
+                      key={m.address}
+                      className="merchant-item merchant-pending"
+                    >
+                      <span className="merchant-name">
+                        {escapeForDisplay(m.name) || "Comercio nuevo"}
                       </span>
-                      <button className="btn-ghost" onClick={() => toggleRemove(m)}>
-                        {removing ? "Dejar" : "Quitar"}
+                      <span className="merchant-addr" title={m.address}>
+                        {shortAddress(m.address)}
+                      </span>
+                      <button
+                        className="btn-ghost"
+                        onClick={() =>
+                          setPendingMerchants((p) =>
+                            p.filter((x) => x.address !== m.address),
+                          )
+                        }
+                      >
+                        Deshacer
                       </button>
                     </li>
-                  );
-                })}
-                {pendingMerchants.map((m) => (
-                  <li key={m.address} className="merchant-item merchant-pending">
-                    <span className="merchant-name">{escapeForDisplay(m.name) || "Comercio nuevo"}</span>
-                    <span className="merchant-addr" title={m.address}>
-                      {shortAddress(m.address)}
-                    </span>
-                    <button className="btn-ghost" onClick={() => setPendingMerchants((p) => p.filter((x) => x.address !== m.address))}>
-                      Deshacer
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="add-merchant-form">
-                <input type="text" placeholder="Dirección addr_test1…" aria-label="Dirección del comercio" value={addrDraft} onChange={(e) => setAddrDraft(e.target.value)} />
-                <input type="text" placeholder="Nombre" aria-label="Nombre del comercio" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
-                <button className="btn btn-small" onClick={addMerchant} disabled={!addrDraft.trim()}>
-                  Agregar
-                </button>
-              </div>
-              {addrError && <p className="notice notice-error small">{addrError}</p>}
-            </section>
-
-            <section id="settings-merchantCaps" className={focus === "merchantCaps" ? "is-focus" : undefined}>
-              <h3>§9 Tope por comercio</h3>
-              <p className="setting-help">
-                Lo máximo que cada comercio puede cobrar por período, en tADA enteros (hasta {ceilingAda}). Vacío: sin tope propio,
-                sólo el general.
-              </p>
-              <ul className="merchant-list">
-                {wallet.merchants.map((m) => (
-                  <li key={m} className="merchant-item merchant-cap-row">
-                    <label className="merchant-name" htmlFor={`mcap-${m}`}>
-                      {getMerchantMeta(m)?.name ?? shortAddress(m)}
-                    </label>
-                    <input
-                      id={`mcap-${m}`}
-                      className="num"
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={ceilingAda}
-                      step={1}
-                      placeholder="sin tope"
-                      value={merchantCapsDraft[m] ?? ""}
-                      onChange={(e) => setPendingMerchantCaps({ ...merchantCapsDraft, [m]: e.target.value.trim() })}
-                    />
-                    <span className="merchant-addr">tADA</span>
-                  </li>
-                ))}
-              </ul>
-              {merchantCapsInvalid && (
-                <p className="notice notice-error small">Cada tope tiene que ser un número entero entre 1 y {ceilingAda}.</p>
-              )}
-            </section>
-
-            <section className="danger-zone">
-              <h3>Cerrar la wallet</h3>
-              <p className="setting-help">
-                Manda todo el saldo a la dirección de recuperación que se fijó al crear la wallet. No se puede deshacer.
-              </p>
-              {laceWallet ? (
-                <CloseWalletControl onClose={onCloseWallet} />
-              ) : (
-                <p className="setting-help">Conectá Lace como dueño para poder cerrarla.</p>
-              )}
-            </section>
+                  ))}
+                </ul>
+                <div className="add-merchant-form">
+                  <input
+                    type="text"
+                    placeholder="Dirección addr_test1…"
+                    aria-label="Dirección del comercio"
+                    value={addrDraft}
+                    onChange={(e) => setAddrDraft(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nombre"
+                    aria-label="Nombre del comercio"
+                    value={nameDraft}
+                    onChange={(e) => setNameDraft(e.target.value)}
+                  />
+                  <button
+                    className="btn btn-small"
+                    onClick={addMerchant}
+                    disabled={!addrDraft.trim()}
+                  >
+                    Agregar
+                  </button>
+                </div>
+                {addrError && (
+                  <p className="notice notice-error small">{addrError}</p>
+                )}
+              </section>
+            )}
+            {tab === "porComercio" && (
+              <section
+                id="settings-merchantCaps"
+                className={focus === "merchantCaps" ? "is-focus" : undefined}
+              >
+                <h3>§9 Tope por comercio</h3>
+                <p className="setting-help">
+                  Lo máximo que cada comercio puede cobrar por período, en tADA
+                  enteros (hasta {ceilingAda}). Vacío: sin tope propio, sólo el
+                  general.
+                </p>
+                <ul className="merchant-list">
+                  {wallet.merchants.map((m) => (
+                    <li key={m} className="merchant-item merchant-cap-row">
+                      <label className="merchant-name" htmlFor={`mcap-${m}`}>
+                        {getMerchantMeta(m)?.name ?? shortAddress(m)}
+                      </label>
+                      <input
+                        id={`mcap-${m}`}
+                        className="num"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={ceilingAda}
+                        step={1}
+                        placeholder="sin tope"
+                        value={merchantCapsDraft[m] ?? ""}
+                        onChange={(e) =>
+                          setPendingMerchantCaps({
+                            ...merchantCapsDraft,
+                            [m]: e.target.value.trim(),
+                          })
+                        }
+                      />
+                      <span className="merchant-addr">tADA</span>
+                    </li>
+                  ))}
+                </ul>
+                {merchantCapsInvalid && (
+                  <p className="notice notice-error small">
+                    Cada tope tiene que ser un número entero entre 1 y{" "}
+                    {ceilingAda}.
+                  </p>
+                )}
+              </section>
+            )}
+            {tab === "wallet" && (
+              <section className="danger-zone">
+                <h3>Cerrar la wallet</h3>
+                <p className="setting-help">
+                  Manda todo el saldo a la dirección de recuperación que se fijó
+                  al crear la wallet. No se puede deshacer.
+                </p>
+                {laceWallet ? (
+                  <CloseWalletControl onClose={onCloseWallet} />
+                ) : (
+                  <p className="setting-help">
+                    Conectá Lace como dueño para poder cerrarla.
+                  </p>
+                )}
+              </section>
+            )}
 
             <div className="modal-foot">
-              <span className="setting-help">{hasPending ? `${changes.length} cambio${changes.length === 1 ? "" : "s"} sin firmar` : "Sin cambios"}</span>
-              <button className="btn btn-primary" disabled={!hasPending || merchantCapsInvalid} onClick={() => setReviewing(true)}>
+              <span className="setting-help">
+                {hasPending
+                  ? `${changes.length} cambio${changes.length === 1 ? "" : "s"} sin firmar`
+                  : "Sin cambios"}
+              </span>
+              <button
+                className="btn btn-primary"
+                disabled={!hasPending || merchantCapsInvalid}
+                onClick={() => setReviewing(true)}
+              >
                 Revisar y firmar
               </button>
             </div>
@@ -389,19 +641,30 @@ export function SettingsModal({
                 <li key={c}>{c}</li>
               ))}
             </ul>
-            {!laceWallet && <p className="notice notice-warn">Conectá Lace como dueño para poder firmar este cambio.</p>}
+            {!laceWallet && (
+              <p className="notice notice-warn">
+                Conectá Lace como dueño para poder firmar este cambio.
+              </p>
+            )}
             {signError && <p className="notice notice-error">{signError}</p>}
             <div className="modal-foot">
-              <button className="btn" onClick={() => setReviewing(false)} disabled={signing}>
+              <button
+                className="btn"
+                onClick={() => setReviewing(false)}
+                disabled={signing}
+              >
                 Volver
               </button>
-              <button className="btn btn-primary" onClick={confirmAndSign} disabled={!laceWallet || signing}>
+              <button
+                className="btn btn-primary"
+                onClick={confirmAndSign}
+                disabled={!laceWallet || signing}
+              >
                 {signing ? "Firmando…" : "Firmar con Lace"}
               </button>
             </div>
           </div>
         )}
-
       </div>
     </div>
   );
