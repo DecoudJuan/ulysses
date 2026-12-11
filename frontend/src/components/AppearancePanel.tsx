@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Palette } from "lucide-react";
-import type { AgentLook, Backdrop, Prefs } from "../lib/prefs";
+import type { AgentLook, Backdrop, Prefs, Theme } from "../lib/prefs";
+
+const THEMES: { value: Theme; label: string }[] = [
+  { value: "claro", label: "Claro" },
+  { value: "oscuro", label: "Oscuro" },
+];
 
 const LOOKS: { value: AgentLook; label: string }[] = [
   { value: "puntos", label: "Pantalla de puntos" },
@@ -41,7 +46,7 @@ export function AppearancePanel({ prefs, onChange }: { prefs: Prefs; onChange: <
         onClick={() => setOpen((o) => !o)}
         aria-label="Apariencia"
         aria-expanded={open}
-        title="Apariencia: el agente y el fondo"
+        title="Apariencia: tema, agente y fondo"
       >
         <Palette size={18} strokeWidth={1.8} aria-hidden="true" />
       </button>
@@ -52,6 +57,20 @@ export function AppearancePanel({ prefs, onChange }: { prefs: Prefs; onChange: <
             <button className="btn-ghost" onClick={() => setOpen(false)}>
               Cerrar
             </button>
+          </div>
+          <span className="debug-group">Tema</span>
+          <div className="seg-toggle well" role="radiogroup" aria-label="Tema">
+            {THEMES.map((t) => (
+              <button
+                key={t.value}
+                role="radio"
+                aria-checked={prefs.theme === t.value}
+                className={prefs.theme === t.value ? "is-on" : ""}
+                onClick={() => onChange("theme", t.value)}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
           <span className="debug-group">El agente</span>
           <div className="seg-toggle well" role="radiogroup" aria-label="Cómo se ve el agente">

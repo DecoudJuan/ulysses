@@ -1,0 +1,272 @@
+/* ==========================================================================
+   Onboarding: a full-screen walkthrough over the app. A photo on the left
+   (40 %), on the right the step counter, the title and one or two lines,
+   and below a capture of that part of the app. Solid surface, no gradients.
+   ========================================================================== */
+
+/* Header: "Cómo funciona", a text pill beside the switch. */
+.app .help-btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-soft);
+  background: var(--color-well);
+  color: var(--color-ink);
+  font: 600 14px var(--font-ui);
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+.app .help-btn:hover {
+  border-color: var(--color-ink);
+}
+
+.app .onb {
+  --onb-bg: #fff;
+  --onb-frame: #eef0f2;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  grid-template-columns: 40% minmax(0, 1fr);
+  background: var(--onb-bg);
+  color: var(--color-ink-dim);
+  animation: onb-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+html[data-theme="oscuro"] .app .onb {
+  --onb-bg: #0e1014;
+  --onb-frame: #16191e;
+}
+
+/* ---------- Photo ---------- */
+.app .onb-photo {
+  position: relative;
+  overflow: hidden;
+  background: #0a1118;
+}
+.app .onb-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.03);
+  transition:
+    opacity 0.6s ease,
+    transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.app .onb-photo img.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Content ---------- */
+.app .onb-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 36px clamp(28px, 4.5vw, 72px) 32px;
+}
+.app .onb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.app .onb-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--color-ink-faint);
+}
+.app .onb-count .mono {
+  color: var(--color-ink);
+  font-size: 13px;
+}
+.app .onb-name {
+  font-weight: 600;
+  color: var(--color-ink-dim);
+}
+.app .onb-skip {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: 600 14px var(--font-ui);
+}
+
+.app .onb-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  animation: onb-next 0.38s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.app .onb-body.onb-back {
+  animation-name: onb-back;
+}
+.app .onb-text {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 62ch;
+}
+.app .onb-text h2 {
+  margin: 0;
+  font: 700 clamp(28px, 2.6vw, 40px) / 1.1 var(--font-ui);
+  letter-spacing: -0.03em;
+  color: var(--color-ink);
+  text-wrap: balance;
+}
+.app .onb-text p {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--color-ink-dim);
+  text-wrap: pretty;
+}
+
+/* The capture sits in a quiet frame; it never crops, it scales down. */
+.app .onb-shot {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: clamp(12px, 2vw, 24px);
+  border-radius: 20px;
+  background: var(--onb-frame);
+  border: 1px solid var(--color-line-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.app .onb-shot img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+/* ---------- Footer ---------- */
+.app .onb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.app .onb-progress {
+  flex: 0 1 280px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.app .onb-progress span {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-line);
+  transition: background-color 0.3s ease;
+}
+.app .onb-progress span.is-on {
+  background: var(--color-ink);
+}
+.app .onb-actions {
+  display: flex;
+  gap: 10px;
+}
+.app .onb-actions .btn {
+  min-width: 112px;
+  height: 46px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+.app .onb-actions .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@keyframes onb-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes onb-next {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes onb-back {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .onb,
+  .app .onb-body {
+    animation: none;
+  }
+  .app .onb-photo img {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* ---------- Phone: the photo becomes a short band on top ---------- */
+@media (max-width: 767px) {
+  .app .onb {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 120px minmax(0, 1fr);
+  }
+  .app .onb-main {
+    gap: 18px;
+    padding: 18px 20px 20px;
+  }
+  .app .onb-body {
+    gap: 18px;
+    overflow-y: auto;
+  }
+  .app .onb-text h2 {
+    font-size: 26px;
+  }
+  .app .onb-text p {
+    font-size: 15px;
+  }
+  .app .onb-shot {
+    flex: 0 0 auto;
+    padding: 10px;
+    border-radius: 16px;
+  }
+  .app .onb-shot img {
+    max-height: 46svh;
+  }
+  .app .onb-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .app .onb-progress {
+    flex: none;
+  }
+  .app .onb-actions .btn {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.app .help-btn .help-icon {
+  display: none;
+}
+/* Phone: the four header controls fit on one row with the help as an icon. */
+@media (max-width: 520px) {
+  .app .help-btn {
+    width: 44px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+  }
+  .app .help-btn .help-icon {
+    display: block;
+  }
+  .app .help-btn .help-label {
+    display: none;
+  }
+}

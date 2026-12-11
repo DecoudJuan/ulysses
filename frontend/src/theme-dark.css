@@ -1,0 +1,226 @@
+/* ==========================================================================
+   Theme "oscuro" (Apariencia > Tema). The same layout as the white cards,
+   with near-black translucent cards and light ink. Loaded after
+   theme-cards.css: tokens first, then the rules there that hardcode light
+   colours. Contrast measured on the card over the brightest backdrop
+   (card 82 % #0e1014 over white, ~#393b3e): ink 13:1, ink-dim 6.9:1,
+   faint 4.7:1, accent 5.3:1, green 6:1, red 5.6:1, amber 7.5:1.
+   ========================================================================== */
+
+html[data-theme="oscuro"] .app,
+html[data-theme="oscuro"] .app .contract-card,
+html[data-theme="oscuro"] .app .agent-card .agent,
+html[data-theme="oscuro"] .app .agent-card .tarjeta-wrap {
+  --color-ink: #f2f3f5;
+  --color-ink-dim: #c3c8d0;
+  --color-ink-faint: #a3a9b2;
+  --color-line: rgb(255 255 255 / 0.14);
+  --color-line-soft: rgb(255 255 255 / 0.09);
+  --color-well: rgb(255 255 255 / 0.05);
+  --color-surface: rgb(14 16 20 / 0.82);
+  --color-hover: rgb(255 255 255 / 0.07);
+
+  --color-accent: #9bb4ff;
+  --color-accent-solid: #f2f3f5;
+  --color-accent-bg: rgb(155 180 255 / 0.1);
+
+  --color-accepted: #4cc98a;
+  --color-accepted-ink: #74dba6;
+  --color-rejected: #f07b70;
+  --color-rejected-ink: #ff9d94;
+  --color-paused: #e0a53b;
+  --color-paused-ink: #f2c36b;
+
+  color-scheme: dark;
+}
+html[data-theme="oscuro"] .app {
+  color: var(--color-ink-dim);
+}
+
+/* ---------- Materials ---------- */
+:root[data-theme="oscuro"] .app .glass,
+:root[data-theme="oscuro"] .app .contract-card.glass {
+  background-color: rgb(14 16 20 / 0.82);
+}
+:root[data-theme="oscuro"] .app .history-panel.glass {
+  background-color: rgb(14 16 20 / 0.78);
+}
+:root[data-theme="oscuro"] .app .modal.glass {
+  background-color: #121418;
+}
+:root[data-theme="oscuro"] .app .pause-popover,
+:root[data-theme="oscuro"] .app .debug-panel,
+:root[data-theme="oscuro"] .app .dd-menu {
+  background: #16191e;
+  box-shadow: 0 24px 48px -20px rgb(0 0 0 / 0.7);
+}
+:root[data-theme="oscuro"] .app .visitor-note {
+  background: rgb(14 16 20 / 0.88);
+}
+
+/* ---------- Inverted solids: light on dark becomes dark on light ---------- */
+:root[data-theme="oscuro"] .app .btn-primary,
+:root[data-theme="oscuro"] .app .seg-action,
+:root[data-theme="oscuro"] .app .seg-toggle button.is-on,
+:root[data-theme="oscuro"] .app .pill-filter.is-on,
+:root[data-theme="oscuro"] .app .dd-menu li.is-sel {
+  background: #f2f3f5;
+  border-color: #f2f3f5;
+  color: #0d0f12;
+}
+:root[data-theme="oscuro"] .app .btn-primary:hover:not(:disabled),
+:root[data-theme="oscuro"] .app button.seg-action:hover {
+  background: #d9dce1;
+  border-color: #d9dce1;
+}
+:root[data-theme="oscuro"] .app .btn:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 0.28);
+}
+:root[data-theme="oscuro"] .app button.seg:hover,
+:root[data-theme="oscuro"] .app a.seg:hover,
+:root[data-theme="oscuro"] .app .btn-ghost:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+:root[data-theme="oscuro"] .app .pause-track[style*="77,124,255"],
+:root[data-theme="oscuro"] .app .pause-track[style*="77, 124, 255"] {
+  background: #4cc98a !important;
+}
+:root[data-theme="oscuro"] .app .pause-track {
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+/* ---------- Inputs ---------- */
+:root[data-theme="oscuro"] .app input,
+:root[data-theme="oscuro"] .app .chat-composer input {
+  background: rgb(255 255 255 / 0.05);
+}
+:root[data-theme="oscuro"] .app .history-search input {
+  background: transparent;
+}
+:root[data-theme="oscuro"] .app select.pill-filter option {
+  background: #16191e;
+  color: var(--color-ink);
+}
+
+/* ---------- Notices ---------- */
+:root[data-theme="oscuro"] .app .notice-warn {
+  border-color: rgb(224 165 59 / 0.45);
+  background: rgb(224 165 59 / 0.12);
+  color: var(--color-paused-ink);
+}
+:root[data-theme="oscuro"] .app .notice-error {
+  border-color: rgb(240 123 112 / 0.45);
+  background: rgb(240 123 112 / 0.12);
+  color: var(--color-rejected-ink);
+}
+
+/* ---------- Agent ---------- */
+:root[data-theme="oscuro"] .app .agent-card .agent-face.well {
+  background: #07080a;
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+:root[data-theme="oscuro"] .app .budget-bar,
+:root[data-theme="oscuro"] .app .agent-budget .budget-bar {
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* ---------- Contract ---------- */
+:root[data-theme="oscuro"] .app .contract-card .btn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.07);
+  border-color: rgb(255 255 255 / 0.28);
+}
+:root[data-theme="oscuro"] .app .contract-card .contract-line {
+  border-top-color: rgb(255 255 255 / 0.08);
+}
+:root[data-theme="oscuro"] .app .contract-card .contract-line:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+:root[data-theme="oscuro"] .app .contract-card .contract-n {
+  color: var(--color-accent);
+}
+:root[data-theme="oscuro"] .app .contract-hint {
+  border-top-color: rgb(255 255 255 / 0.1);
+}
+
+/* ---------- Conversation ---------- */
+:root[data-theme="oscuro"] .app .chat-panel .chat-message {
+  background: rgb(255 255 255 / 0.07);
+}
+:root[data-theme="oscuro"] .app .chat-panel .chat-message-user {
+  --color-ink: #0d0f12;
+  --color-ink-dim: #3f444c;
+  --color-ink-faint: #555b64;
+  --color-line: rgb(0 0 0 / 0.12);
+  color-scheme: light;
+  background: #e9ebef;
+  color: #0d0f12;
+}
+:root[data-theme="oscuro"] .app .chat-tool-output {
+  background: rgb(255 255 255 / 0.05);
+}
+:root[data-theme="oscuro"] .app .request-kicker {
+  color: var(--color-accent);
+}
+
+/* ---------- Settings ---------- */
+:root[data-theme="oscuro"] .app .modal-backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+:root[data-theme="oscuro"] .app .settings-tab.is-danger.is-on {
+  background: rgb(240 123 112 / 0.14);
+  color: var(--color-rejected-ink);
+  box-shadow: inset 0 0 0 1px rgb(240 123 112 / 0.45);
+}
+:root[data-theme="oscuro"] .app .modal-body section {
+  background: rgb(255 255 255 / 0.03);
+}
+:root[data-theme="oscuro"] .app .modal-body section.danger-zone {
+  border-color: rgb(240 123 112 / 0.4);
+  background: rgb(240 123 112 / 0.07);
+}
+:root[data-theme="oscuro"] .app .choice:hover {
+  border-color: rgb(255 255 255 / 0.3);
+}
+:root[data-theme="oscuro"] .app .merchant-pending {
+  border-color: rgb(224 165 59 / 0.6);
+}
+:root[data-theme="oscuro"] .app .review-note {
+  background: rgb(224 165 59 / 0.1);
+  border-color: rgb(224 165 59 / 0.35);
+}
+:root[data-theme="oscuro"] .app .clause-fixed {
+  color: var(--color-ink-dim);
+}
+:root[data-theme="oscuro"] .app .merchant-sub {
+  background: rgb(255 255 255 / 0.05);
+  border-color: var(--color-line-soft);
+}
+:root[data-theme="oscuro"] .app .merchant-sub-thumb {
+  background: rgb(255 255 255 / 0.14);
+  box-shadow: none;
+}
+:root[data-theme="oscuro"] .app .settings-as-page .modal-foot {
+  background: #121418;
+  border-top-color: rgb(255 255 255 / 0.1);
+}
+:root[data-theme="oscuro"] .app .modal.settings-modal .tab-pane::-webkit-scrollbar-track {
+  background: rgb(255 255 255 / 0.06);
+}
+:root[data-theme="oscuro"] .app .modal.settings-modal .tab-pane::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.28);
+  border-color: transparent;
+  background-clip: padding-box;
+}
+
+/* ---------- Approval gates ---------- */
+:root[data-theme="oscuro"] .app .gate {
+  background: rgb(255 255 255 / 0.03);
+}
+:root[data-theme="oscuro"] .app .gate-hit {
+  background: rgb(240 123 112 / 0.1);
+  border-color: rgb(240 123 112 / 0.45);
+}
+:root[data-theme="oscuro"] .app .gate-hit .gate-n,
+:root[data-theme="oscuro"] .app .gate-hit .gate-title {
+  color: var(--color-rejected-ink);
+}
