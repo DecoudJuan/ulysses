@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { BrowserWallet } from "@meshsdk/core";
 import {
   activeRules,
-  buildUpdateRules,
+  sendUpdateRules,
   DEFAULT_BIG_PAYMENT_MENU_ADA,
   DEFAULT_PAYMENT_CAP_MENU_ADA,
   UlyssesError,
@@ -164,9 +164,11 @@ export function SettingsModal({
       for (const m of removedMerchants) to = withoutMerchant(to, m);
       for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
 
-      const built = await buildUpdateRules(ulyssesCtx, { owner: laceWallet, ownerKeyHash, from: currentRules, to });
-      await built.sign();
-      await built.submit();
+      // Retries once with a re-registration if a rule credential was registered beforehand.
+      await sendUpdateRules(ulyssesCtx, { owner: laceWallet, ownerKeyHash, from: currentRules, to }, async (built) => {
+        await built.sign();
+        await built.submit();
+      });
 
       for (const m of pendingMerchants) setMerchantMeta(m.address, { name: m.name, category: "otro" });
       onWalletChange(await readWallet(ulyssesCtx, to));

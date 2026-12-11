@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { deserializeAddress } from "@meshsdk/core";
-import { buildClose, buildUpdateRules, UlyssesError, activeRules, readWallet, type UlyssesFailure, type WalletState } from "ulysses-off-chain";
+import { buildClose, sendUpdateRules, UlyssesError, activeRules, readWallet, type UlyssesFailure, type WalletState } from "ulysses-off-chain";
 import "./App.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
@@ -158,14 +158,12 @@ function App() {
     try {
       const current = await activeRules(ulyssesCtx);
       const to = wallet?.frozen ? unfreezeRules(current) : freezeRules(current);
-      const built = await buildUpdateRules(ulyssesCtx, {
-        owner: laceState.wallet,
-        ownerKeyHash,
-        from: current,
-        to,
+      // sendUpdateRules retries once with a re-registration if someone
+      // registered one of the rule credentials beforehand.
+      await sendUpdateRules(ulyssesCtx, { owner: laceState.wallet, ownerKeyHash, from: current, to }, async (built) => {
+        await built.sign();
+        await built.submit();
       });
-      await built.sign();
-      await built.submit();
       await refreshWallet();
     } catch (err) {
       setAdminError(explain(err, "No se pudo firmar con Lace."));
