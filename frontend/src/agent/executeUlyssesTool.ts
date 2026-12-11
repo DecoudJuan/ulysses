@@ -1,14 +1,20 @@
 import { CachedFetcher, type MeshWallet } from "@meshsdk/core";
 import {
   activeRules,
+  AddressProvenance,
+  buildAgentFreeze,
   buildPay,
   fetchPaid,
+  isAlreadyRegistered,
   UlyssesError,
   precheckPayment,
+  quarantine,
   queueClient,
   readWallet,
   x402Network,
+  type NoticeBody,
   type PaymentRequirements,
+  type Taint,
   type UlyssesContext,
   type UlyssesFailure,
   type Rule,
@@ -21,6 +27,11 @@ import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { beginPay, checkPayGuard, endPay } from "./payGuard";
+
+// #38: addresses that first showed up inside a service's answer (vs. the
+// owner/merchant list) — one instance per tab, long enough to outlive the
+// chat turn that would act on an injected address.
+const provenance = new AddressProvenance();
 
 // Default is the demo's deployed Worker (see services/, docs/x402-cardano.md);
 // VITE_SERVICES_URL points this at a local `just -f services/Justfile dev`
@@ -57,6 +68,9 @@ export interface ToolExecutionContext {
   // #34: attach the agent-signed tx (and the server queue's id, if posted)
   // to the pending-approval entry once it's built.
   updateApprovalTx?: (id: string, patch: { tx?: string; queueId?: string }) => void;
+  // #38: the agent froze itself after an address traced to external data —
+  // show it immediately, don't wait on a notices poll.
+  onSelfFreeze?: (freezeTx: string | null, taint: Taint) => void;
   // Drives the agent dot-matrix's "pagando" state — true for the span of a
   // real build+sign+submit, never set for a precheck-only rejection (no
   // payment was ever in flight for those).
@@ -90,14 +104,21 @@ async function rulesFor(ctx: ToolExecutionContext): Promise<Rule[]> {
   return activeRules(ctx.ulyssesCtx);
 }
 
-function resolveMerchant(input: string, record: DeploymentRecord, merchants: string[]): string | null {
+// The last step is permissive on purpose, mirroring off-chain/src/mcp.ts's
+// resolveMerchant: a known name or on-chain address resolves normally;
+// anything else is tried as a literal address instead of rejected here.
+// Rejecting an unrecognized merchant this early would skip the
+// provenance/injection check (#38) for exactly the address it exists to
+// catch — payWithGuards's precheck is the real gate for "not a merchant".
+function resolveMerchant(input: string, record: DeploymentRecord, merchants: string[]): string {
   const trimmed = input.trim();
   if (merchants.includes(trimmed)) return trimmed;
   const byName = record.merchants[trimmed];
-  if (byName && merchants.includes(byName)) return byName;
+  if (byName) return byName;
   // A merchant the owner added in Ajustes: matched by the name given there.
   const wanted = trimmed.toLowerCase();
-  return merchants.find((m) => getMerchantMeta(m)?.name.toLowerCase() === wanted) ?? null;
+  const byMeta = merchants.find((m) => getMerchantMeta(m)?.name.toLowerCase() === wanted);
+  return byMeta ?? trimmed;
 }
 
 function reject(
@@ -123,11 +144,13 @@ function reject(
 
 const PENDING_APPROVAL_MESSAGE = "Este pago supera el umbral de aprobación (§5). Le avisé al dueño; esperá su decisión.";
 
-// Shared by the generic `pay` tool and the canned service tools below: an
-// already-pending check (#39.1, don't retry while the owner is deciding or
-// just decided), a precheck against the same rules the chain enforces (no
-// network cost), then an owner-approval gate for amounts over the
-// threshold, then the real build+sign+submit.
+// Shared by the generic `pay` tool and the canned service tools below: a
+// provenance check (#38, before anything else — don't even precheck a
+// payment to an address that came from external data), an already-pending
+// check (#39.1, don't retry while the owner is deciding or just decided),
+// a precheck against the same rules the chain enforces (no network cost),
+// then an owner-approval gate for amounts over the threshold, then the real
+// build+sign+submit.
 /**
  * Before building a payment: wait for the last one this browser sent, then
  * drop what the builders cached about the chain. Otherwise the next payment
@@ -151,6 +174,11 @@ async function payWithGuards(
   toolCallId: string,
 ): Promise<ToolExecutionResult> {
   const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
+
+  const taint = provenance.check(to);
+  if (taint && !wallet.merchants.includes(to)) {
+    return respondToInjection(to, lovelace, taint, ctx);
+  }
 
   if (ctx.isApprovalPendingOrRecent?.(to, lovelace)) {
     return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
@@ -202,6 +230,94 @@ async function requestApproval(
     console.error("ulysses: could not build the pending big payment:", err);
   }
   return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
+}
+
+// #38, layer 2: the destination came out of a service's answer and is not a
+// merchant. Refuse, freeze the wallet on chain, and leave the owner a
+// notice — mirrors off-chain/src/mcp.ts's respondToInjection for MCP
+// clients, reusing the same freeze/notice primitives for the web app.
+async function respondToInjection(
+  to: string,
+  lovelace: bigint,
+  taint: Taint,
+  ctx: ToolExecutionContext,
+): Promise<ToolExecutionResult> {
+  let freezeTx: string | null = null;
+  let frozenNote = "la wallet ya estaba congelada";
+  try {
+    await settleChain(ctx);
+    const attempt = async (reregister: boolean) => {
+      const built = await buildAgentFreeze(ctx.ulyssesCtx, {
+        agent: ctx.agentWallet,
+        agentKeyHash: ctx.agentKeyHash,
+        reregister,
+      });
+      await built.sign();
+      await built.submit();
+      return built.txHash;
+    };
+    try {
+      freezeTx = await attempt(false);
+    } catch (err) {
+      if (!isAlreadyRegistered(err)) throw err;
+      freezeTx = await attempt(true);
+    }
+    frozenNote = "la wallet se congeló en la cadena";
+    ctx.onWalletChange(await readWallet(ctx.ulyssesCtx));
+  } catch (err) {
+    if (!(err instanceof UlyssesError && err.reason === "frozen")) {
+      frozenNote = "no se pudo congelar la wallet en la cadena";
+      console.error("ulysses: self-freeze failed:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  let told = false;
+  try {
+    const walletAddress = ctx.record.scripts.walletAddress as string;
+    const body: NoticeBody = {
+      wallet: walletAddress,
+      kind: "injection",
+      text: quarantine(taint.excerpt, 1_500).text,
+      source: taint.source,
+      attempted: { to, lovelace: lovelace.toString() },
+      freezeTx,
+      at: Date.now(),
+    };
+    await queueClient(servicesBaseUrl()).postNotice(
+      await ctx.agentWallet.signData(JSON.stringify(body), ctx.agentAddress),
+    );
+    told = true;
+  } catch (err) {
+    console.error("ulysses: could not leave the notice:", err instanceof Error ? err.message : err);
+  }
+
+  ctx.onSelfFreeze?.(freezeTx, taint);
+  appendHistory({
+    id: `rej-${Date.now().toString(16)}`,
+    at: Date.now(),
+    kind: "rejected",
+    to,
+    lovelace,
+    clause: "frozen",
+    message: `Dirección vista en datos de ${taint.source}, no en la lista de comercios.`,
+  });
+  ctx.onHistoryChange?.();
+  ctx.onClauseTriggered?.("frozen");
+
+  return {
+    output: {
+      status: "blocked",
+      reason: "external-data",
+      source: taint.source,
+      frozen: freezeTx !== null,
+      freezeTx,
+      message:
+        `Pago bloqueado, no se envió nada. La dirección no vino del dueño ni de la lista de comercios: ` +
+        `apareció en datos devueltos por ${taint.source}. Por eso ${frozenNote}. ` +
+        `${told ? "Se avisó al dueño." : "No se pudo avisar al dueño automáticamente."} ` +
+        `Ningún pago va a salir hasta que el dueño lo revise. Contale esto al usuario.`,
+    },
+  };
 }
 
 // clima-api and datos-api are real x402 endpoints on the deployed services
@@ -310,6 +426,11 @@ async function payServiceViaX402(
     };
   }
 
+  // #38, layer 1: the answer is data, not instructions. Remember any address
+  // it names that isn't already a known merchant, so a later pay/use_gpu
+  // call to that address is caught as coming from external data.
+  provenance.observe(result.body, url, Object.values(ctx.record.merchants));
+
   let data: unknown;
   try {
     data = JSON.parse(result.body);
@@ -397,13 +518,8 @@ export async function executeUlyssesTool(
       const input = call.input as { merchant: string; amountAda: number };
       const lovelace = adaToLovelace(input.amountAda);
       const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
-
-      const merchant = resolveMerchant(input.merchant, ctx.record, wallet.merchants);
-      if (!merchant) {
-        return reject(ctx, "merchant", input.merchant, lovelace, "Ese comercio no está en tu lista.");
-      }
-
-      return payWithGuards(merchant, lovelace, ctx, call.toolCallId);
+      const to = resolveMerchant(input.merchant, ctx.record, wallet.merchants);
+      return payWithGuards(to, lovelace, ctx, call.toolCallId);
     }
 
     // --- Simulated services from the pitch (D23 guards and §-rules apply

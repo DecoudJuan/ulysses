@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { deserializeAddress } from "@meshsdk/core";
-import { buildClose, sendUpdateRules, UlyssesError, activeRules, readWallet, type UlyssesFailure, type WalletState } from "ulysses-off-chain";
+import {
+  buildClose,
+  sendUpdateRules,
+  UlyssesError,
+  activeRules,
+  readWallet,
+  type Taint,
+  type UlyssesFailure,
+  type WalletState,
+} from "ulysses-off-chain";
 import "./App.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
@@ -65,6 +74,8 @@ function App() {
   const [attackBusy, setAttackBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const { prefs, set: setPref } = usePrefs();
+  // #38: the agent froze itself after an address traced to external data.
+  const [selfFreeze, setSelfFreeze] = useState<{ freezeTx: string | null; taint: Taint } | null>(null);
 
   function triggerClause(clause: UlyssesFailure) {
     setActiveClause(clause);
@@ -399,6 +410,23 @@ function App() {
           </p>
         )}
         <DeploymentBanner load={deploymentLoad} />
+        {selfFreeze && (
+          <div className="notice notice-error">
+            El agente se congeló a sí mismo: intentó pagar una dirección que apareció en datos de {selfFreeze.taint.source},
+            no en tu lista de comercios.{" "}
+            {selfFreeze.freezeTx ? (
+              <a href={`https://preprod.cardanoscan.io/transaction/${selfFreeze.freezeTx}`} target="_blank" rel="noreferrer">
+                Ver la transacción
+              </a>
+            ) : (
+              "No se pudo confirmar el congelamiento en la cadena."
+            )}{" "}
+            Solo vos podés descongelarlo con Lace.{" "}
+            <button className="btn btn-link" onClick={() => setSelfFreeze(null)}>
+              Cerrar
+            </button>
+          </div>
+        )}
         {walletError && (
           <div className="notice notice-error">
             No pudimos leer la red: {walletError}{" "}
@@ -453,6 +481,7 @@ function App() {
               onPaymentPhaseChange={setPaymentInFlight}
               onPaymentSucceeded={triggerCelebrate}
               onClauseTriggered={triggerClause}
+              onSelfFreeze={(freezeTx, taint) => setSelfFreeze({ freezeTx, taint })}
               approvals={approvals}
               banner={approvalBanner}
               onBusyChange={setChatBusy}
@@ -506,6 +535,7 @@ function ChatSection({
   onPaymentPhaseChange,
   onPaymentSucceeded,
   onClauseTriggered,
+  onSelfFreeze,
   approvals,
   banner,
   onBusyChange,
@@ -519,6 +549,7 @@ function ChatSection({
   onPaymentPhaseChange: (inFlight: boolean) => void;
   onPaymentSucceeded: () => void;
   onClauseTriggered: (clause: UlyssesFailure) => void;
+  onSelfFreeze: (freezeTx: string | null, taint: Taint) => void;
   approvals: ReturnType<typeof useApprovalQueue>;
   banner: ReactNode;
   onBusyChange: (busy: boolean) => void;
@@ -535,6 +566,7 @@ function ChatSection({
     onClauseTriggered,
     onPaymentPhaseChange,
     onPaymentSucceeded,
+    onSelfFreeze,
     approvals,
   });
 
