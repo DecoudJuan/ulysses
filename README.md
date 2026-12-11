@@ -122,6 +122,8 @@ just build    # on-chain first (writes the blueprint), then off-chain
 just test     # Aiken tests, off-chain unit tests, devnet end-to-end tests
 ```
 
+On a fresh machine, warm the devnet once first: run `just -f devnet/Justfile dev`, wait until it is up (Yaci downloads about 720 MB the first time), stop it with Ctrl+C, then run `just test`. Without that, the first end-to-end run can time out with "Cluster not found" while Yaci is still downloading.
+
 `just test` starts a throwaway Yaci devnet, runs both end-to-end tests and
 tears it down (about 7 minutes). For a persistent devnet while developing:
 `just -f devnet/Justfile dev`.

@@ -82,14 +82,23 @@ in WSL. Tooling that runs on Windows (wrangler, the browser with Lace) then
 needs its sessions bridged into WSL. A line in the cardano-init docs would save
 the search.
 
-### 6. The first commit can be authored by `root`
+### 6. The first devnet run can time out on a fresh machine
+
+Yaci downloads about 720 MB the first time it starts, longer than the 150 s
+startup timeout of the end-to-end tests, so a first `just test` can fail with
+"Cluster not found" although nothing is wrong. Warming it once with
+`just -f devnet/Justfile dev` fixes it (another team reported the same in the
+event channel). **Would help:** a longer first-run timeout, or a `just warm`
+step that cardano-init generates.
+
+### 7. The first commit can be authored by `root`
 
 In a fresh WSL distribution without a git identity, the scaffold commit is
 authored by `root`. The event requires that commit to be the first one, so it
 cannot be amended later. `cardano-init doctor` could warn about a missing
 `user.name` before generating.
 
-### 7. MeshJS in a Cloudflare Worker
+### 8. MeshJS in a Cloudflare Worker
 
 The request queue verifies signatures on partly signed transactions inside a
 Worker. MeshJS brings WASM, which is a risk there, so we wrote a small decoder
@@ -97,7 +106,7 @@ with only blake2b and bech32
 ([`off-chain/src/ulysses/txview.ts`](../off-chain/src/ulysses/txview.ts)). A
 WASM-free transaction reader in the library would cover this.
 
-### 8. Pluggable authorization is marked Experimental
+### 9. Pluggable authorization is marked Experimental
 
 The withdraw-0 authorization the whole design rests on is labelled
 Experimental in the library architecture notes. We built on it anyway; knowing
