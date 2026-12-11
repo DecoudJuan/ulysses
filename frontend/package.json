@@ -17,6 +17,7 @@
     "@ai-sdk/openai": "^4.0.133",
     "@ai-sdk/react": "^4.0.199",
     "@contracts-library/meshjs": "0.2.0",
+    "@fontsource/instrument-serif": "^5.3.1",
     "@meshsdk/core": "2.0.1",
     "ai": "^7.1.4",
     "bech32": "^2.0.0",

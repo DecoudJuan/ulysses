@@ -387,13 +387,13 @@ function App() {
   return (
     <div className="app">
       <header className="app-header glass">
-        <div className="brand">
+        <a className="brand" href="/" title="Inicio">
           <img className="brand-logo" src="/brand/ulysses-256.png" alt="" width={44} height={44} />
           <div>
             <h1>Ulysses</h1>
             <span className="brand-tag">El contrato que tu agente no puede romper</span>
           </div>
-        </div>
+        </a>
         <div className="app-header-right">
           <WalletConnect
             state={laceState}
