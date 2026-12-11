@@ -11,7 +11,9 @@ import {
   type PaymentResponse,
   toBase64Json,
 } from "../../off-chain/src/ulysses/x402-wire";
+import demoRecord from "../../deployments/preprod.json";
 import { type Env, handle, type QueuedNotice, type QueuedRequest, type Store, type World } from "./app";
+import { MAX_PER_OWNER, POSTS_PER_IP_PER_HOUR, WALLET_TOKEN_NAME } from "./registry";
 
 // ------------------------------------------------------------------- fixtures
 
@@ -104,7 +106,7 @@ function memoryStore(): Store & { data: Map<string, string> } {
   };
 }
 
-function setup(o: { submit?: World["submit"]; confirmed?: World["confirmed"] } = {}) {
+function setup(o: { submit?: World["submit"]; confirmed?: World["confirmed"]; holds?: World["holds"] } = {}) {
   const store = memoryStore();
   const submitted: string[] = [];
   const env: Env = {
@@ -124,6 +126,7 @@ function setup(o: { submit?: World["submit"]; confirmed?: World["confirmed"] } =
         return "ok";
       }),
     confirmed: o.confirmed ?? (async () => true),
+    holds: o.holds ?? (async () => true),
     now: () => NOW,
     sleep: async () => {},
   };
@@ -341,5 +344,100 @@ describe("request queue", () => {
     // Nor does an old notice replayed later.
     const stale = await signedNotice(agent, { ...notice, at: NOW - 3_600_000 });
     expect((await post(call, "/queue/notices", stale)).status).toBe(400);
+  });
+});
+
+// ------------------------------------------------------------------- registry
+
+describe("wallet registry", () => {
+  const record = structuredClone(demoRecord) as typeof demoRecord & Record<string, unknown>;
+  const owners = record.deployment.owners;
+  const walletAddress = record.scripts.walletAddress;
+  const post = (call: ReturnType<typeof setup>["call"], body: unknown, ip = "203.0.113.7") =>
+    call("/registry", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": ip },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+
+  it("stores a record under each owner and lists it by owner key hash", async () => {
+    const seen: [string, string][] = [];
+    const { call, store } = setup({ holds: async (a, u) => (seen.push([a, u]), true) });
+    const res = await post(call, record);
+    expect(res.status).toBe(201);
+    expect(seen).toEqual([[walletAddress, record.scripts.walletPolicy + WALLET_TOKEN_NAME]]);
+    for (const kh of owners) {
+      expect(store.data.has(`reg:${kh}:${walletAddress}`)).toBe(true);
+      const list = (await (await call(`/registry/${kh.toUpperCase()}`)).json()) as { scripts: { walletAddress: string } }[];
+      expect(list.map((r) => r.scripts.walletAddress)).toEqual([walletAddress]);
+    }
+    expect(await (await call(`/registry/${"ab".repeat(28)}`)).json()).toEqual([]);
+    expect((await call("/registry/not-a-key-hash")).status).toBe(400);
+  });
+
+  it("keeps only the fields of a record", async () => {
+    const { call, store } = setup();
+    await post(call, { ...record, mnemonic: "secret words", roles: { ...record.roles } });
+    const stored = store.data.get(`reg:${owners[0]}:${walletAddress}`)!;
+    expect(stored).not.toContain("secret words");
+    expect(JSON.parse(stored)).not.toHaveProperty("mnemonic");
+  });
+
+  it("refuses what is not a deployment record", async () => {
+    const { call } = setup();
+    expect((await post(call, "not json")).status).toBe(400);
+    expect((await post(call, { ...record, network: "mainnet" })).status).toBe(400);
+    expect((await post(call, { ...record, deployment: { ...record.deployment, owners: ["zz"] } })).status).toBe(400);
+    // A role is an address or nothing: no room for a recovery phrase.
+    expect((await post(call, { ...record, roles: { agentAddress: "word ".repeat(24) } })).status).toBe(400);
+    expect((await post(call, { ...record, app: "javascript:alert(1)" })).status).toBe(400);
+  });
+
+  it("refuses a record larger than the limit", async () => {
+    const { call } = setup();
+    const res = await post(call, { ...record, scripts: { ...record.scripts, padding: "x".repeat(40_000) } });
+    expect(res.status).toBe(413);
+  });
+
+  it("refuses a wallet address that is not its policy's script address", async () => {
+    const { call } = setup();
+    const other = { ...record, scripts: { ...record.scripts, walletAddress: CLIMA } };
+    expect((await post(call, other)).status).toBe(400);
+    const policy = { ...record, scripts: { ...record.scripts, walletPolicy: "00".repeat(28) } };
+    expect((await post(call, policy)).status).toBe(400);
+  });
+
+  it("refuses a wallet that is not on chain, and says so when the chain cannot be read", async () => {
+    expect((await post(setup({ holds: async () => false }).call, record)).status).toBe(400);
+    const down = setup({
+      holds: async () => {
+        throw new Error("koios down");
+      },
+    });
+    expect((await post(down.call, record)).status).toBe(503);
+  });
+
+  it("keeps the first record of a wallet: same again is fine, a different one is refused", async () => {
+    const { call, store } = setup();
+    expect((await post(call, record)).status).toBe(201);
+    expect((await post(call, record, "203.0.113.8")).status).toBe(200);
+    const forged = { ...record, merchants: { "my-bank": CLIMA } };
+    expect((await post(call, forged, "203.0.113.9")).status).toBe(409);
+    expect(JSON.parse(store.data.get(`reg:${owners[0]}:${walletAddress}`)!).merchants).toEqual(record.merchants);
+  });
+
+  it("limits the wallets per owner", async () => {
+    const { call, store } = setup();
+    for (let i = 0; i < MAX_PER_OWNER; i++) store.data.set(`reg:${owners[0]}:addr_test1fake${i}`, "{}");
+    expect((await post(call, record)).status).toBe(429);
+    // Nothing was half written for the other owner.
+    expect(store.data.has(`reg:${owners[1]}:${walletAddress}`)).toBe(false);
+  });
+
+  it("rate-limits registrations per IP", async () => {
+    const { call } = setup();
+    for (let i = 0; i < POSTS_PER_IP_PER_HOUR; i++) expect((await post(call, "{}", "198.51.100.1")).status).toBe(400);
+    expect((await post(call, record, "198.51.100.1")).status).toBe(429);
+    expect((await post(call, record, "198.51.100.2")).status).toBe(201);
   });
 });

@@ -6,6 +6,8 @@ name = "ulysses-services"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
+# Also holds the wallet registry (POST /registry, keys reg:<owner>:<wallet>,
+# no expiry) and its per-IP rate limit (keys rl:reg:*): no second namespace.
 [[kv_namespaces]]
 binding = "QUEUE"
 id = "effe2ad27133493390ebf4b1e4cc51bf"

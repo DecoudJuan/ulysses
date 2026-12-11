@@ -29,6 +29,20 @@ export default {
         const rows = (await res.json()) as { num_confirmations: number | null }[];
         return (rows[0]?.num_confirmations ?? 0) >= 1;
       },
+      async holds(address, unit) {
+        const res = await fetch(`${env.KOIOS_URL}/address_assets`, {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ _addresses: [address] }),
+        });
+        if (!res.ok) throw new Error(`Koios ${res.status}`);
+        type Asset = { policy_id?: string; asset_name?: string | null; quantity?: string };
+        const rows = (await res.json()) as (Asset & { asset_list?: Asset[] })[];
+        // Koios answers one row per asset; older versions nest them in asset_list.
+        return rows
+          .flatMap((r) => r.asset_list ?? [r])
+          .some((a) => `${a.policy_id ?? ""}${a.asset_name ?? ""}` === unit && BigInt(a.quantity ?? "0") > 0n);
+      },
       now: () => Date.now(),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     };
