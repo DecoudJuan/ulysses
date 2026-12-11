@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Rule } from "ulysses-off-chain";
+import { assignSlots, type Rule } from "ulysses-off-chain";
 import { freezeRules, unfreezeRules, withAddedMerchant, withApprovalThreshold, withCap, withoutMerchant } from "./rules";
 
 const A = "addr_test1_a";
@@ -12,16 +12,22 @@ const base: Rule[] = [
 ];
 
 describe("rule edits from the settings modal", () => {
-  it("adding a merchant keeps the slot of the list", () => {
+  // A rule kept in place cannot change its data on chain, so a changed list
+  // must leave its slot; the builder (assignSlots) moves it to a free one.
+  it("a changed merchant list moves to a free slot", () => {
     const next = withAddedMerchant(base, B);
-    expect(next.find((r) => r.kind === "merchants")).toEqual({ kind: "merchants", merchants: [A, B], slot: 0 });
+    expect(next.find((r) => r.kind === "merchants")).toEqual({ kind: "merchants", merchants: [A, B] });
+    const slotted = assignSlots(base, next).find((r) => r.kind === "merchants") as { slot?: number };
+    expect(slotted.slot).toBeDefined();
+    expect(slotted.slot).not.toBe(0);
   });
 
-  it("removing a merchant keeps the slot and leaves the freeze rule alone", () => {
-    const frozen = freezeRules(withAddedMerchant(base, B));
+  it("removing a merchant moves the list too and leaves the freeze rule alone", () => {
+    const withB: Rule[] = base.map((r) => (r.kind === "merchants" ? { ...r, merchants: [A, B] } : r));
+    const frozen = freezeRules(withB);
     const next = withoutMerchant(frozen, A);
     const lists = next.filter((r) => r.kind === "merchants");
-    expect(lists).toContainEqual({ kind: "merchants", merchants: [B], slot: 0 });
+    expect(lists).toContainEqual({ kind: "merchants", merchants: [B] });
     expect(lists).toContainEqual({ kind: "merchants", merchants: [] });
   });
 

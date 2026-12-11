@@ -25,8 +25,9 @@ export function withAddedMerchant(current: Rule[], address: string): Rule[] {
   const next = current.map((r): Rule => {
     if (r.kind === "merchants" && r.merchants.length > 0) {
       replaced = true;
-      // Keep the rule's slot: the slot is the script, the list is its data.
-      return { ...r, merchants: [...r.merchants, address] };
+      // No slot on purpose: a rule kept in place cannot change its data, so
+      // a changed list moves to a free slot, which the builder assigns.
+      return { kind: "merchants", merchants: [...r.merchants, address] };
     }
     return r;
   });
@@ -37,7 +38,8 @@ export function withAddedMerchant(current: Rule[], address: string): Rule[] {
 export function withoutMerchant(current: Rule[], address: string): Rule[] {
   return current.map((r): Rule =>
     r.kind === "merchants" && r.merchants.includes(address)
-      ? { ...r, merchants: r.merchants.filter((m) => m !== address) }
+      ? // A changed list goes to a free slot (see withAddedMerchant).
+        { kind: "merchants", merchants: r.merchants.filter((m) => m !== address) }
       : r,
   );
 }
