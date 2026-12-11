@@ -149,39 +149,41 @@ export function Landing() {
         )}
       </header>
 
-      <section id="como" className="lp-section">
-        <span className="lp-kicker">Cómo funciona</span>
-        <h2>Tres partes, una sola regla: el agente no decide los límites.</h2>
-        <div className="lp-steps">
-          <article>
-            <span className="lp-n">01</span>
-            <h3>Vos escribís el contrato</h3>
-            <p>
-              Elegís cláusulas de un catálogo auditado: tope por hora, comercios
-              permitidos, tope por pago, tu firma para pagos grandes. Cada
-              cambio se firma con tu Lace.
-            </p>
-          </article>
-          <article>
-            <span className="lp-n">02</span>
-            <h3>El agente paga por su cuenta</h3>
-            <p>
-              Con su propia llave, sin pedirte permiso para cada compra. Paga
-              servicios que cobran con x402 y te deja el comprobante de cada
-              pago en la cadena.
-            </p>
-          </article>
-          <article>
-            <span className="lp-n">03</span>
-            <h3>La cadena dice que no</h3>
-            <p>
-              Si el agente se equivoca o alguien lo engaña con un prompt, el
-              pago no sale: los validadores lo rechazan antes de que se mueva un
-              solo ADA. Y lo congelás con un toque.
-            </p>
-          </article>
-        </div>
-      </section>
+      <div className="lp-band band-sirenas">
+        <section id="como" className="lp-section">
+          <span className="lp-kicker">Cómo funciona</span>
+          <h2>Tres partes, una sola regla: el agente no decide los límites.</h2>
+          <div className="lp-steps">
+            <article>
+              <span className="lp-n">01</span>
+              <h3>Vos escribís el contrato</h3>
+              <p>
+                Elegís cláusulas de un catálogo auditado: tope por hora,
+                comercios permitidos, tope por pago, tu firma para pagos
+                grandes. Cada cambio se firma con tu Lace.
+              </p>
+            </article>
+            <article>
+              <span className="lp-n">02</span>
+              <h3>El agente paga por su cuenta</h3>
+              <p>
+                Con su propia llave, sin pedirte permiso para cada compra. Paga
+                servicios que cobran con x402 y te deja el comprobante de cada
+                pago en la cadena.
+              </p>
+            </article>
+            <article>
+              <span className="lp-n">03</span>
+              <h3>La cadena dice que no</h3>
+              <p>
+                Si el agente se equivoca o alguien lo engaña con un prompt, el
+                pago no sale: los validadores lo rechazan antes de que se mueva
+                un solo ADA. Y lo congelás con un toque.
+              </p>
+            </article>
+          </div>
+        </section>
+      </div>
 
       <div className="lp-band band-mastil">
         <section className="lp-section">
