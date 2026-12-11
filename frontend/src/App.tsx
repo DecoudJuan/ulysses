@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { deserializeAddress } from "@meshsdk/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CachedFetcher, deserializeAddress } from "@meshsdk/core";
 import { buildClose, sendUpdateRules, UlyssesError, activeRules, readWallet, type UlyssesFailure, type WalletState } from "ulysses-off-chain";
+import { adminMessage, MSG, userMessage, UserFacingError, withLaceTimeout } from "./lib/userMessage";
+import { setOwnerOp as guardOwnerOp } from "./agent/payGuard";
 import "./App.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
@@ -26,24 +28,24 @@ import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
-import { buildBigPayment, runPayment, trackConfirmation, type ToolExecutionContext } from "./agent/executeUlyssesTool";
+import {
+  buildBigPayment,
+  notePendingOwnerTx,
+  runPayment,
+  settleChain,
+  trackConfirmation,
+  type ToolExecutionContext,
+} from "./agent/executeUlyssesTool";
 import type { AgentState } from "./components/AgentDotMatrix";
 import type { ReactNode } from "react";
 
-
-/**
- * An error with what is behind it: the library's message says a transaction
- * was refused, and the reason the network gave is in its `cause` chain.
- */
-function explain(err: unknown, fallback: string): string {
-  console.error(err);
-  const parts: string[] = [];
-  for (let e: unknown = err; e instanceof Error && parts.length < 5; e = (e as { cause?: unknown }).cause) {
-    const text = e.message.trim();
-    if (text && !parts.includes(text)) parts.push(text.length > 600 ? text.slice(0, 600) + "…" : text);
-  }
-  return parts.length ? parts.join(" — ") : fallback;
-}
+type OwnerOp = "freeze" | "unfreeze" | "close";
+const OWNER_OP_LABEL: Record<OwnerOp, string> = {
+  freeze: "congelando",
+  unfreeze: "descongelando",
+  close: "cerrando",
+};
+const WALLET_POLL_MS = 20_000;
 
 function App() {
   const { state: laceState, connect } = useLaceWallet();
@@ -63,7 +65,15 @@ function App() {
   const [celebrating, setCelebrating] = useState(false);
   const [attackBusy, setAttackBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
+  const [ownerOp, setOwnerOpState] = useState<OwnerOp | null>(null);
+  const [approving, setApproving] = useState<ApprovalRequest | null>(null);
   const { prefs, set: setPref } = usePrefs();
+
+  /** Marks an owner transaction in flight, for the UI and for the payment guard. */
+  function setOwnerOp(op: OwnerOp | null) {
+    setOwnerOpState(op);
+    guardOwnerOp(op ? OWNER_OP_LABEL[op] : null);
+  }
 
   function triggerClause(clause: UlyssesFailure) {
     setActiveClause(clause);
@@ -110,7 +120,7 @@ function App() {
     setWalletError(null);
     readWallet(ulyssesCtx)
       .then(setWallet)
-      .catch((err) => setWalletError(err instanceof Error ? err.message : "No pudimos leer la red."));
+      .catch((err) => setWalletError(walletReadError(err)));
   }, [ulyssesCtx, agentAddress]);
 
   // When the period ends the budget renews: read the wallet again a moment
@@ -127,14 +137,45 @@ function App() {
     return () => window.clearTimeout(id);
   }, [ulyssesCtx, periodEnd]);
 
+  // Fresh from the chain: drop what the builders cached, or this reads the
+  // same UTxO it read before the last transaction.
   async function refreshWallet() {
     if (!ulyssesCtx) return;
+    CachedFetcher.wrap(ulyssesCtx.provider).clearVolatile();
     try {
       setWallet(await readWallet(ulyssesCtx));
       setWalletError(null);
     } catch (err) {
-      setWalletError(err instanceof Error ? err.message : "No pudimos leer la red.");
+      setWalletError(walletReadError(err));
     }
+  }
+
+  // A light poll while the tab is visible: changes made from another device
+  // (a freeze, new rules) and payments confirming show up without reloading.
+  // Skipped while this tab has its own transaction in flight.
+  const busyRef = useRef(false);
+  const busy = ownerOp !== null || paymentInFlight || approving !== null;
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
+  useEffect(() => {
+    if (!ulyssesCtx) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== "visible" || busyRef.current) return;
+      CachedFetcher.wrap(ulyssesCtx.provider).clearVolatile();
+      readWallet(ulyssesCtx)
+        .then((w) => {
+          setWallet(w);
+          setWalletError(null);
+        })
+        .catch(() => {});
+    }, WALLET_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [ulyssesCtx]);
+
+  /** After a payment confirms: the wallet and the agent key (it paid the fees). */
+  function onTxConfirmed() {
+    agentKey.refreshBalance();
   }
 
   // A payment marked "sent" when the page last closed never got to resolve
@@ -172,35 +213,72 @@ function App() {
     return <FullScreenNotice title="Sin conexión">Reconectate a internet para usar Ulysses.</FullScreenNotice>;
   }
 
+  /**
+   * Waits for an owner transaction to be in a block, then reads the wallet:
+   * reading right after submit returns the UTxO it just spent. A slow
+   * confirmation stays registered so payments wait for it.
+   */
+  async function confirmOwnerTx(txHash: string): Promise<boolean> {
+    if (!ulyssesCtx) return false;
+    const confirmed = await waitForTxConfirmation(ulyssesCtx.provider, txHash, 120_000);
+    if (!confirmed) notePendingOwnerTx(txHash);
+    await refreshWallet();
+    return confirmed;
+  }
+
+  const notConfirmedYet = (txHash: string) =>
+    `La red todavía no confirmó el cambio (tx ${txHash.slice(0, 12)}…). Puede tardar: revisalo en unos minutos.`;
+
   async function toggleFreeze() {
-    if (!ulyssesCtx || !record || laceState.status !== "connected" || !ownerKeyHash) return;
+    if (!ulyssesCtx || !record || laceState.status !== "connected" || !ownerKeyHash || ownerOp) return;
+    const unfreezing = !!wallet?.frozen;
     setAdminError(null);
+    setOwnerOp(unfreezing ? "unfreeze" : "freeze");
     try {
+      // An agent payment still in flight would leave this built on a spent UTxO.
+      await settleChain({ ulyssesCtx });
       const current = await activeRules(ulyssesCtx);
-      const to = wallet?.frozen ? unfreezeRules(current) : freezeRules(current);
+      const to = unfreezing ? unfreezeRules(current) : freezeRules(current);
+      if (to === current) {
+        // The chain already is where the switch wants it (changed elsewhere).
+        await refreshWallet();
+        return;
+      }
+      let txHash = "";
       // sendUpdateRules retries once with a re-registration if someone
       // registered one of the rule credentials beforehand.
       await sendUpdateRules(ulyssesCtx, { owner: laceState.wallet, ownerKeyHash, from: current, to }, async (built) => {
-        await built.sign();
+        await withLaceTimeout(built.sign());
         await built.submit();
+        txHash = built.txHash;
       });
-      await refreshWallet();
+      if (txHash && !(await confirmOwnerTx(txHash))) setAdminError(notConfirmedYet(txHash));
     } catch (err) {
-      setAdminError(explain(err, "No se pudo firmar con Lace."));
+      console.error(err);
+      setAdminError(adminMessage(err));
+    } finally {
+      setOwnerOp(null);
     }
   }
 
+  // Throws a Spanish message: CloseWalletControl shows it inside the modal.
   async function closeWallet() {
-    if (!ulyssesCtx || laceState.status !== "connected" || !ownerKeyHash) return;
+    if (!ulyssesCtx || laceState.status !== "connected" || !ownerKeyHash || ownerOp) return;
     setAdminError(null);
+    setOwnerOp("close");
     try {
+      await settleChain({ ulyssesCtx });
       const current = await activeRules(ulyssesCtx);
       const built = await buildClose(ulyssesCtx, { owner: laceState.wallet, ownerKeyHash, rules: current });
-      await built.sign();
+      await withLaceTimeout(built.sign());
       await built.submit();
-      await refreshWallet();
+      if (!(await confirmOwnerTx(built.txHash))) throw new UserFacingError(notConfirmedYet(built.txHash));
+      setSettingsFocus(null);
     } catch (err) {
-      setAdminError(explain(err, "No se pudo cerrar la wallet."));
+      console.error(err);
+      throw err instanceof UserFacingError ? err : new UserFacingError(adminMessage(err));
+    } finally {
+      setOwnerOp(null);
     }
   }
 
@@ -219,6 +297,7 @@ function App() {
       onClauseTriggered: triggerClause,
       onPaymentPhaseChange: setPaymentInFlight,
       onPaymentSucceeded: triggerCelebrate,
+      onTxConfirmed,
     };
   }
 
@@ -263,86 +342,68 @@ function App() {
   }
 
   async function approveRequest(req: ApprovalRequest) {
-    if (!ulyssesCtx || !record) return;
-
-            if (agentKey.state.status !== "ready" || laceState.status !== "connected") return;
-            try {
-              const built = await buildBigPayment(
-                {
-                  ulyssesCtx,
-                  record,
-                  wallet,
-                  agentWallet: agentKey.state.wallet,
-                  agentKeyHash: agentKey.state.keyHash,
-                  agentAddress: agentKey.state.address,
-                  onWalletChange: setWallet,
-                  onApprovalNeeded: () => {},
-                  onClauseTriggered: triggerClause,
-                },
-                { to: req.to, lovelace: req.lovelace, ownerAddress: laceState.address },
-              );
-              if (built.missing.length > 0) {
-                const cosigned = await laceState.wallet.signTx(built.partialTx, true);
-                const txHash = await agentKey.state.wallet.submitTx(cosigned);
-                appendHistory({
-                  id: txHash,
-                  at: Date.now(),
-                  kind: "accepted",
-                  to: req.to,
-                  lovelace: req.lovelace,
-                  txHash,
-                  confirmation: "sent",
-                });
-                trackConfirmation(
-                  { ulyssesCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
-                  txHash,
-                );
-              } else {
-                await built.submit();
-                appendHistory({
-                  id: built.txHash,
-                  at: Date.now(),
-                  kind: "accepted",
-                  to: req.to,
-                  lovelace: req.lovelace,
-                  txHash: built.txHash,
-                  confirmation: "sent",
-                });
-                trackConfirmation(
-                  { ulyssesCtx, record, wallet, agentWallet: agentKey.state.wallet, agentKeyHash: agentKey.state.keyHash, agentAddress: agentKey.state.address, onWalletChange: setWallet, onApprovalNeeded: () => {}, onHistoryChange: () => setHistoryVersion((v) => v + 1) },
-                  built.txHash,
-                );
-              }
-              triggerCelebrate();
-              await refreshWallet();
-            } catch (err) {
-              const clause = err instanceof UlyssesError ? err.reason : "unknown";
-              const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error.";
-              appendHistory({ id: `rej-${Date.now().toString(16)}`, at: Date.now(), kind: "rejected", to: req.to, lovelace: req.lovelace, clause, message });
-              triggerClause(clause);
-            } finally {
-              approvals.resolve(req.id);
-              setHistoryVersion((v) => v + 1);
-            }
-          
+    const ctx = baseToolCtx();
+    if (!ctx || approving || laceState.status !== "connected") return;
+    const what = `${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
+    // Out of the queue before signing: a second click (Lace opened behind the
+    // browser) finds nothing to approve. It comes back if the owner cancels.
+    approvals.resolve(req.id);
+    setApproving(req);
+    guardOwnerOp("firmando un pago de");
+    try {
+      await settleChain(ctx);
+      const built = await buildBigPayment(ctx, { to: req.to, lovelace: req.lovelace, ownerAddress: laceState.address });
+      let txHash: string;
+      if (built.missing.length > 0) {
+        const cosigned = await withLaceTimeout(laceState.wallet.signTx(built.partialTx, true));
+        txHash = await ctx.agentWallet.submitTx(cosigned);
+      } else {
+        await built.submit();
+        txHash = built.txHash;
+      }
+      appendHistory({ id: txHash, at: Date.now(), kind: "accepted", to: req.to, lovelace: req.lovelace, txHash, confirmation: "sent" });
+      trackConfirmation(ctx, txHash);
+      triggerCelebrate();
+      approvals.notify(`Aviso: el dueño aprobó el pago de ${what}. Se envió a la red (tx ${txHash.slice(0, 12)}…).`);
+    } catch (err) {
+      console.error(err);
+      const message = userMessage(err, { payer: "agent", fallback: "No se pudo enviar el pago." });
+      if (err instanceof UserFacingError || message === MSG.laceDeclined) {
+        // Nothing was sent: the request waits again for the owner.
+        approvals.restore(req);
+        setAdminError(message);
+      } else {
+        const clause = err instanceof UlyssesError ? err.reason : "unknown";
+        appendHistory({ id: `rej-${Date.now().toString(16)}`, at: Date.now(), kind: "rejected", to: req.to, lovelace: req.lovelace, clause, message });
+        triggerClause(clause);
+        approvals.notify(`Aviso: el dueño aprobó el pago de ${what}, pero la red lo rechazó: ${message}`);
+      }
+    } finally {
+      guardOwnerOp(null);
+      setApproving(null);
+      setHistoryVersion((v) => v + 1);
+    }
   }
 
   function rejectRequest(req: ApprovalRequest) {
-            appendHistory({
-              id: `rejowner-${Date.now().toString(16)}`,
-              at: Date.now(),
-              kind: "rejected-by-owner",
-              to: req.to,
-              lovelace: req.lovelace,
-            });
-            approvals.resolve(req.id);
-            setHistoryVersion((v) => v + 1);
-          
+    if (approving) return;
+    appendHistory({
+      id: `rejowner-${Date.now().toString(16)}`,
+      at: Date.now(),
+      kind: "rejected-by-owner",
+      to: req.to,
+      lovelace: req.lovelace,
+    });
+    approvals.resolve(req.id);
+    approvals.notify(
+      `Aviso: ${isOwner ? "el dueño rechazó" : "se descartó"} el pago de ${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}. No se envió nada.`,
+    );
+    setHistoryVersion((v) => v + 1);
   }
 
   const loadingWallet = ulyssesCtx !== null && agentAddress !== null && wallet === null && !walletError;
 
-  const baseAgentState: AgentState = wallet?.frozen
+  const baseAgentState: AgentState = wallet?.frozen || ownerOp === "freeze"
     ? "pausado"
     : activeClause
       ? "bloqueado"
@@ -354,35 +415,41 @@ function App() {
             ? "pensando"
             : "reposo";
 
-  const approvalBanner: ReactNode =
-    approvals.queue.length > 0 ? (
-      <div className="request-card in" role="alert">
-        <div className="request-text">
-          <strong className="request-kicker">El agente pide tu aprobación</strong>
-          <span className="request-amount">
-            <span className="num">{formatAda(approvals.queue[0].lovelace)}</span> a{" "}
-            {getMerchantMeta(approvals.queue[0].to)?.name ?? shortAddress(approvals.queue[0].to)}
-          </span>
-          <span className="request-why">
-            Pasa el monto que puede pagar solo. Sin tu firma, el contrato no lo deja salir.
-            {approvals.queue.length > 1 && ` Hay ${approvals.queue.length - 1} pedidos más en espera.`}
-          </span>
-        </div>
-        <div className="request-actions">
-          <button className="btn btn-small" onClick={() => rejectRequest(approvals.queue[0])}>
-            Rechazar
-          </button>
-          <button
-            className="btn btn-small btn-primary"
-            onClick={() => approveRequest(approvals.queue[0])}
-            disabled={!isOwner}
-            title={isOwner ? undefined : "Conectá Lace como dueño para aprobar"}
-          >
-            Aprobar con Lace
-          </button>
-        </div>
+  const shownRequest = approving ?? approvals.queue[0] ?? null;
+  const waitingMore = approvals.queue.length - (approving ? 0 : 1);
+  const approvalBanner: ReactNode = shownRequest ? (
+    <div className="request-card in" role="alert" aria-busy={approving !== null}>
+      <div className="request-text">
+        <strong className="request-kicker">El agente pide tu aprobación</strong>
+        <span className="request-amount">
+          <span className="num">{formatAda(shownRequest.lovelace)}</span> a{" "}
+          {getMerchantMeta(shownRequest.to)?.name ?? shortAddress(shownRequest.to)}
+        </span>
+        <span className="request-why">
+          {approving
+            ? "Lace abrió una ventana para firmar. Si no la ves, tocá el ícono de Lace en la barra del navegador."
+            : isOwner
+              ? "Pasa el monto que puede pagar solo. Sin tu firma, el contrato no lo deja salir."
+              : "Este pago necesita la firma del dueño. Si sos el dueño, conectá Lace."}
+          {waitingMore > 0 &&
+            ` Hay ${waitingMore} ${waitingMore === 1 ? "pedido más" : "pedidos más"} en espera.`}
+        </span>
       </div>
-    ) : null;
+      <div className="request-actions">
+        <button className="btn btn-small" onClick={() => rejectRequest(shownRequest)} disabled={approving !== null}>
+          {isOwner ? "Rechazar" : "Descartar"}
+        </button>
+        <button
+          className="btn btn-small btn-primary"
+          onClick={() => approveRequest(shownRequest)}
+          disabled={!isOwner || approving !== null || paymentInFlight || ownerOp !== null}
+          title={isOwner ? undefined : "Conectá Lace como dueño para aprobar"}
+        >
+          {approving ? "Firmá en Lace…" : "Aprobar con Lace"}
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div className="app">
@@ -400,7 +467,14 @@ function App() {
             onConnect={() => connect()}
             walletAddress={(record?.scripts.walletAddress as string | undefined) ?? null}
           />
-          {record && wallet && <FreezeToggle frozen={wallet.frozen} canToggle={isOwner} onToggle={toggleFreeze} />}
+          {record && wallet && (
+            <FreezeToggle
+              frozen={wallet.frozen}
+              canToggle={isOwner}
+              onToggle={toggleFreeze}
+              pending={ownerOp === "freeze" || ownerOp === "unfreeze" ? ownerOp : null}
+            />
+          )}
           <AppearancePanel prefs={prefs} onChange={setPref} />
           <DebugPanel
             canPay={agentKey.state.status === "ready"}
@@ -422,7 +496,7 @@ function App() {
         <DeploymentBanner load={deploymentLoad} />
         {walletError && (
           <div className="notice notice-error">
-            No pudimos leer la red: {walletError}{" "}
+            {walletError}{" "}
             <button className="btn btn-link" onClick={refreshWallet}>
               Reintentar
             </button>
@@ -474,6 +548,7 @@ function App() {
               onPaymentPhaseChange={setPaymentInFlight}
               onPaymentSucceeded={triggerCelebrate}
               onClauseTriggered={triggerClause}
+              onTxConfirmed={onTxConfirmed}
               approvals={approvals}
               banner={approvalBanner}
               onBusyChange={setChatBusy}
@@ -506,6 +581,7 @@ function App() {
           onWalletChange={setWallet}
           onCloseWallet={closeWallet}
           onClose={() => setSettingsFocus(null)}
+          agentAddress={agentAddress}
         />
       )}
     </div>
@@ -527,6 +603,7 @@ function ChatSection({
   onPaymentPhaseChange,
   onPaymentSucceeded,
   onClauseTriggered,
+  onTxConfirmed,
   approvals,
   banner,
   onBusyChange,
@@ -540,6 +617,7 @@ function ChatSection({
   onPaymentPhaseChange: (inFlight: boolean) => void;
   onPaymentSucceeded: () => void;
   onClauseTriggered: (clause: UlyssesFailure) => void;
+  onTxConfirmed: () => void;
   approvals: ReturnType<typeof useApprovalQueue>;
   banner: ReactNode;
   onBusyChange: (busy: boolean) => void;
@@ -556,8 +634,19 @@ function ChatSection({
     onClauseTriggered,
     onPaymentPhaseChange,
     onPaymentSucceeded,
+    onTxConfirmed,
     approvals,
   });
+
+  // What the owner decided on an approval reaches the agent as a message:
+  // it never sees the banner, and its tool call already returned pending.
+  const nextNotice = approvals.notices[0];
+  useEffect(() => {
+    if (nextNotice === undefined) return;
+    if (chat.status !== "ready" && chat.status !== "error") return;
+    approvals.shiftNotice();
+    chat.sendMessage({ text: nextNotice });
+  }, [nextNotice, chat, approvals]);
 
   // Runs after every render (no dep array): a cheap one-shot consumer of
   // the module-level handoff from the demo panel's scenarios.
@@ -590,6 +679,11 @@ function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {
     );
   }
   return null;
+}
+
+function walletReadError(err: unknown): string {
+  console.error(err);
+  return userMessage(err, { fallback: "No pudimos leer la red. Probá de nuevo." });
 }
 
 function FullScreenNotice({ title, children }: { title: string; children: React.ReactNode }) {

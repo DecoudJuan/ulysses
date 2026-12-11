@@ -11,8 +11,24 @@ let callTimestamps: number[] = [];
 
 export type PayGuardResult = { ok: true } | { ok: false; reason: string };
 
+// The owner's own transaction (freeze, unfreeze, rules, close) spends the
+// wallet's UTxO: a payment built meanwhile would be built on it and refused.
+let ownerOp: string | null = null;
+
+/** Marks an owner transaction as in flight (a short Spanish label), or clears it with null. */
+export function setOwnerOp(label: string | null): void {
+  ownerOp = label;
+}
+
 export function checkPayGuard(to: string, lovelace: bigint): PayGuardResult {
   const now = Date.now();
+
+  if (ownerOp) {
+    return {
+      ok: false,
+      reason: `El dueño está ${ownerOp} la wallet. Esperá a que la red lo confirme y probá de nuevo.`,
+    };
+  }
 
   if (inFlight) {
     return { ok: false, reason: "Ya hay un pago en curso. Esperá a que termine antes de pedir otro." };
@@ -45,12 +61,27 @@ export function endPay(): void {
   inFlight = false;
 }
 
+/**
+ * Records a payment that does not go through runPayment (one waiting for
+ * the owner's approval), so the same request is not queued or sent twice.
+ */
+export function notePayAttempt(to: string, lovelace: bigint): void {
+  callTimestamps.push(Date.now());
+  lastAttempts.push({ to, lovelace, at: Date.now() });
+}
+
+/** A refused payment moved nothing: asking again (after unfreezing, say) is not a duplicate. */
+export function forgetPayAttempt(to: string, lovelace: bigint): void {
+  lastAttempts = lastAttempts.filter((a) => !(a.to === to && a.lovelace === lovelace));
+}
+
 export function isPayInFlight(): boolean {
   return inFlight;
 }
 
 export function _resetPayGuard(): void {
   inFlight = false;
+  ownerOp = null;
   lastAttempts = [];
   callTimestamps = [];
 }

@@ -19,7 +19,8 @@ import { waitForTxConfirmation } from "../ulysses/waitForTx";
 import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { getMerchantMeta } from "../lib/merchantMeta";
-import { beginPay, checkPayGuard, endPay } from "./payGuard";
+import { userMessage } from "../lib/userMessage";
+import { beginPay, checkPayGuard, endPay, forgetPayAttempt, notePayAttempt } from "./payGuard";
 
 // Default is the demo's deployed Worker (see services/, docs/x402-cardano.md);
 // VITE_SERVICES_URL points this at a local `just -f services/Justfile dev`
@@ -56,6 +57,9 @@ export interface ToolExecutionContext {
   // goes through — called only on success, never on rejection (that's
   // onClauseTriggered's job).
   onPaymentSucceeded?: () => void;
+  // A payment this browser sent is now in a block: re-read whatever depends
+  // on it (the agent key's balance pays the fees).
+  onTxConfirmed?: () => void;
 }
 
 export interface ToolExecutionResult {
@@ -122,12 +126,25 @@ function reject(
  * can be built on inputs the last one (or a service, or the owner) already
  * spent, and the chain rejects it. The MCP server does the same (settle()).
  */
-async function settleChain(ctx: ToolExecutionContext): Promise<void> {
-  const pending = loadHistory().find(
-    (e) => e.kind === "accepted" && e.confirmation === "sent" && Date.now() - e.at < 3 * 60_000,
-  );
-  if (pending && pending.kind === "accepted") {
-    await waitForTxConfirmation(ctx.ulyssesCtx.provider, pending.txHash, 45_000).catch(() => false);
+// Owner transactions (freeze, rules, close) whose confirmation was not seen
+// yet: payments wait for them too, or they would be built on the UTxO the
+// owner already spent.
+let pendingOwnerTxs: { txHash: string; at: number }[] = [];
+
+export function notePendingOwnerTx(txHash: string): void {
+  pendingOwnerTxs.push({ txHash, at: Date.now() });
+}
+
+export async function settleChain(ctx: Pick<ToolExecutionContext, "ulyssesCtx">): Promise<void> {
+  const recent = (at: number) => Date.now() - at < 3 * 60_000;
+  pendingOwnerTxs = pendingOwnerTxs.filter((t) => recent(t.at));
+  const hashes = [
+    ...loadHistory().flatMap((e) => (e.kind === "accepted" && e.confirmation === "sent" && recent(e.at) ? [e.txHash] : [])),
+    ...pendingOwnerTxs.map((t) => t.txHash),
+  ];
+  for (const txHash of hashes) {
+    const confirmed = await waitForTxConfirmation(ctx.ulyssesCtx.provider, txHash, 45_000).catch(() => false);
+    if (confirmed) pendingOwnerTxs = pendingOwnerTxs.filter((t) => t.txHash !== txHash);
   }
   CachedFetcher.wrap(ctx.ulyssesCtx.provider).clearVolatile();
 }
@@ -145,11 +162,15 @@ async function payWithGuards(
 
   const reason = precheckPayment(wallet, { to, lovelace, agentAddress: ctx.agentAddress });
   if (reason === "approval") {
+    // Counted like any other attempt: asking again within the minute does
+    // not queue a second identical request.
+    notePayAttempt(to, lovelace);
     ctx.onApprovalNeeded({ to, lovelace, toolCallId });
     return {
       output: {
         status: "pending_approval",
-        message: "Este pago supera el umbral de aprobación (§5). Le avisé al dueño; esperá su decisión.",
+        message:
+          "Este pago supera el umbral de aprobación (§5). Quedó esperando la firma del dueño en esta pantalla. No lo vuelvas a pedir: cuando decida, te llega el resultado.",
       },
     };
   }
@@ -211,33 +232,27 @@ async function payServiceViaX402(
   if (result.outcome === "refused") {
     const lovelace = result.offer ? BigInt(result.offer.amount) : 0n;
     const to = result.offer?.payTo ?? merchantAddress;
+    // The detail is the library's English text: console only, except the
+    // review objection, which is ours.
+    console.error("x402 refused:", result.reason, result.detail);
     if (result.reason === "price" || result.reason === "offer" || result.reason === "review") {
-      return reject(ctx, "unknown", to, lovelace, `${X402_REFUSAL_MESSAGES[result.reason]} ${result.detail}`);
+      const extra = result.reason === "review" ? ` ${result.detail}` : "";
+      return reject(ctx, "unknown", to, lovelace, `${X402_REFUSAL_MESSAGES[result.reason]}${extra}`);
     }
-    const why =
-      result.reason === "unknown"
-        ? `${CLAUSE_PRECHECK_MESSAGES.unknown} Detalle: ${result.detail}`
-        : CLAUSE_PRECHECK_MESSAGES[result.reason];
-    return reject(ctx, result.reason, to, lovelace, why);
+    return reject(ctx, result.reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[result.reason]);
   }
 
   // The service answered that the network refused the transaction (or never
   // got a usable one): nothing was charged, so this is a refusal, not a payment
   // to wait for. Waiting would hang the next payment on a tx that never lands.
   if (result.outcome === "unsettled" && /did not accept|readable Cardano|does not pay this service|used already/i.test(result.body)) {
-    let why = result.body;
-    try {
-      const parsed = JSON.parse(result.body) as { error?: string };
-      if (parsed.error) why = parsed.error;
-    } catch {
-      // plain text body
-    }
+    console.error("x402 service refused the payment:", result.body);
     return reject(
       ctx,
       "unknown",
       result.payTo,
       result.lovelace,
-      `La red no aceptó el pago y no se cobró nada. Probá de nuevo en unos segundos. Detalle: ${why.slice(0, 220)}`,
+      "La red no aceptó el pago y no se cobró nada. Probá de nuevo en unos segundos.",
     );
   }
 
@@ -253,7 +268,7 @@ async function payServiceViaX402(
     });
     ctx.onHistoryChange?.();
     trackConfirmation(ctx, result.txHash);
-    ctx.onWalletChange(await readWallet(ctx.ulyssesCtx));
+    await readWallet(ctx.ulyssesCtx).then(ctx.onWalletChange, () => {});
     if (result.outcome === "paid") ctx.onPaymentSucceeded?.();
   }
 
@@ -419,13 +434,16 @@ export async function runPayment(
     ctx.onHistoryChange?.();
     trackConfirmation(ctx, built.txHash);
 
-    const wallet = await readWallet(ctx.ulyssesCtx, rules);
-    ctx.onWalletChange(wallet);
+    // Before the block this still shows the old UTxO; trackConfirmation
+    // reads again once the payment is in.
+    await readWallet(ctx.ulyssesCtx, rules).then(ctx.onWalletChange, () => {});
     ctx.onPaymentSucceeded?.();
     return { output: { status: "sent", txHash: built.txHash } };
   } catch (err) {
+    console.error(err);
+    forgetPayAttempt(to, lovelace);
     const clause = err instanceof UlyssesError ? err.reason : "unknown";
-    const message = err instanceof UlyssesError ? err.message : err instanceof Error ? err.message : "Error desconocido.";
+    const message = userMessage(err, { payer: "agent", fallback: CLAUSE_PRECHECK_MESSAGES.unknown });
     appendHistory({
       id: `rej-${Date.now().toString(16)}`,
       at: Date.now(),
@@ -468,10 +486,18 @@ export async function buildBigPayment(
 // Fire-and-forget: the tool call already returned "sent" to the model, this
 // just upgrades the history entry to "confirmed"/"unconfirmed" once the
 // chain settles it, same requirement as the owner-signed paths in App.tsx.
-export function trackConfirmation(ctx: ToolExecutionContext, txHash: string): void {
-  waitForTxConfirmation(ctx.ulyssesCtx.provider, txHash).then((confirmed) => {
+export function trackConfirmation(
+  ctx: Pick<ToolExecutionContext, "ulyssesCtx" | "onWalletChange" | "onHistoryChange" | "onTxConfirmed">,
+  txHash: string,
+): void {
+  waitForTxConfirmation(ctx.ulyssesCtx.provider, txHash).then(async (confirmed) => {
     updateHistory(txHash, { confirmation: confirmed ? "confirmed" : "unconfirmed" });
     ctx.onHistoryChange?.();
+    if (!confirmed) return;
+    // Now the chain shows the payment: budget, §9 and the cap lock follow it.
+    CachedFetcher.wrap(ctx.ulyssesCtx.provider).clearVolatile();
+    await readWallet(ctx.ulyssesCtx).then(ctx.onWalletChange, () => {});
+    ctx.onTxConfirmed?.();
   });
 }
 
