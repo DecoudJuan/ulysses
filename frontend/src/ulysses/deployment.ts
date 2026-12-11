@@ -37,12 +37,15 @@ const ruleSchema: z.ZodType<Rule> = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("payCount"), max: z.number().int().positive() }),
   z.object({ kind: z.literal("expiry"), untilMs: z.number().int().positive(), slot: z.number().int().optional() }),
   z.object({ kind: z.literal("fee") }),
-]);
+]).refine((r) => r.kind !== "hours" || r.fromHour !== r.toHour, "una franja no puede empezar y terminar a la misma hora");
 
-const hoursWindowSchema = z.object({
-  fromHour: z.number().int().min(0).max(23),
-  toHour: z.number().int().min(0).max(23),
-});
+// The contract refuses an empty window (from == to), and building the menu throws on one.
+const hoursWindowSchema = z
+  .object({
+    fromHour: z.number().int().min(0).max(23),
+    toHour: z.number().int().min(0).max(23),
+  })
+  .refine((w) => w.fromHour !== w.toHour, "una franja no puede empezar y terminar a la misma hora");
 
 const ulyssesDeploymentSchema: z.ZodType<UlyssesDeployment> = z.object({
   owners: z.array(z.string()).min(1),

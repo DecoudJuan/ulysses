@@ -59,6 +59,9 @@ function makeWallet() {
     bigPaymentThreshold: null,
     paymentCap: null,
     merchantCaps: [],
+    hours: [],
+    payCount: null,
+    expiresAt: null,
     rules: [],
   };
 }

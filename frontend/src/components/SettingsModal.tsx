@@ -525,6 +525,15 @@ export function SettingsModal({
         changes.push(
           `§9 ${getMerchantMeta(m)?.name ?? shortAddress(m)}: ${pendingMerchantCaps[m] ? `hasta ${pendingMerchantCaps[m]} tADA por período` : "sin tope propio"}`,
         );
+  // A wallet set up from the CLI or MCP may carry several windows or expiries:
+  // an edit here replaces all of them, so say so before signing.
+  if (hoursChanged && wallet.hours.length > 1)
+    changes.push(
+      `§10 Se quitan las ${wallet.hours.length} franjas actuales (${wallet.hours.map(hoursAr).join(", ")})`,
+    );
+  const expiryCount = wallet.rules.filter((r) => r.rule?.kind === "expiry").length;
+  if (expiryChanged && expiryCount > 1)
+    changes.push(`§12 Se quitan los ${expiryCount} vencimientos actuales`);
   if (hoursChanged)
     changes.push(
       pendingHours
