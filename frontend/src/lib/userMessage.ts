@@ -1,0 +1,188 @@
+import type { UlyssesFailure } from "ulysses-off-chain";
+
+/**
+ * What the UI says when something fails, in Spanish. The off-chain library,
+ * the ledger, x402 services and Lace all answer in English: their text goes to
+ * the console as the technical detail, never to the screen.
+ */
+
+/**
+ * One line per clause: what the person reads when that clause stops a payment.
+ * Partial on purpose: a clause added later falls back to the generic line.
+ */
+export const CLAUSE_TEXT: Partial<Record<UlyssesFailure, string>> & { unknown: string; admin: string } = {
+  cap: "Ese pago supera lo que queda del tope de este período.",
+  paymentCap: "Ese pago supera el tope por pago.",
+  merchantCap: "Ese comercio ya cobró su tope de este período.",
+  merchant: "Ese comercio no está en la lista de comercios permitidos.",
+  self: "No se puede pagar a sí misma ni a la llave del agente.",
+  frozen: "La wallet está congelada.",
+  approval: "Este pago necesita la aprobación del dueño.",
+  fee: "Falta la comisión del protocolo.",
+  admin: "Los límites de fábrica rechazaron este cambio.",
+  closed: "La wallet está cerrada o todavía no se creó.",
+  unknown: "La wallet rechazó este pago.",
+};
+
+export const MSG = {
+  laceDeclined: "Cancelaste la firma en Lace.",
+  laceTimeout: "Lace no respondió. Abrí la extensión: puede haber una firma esperando. Si la rechazaste, volvé a intentar.",
+  spentInputs: "La wallet cambió mientras se armaba la operación (otra transacción todavía no se confirmó). Esperá unos segundos y probá de nuevo.",
+  network: "No pudimos hablar con la red. Revisá la conexión y probá de nuevo.",
+  funds: "No alcanzan los tADA para pagar la comisión de la red.",
+  agentFunds: "La llave del agente se quedó sin tADA para comisiones. Recargala antes de pagar.",
+  networkRefusedChange: "La red rechazó el cambio. Esperá unos segundos y probá de nuevo.",
+  capLocked:
+    "Los límites de fábrica rechazaron este cambio: el tope por período sólo se cambia cuando el agente no gastó nada en el período.",
+  tooManyClauses: "Hay demasiadas cláusulas: cada pago las corre todas. Quitá una antes de agregar otra.",
+  noFreeSlot: "No queda un lugar libre en la wallet para este cambio.",
+  closeOnlyRecovery: "Sólo se puede cerrar la wallet hacia la dirección de recuperación.",
+} as const;
+
+export function clauseText(reason: UlyssesFailure): string {
+  return CLAUSE_TEXT[reason] ?? CLAUSE_TEXT.unknown;
+}
+
+/** An error whose message is already written for the person: shown as is. */
+export class UserFacingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserFacingError";
+  }
+}
+
+function findUserFacing(err: unknown): UserFacingError | null {
+  for (let e: unknown = err, i = 0; e instanceof Error && i < 8; e = (e as { cause?: unknown }).cause, i++) {
+    if (e instanceof UserFacingError) return e;
+  }
+  return null;
+}
+
+/** Every message down the `cause` chain, joined: where the ledger's real reason lives. */
+export function errorChainText(err: unknown): string {
+  const parts: string[] = [];
+  let e: unknown = err;
+  while (e !== undefined && e !== null && parts.length < 8) {
+    if (e instanceof Error) {
+      parts.push(e.message);
+      e = (e as { cause?: unknown }).cause;
+    } else {
+      // A CIP-30 wallet (Lace) rejects with a plain { code, info } object.
+      if (typeof e === "string") parts.push(e);
+      else if (typeof e === "object" && "info" in e) parts.push(String((e as { info: unknown }).info));
+      break;
+    }
+  }
+  return parts.join(" | ");
+}
+
+function reasonOf(err: unknown): UlyssesFailure | null {
+  if (err instanceof Error && err.name === "UlyssesError" && "reason" in err) {
+    return (err as { reason: UlyssesFailure }).reason;
+  }
+  return null;
+}
+
+type Cause = "declined" | "spent" | "network" | "funds" | "script" | null;
+
+/** What kind of failure the raw text describes, if we recognize it. */
+export function classifyRaw(text: string): Cause {
+  if (/declin|user ?reject|rejected by (the )?user|user canceled|cancell?ed by user|refused to sign|\bcode"?:? ?2\b/i.test(text)) return "declined";
+  if (/BadInputs|already (been )?spent|UTxO.*(not found|spent)|missing input|InputsNotFound|unknown (tx )?input/i.test(text)) return "spent";
+  if (/insufficient|not enough|UTxO Balance|InsufficientCollateral/i.test(text)) return "funds";
+  if (/failed to fetch|networkerror|network error|load failed|timed? ?out|ECONN|ENOTFOUND|\b(429|502|503|504)\b/i.test(text)) return "network";
+  if (/script|evaluat|Plutus|Reward\[|validator|redeemer/i.test(text)) return "script";
+  return null;
+}
+
+export interface UserMessageOptions {
+  /** Who pays the network fee: an agent payment says so when the key runs dry. */
+  payer?: "agent" | "owner";
+  /** Text when nothing more specific is known. */
+  fallback?: string;
+}
+
+/**
+ * The Spanish text for any error. Clause refusals get their clause's line;
+ * library, ledger and Lace errors are matched by kind; the original goes to
+ * the console only.
+ */
+export function userMessage(err: unknown, opts: UserMessageOptions = {}): string {
+  const fallback = opts.fallback ?? "Algo falló. Probá de nuevo.";
+  const own = findUserFacing(err);
+  if (own) return own.message;
+  const reason = reasonOf(err);
+  if (reason && reason !== "unknown" && reason !== "admin") return clauseText(reason);
+  const raw = errorChainText(err);
+  switch (classifyRaw(raw)) {
+    case "declined":
+      return MSG.laceDeclined;
+    case "spent":
+      return MSG.spentInputs;
+    case "funds":
+      return opts.payer === "agent" ? MSG.agentFunds : MSG.funds;
+    case "network":
+      return MSG.network;
+    default:
+      break;
+  }
+  if (reason === "unknown") return CLAUSE_TEXT.unknown;
+  if (reason === "admin") return adminMessage(err);
+  return fallback;
+}
+
+/**
+ * An owner's change (rules, freeze, close) that the builder refused. The
+ * library wraps every such failure as "admin", whatever the real cause:
+ * the period-cap explanation only applies when the cap was being changed
+ * while locked.
+ */
+export function adminMessage(err: unknown, p: { capChangeWhileLocked?: boolean } = {}): string {
+  const facing = findUserFacing(err);
+  if (facing) return facing.message;
+  const top = err instanceof Error ? err.message : "";
+  if (/At most \d+ clauses/i.test(top)) return MSG.tooManyClauses;
+  if (/No free merchant slot/i.test(top)) return MSG.noFreeSlot;
+  if (/Closing is only allowed/i.test(top)) return MSG.closeOnlyRecovery;
+  const raw = errorChainText(err);
+  switch (classifyRaw(raw)) {
+    case "declined":
+      return MSG.laceDeclined;
+    case "spent":
+      return MSG.spentInputs;
+    case "funds":
+      return MSG.funds;
+    case "network":
+      return MSG.network;
+    case "script":
+      return p.capChangeWhileLocked ? MSG.capLocked : CLAUSE_TEXT.admin;
+    default:
+      return p.capChangeWhileLocked ? MSG.capLocked : MSG.networkRefusedChange;
+  }
+}
+
+/** What the chat shows when the request to the model itself failed. */
+export function chatErrorMessage(err: unknown): string {
+  const raw = errorChainText(err);
+  if (/\b429\b|rate.?limit|too many requests/i.test(raw)) {
+    return "El modelo está saturado en este momento. Esperá unos segundos y reintentá.";
+  }
+  return "No pudimos hablar con el agente (puede ser un corte de red o del proveedor del modelo). Reintentá.";
+}
+
+/** Rejects after `ms` with the Lace-timeout message, so a hidden Lace window never hangs the UI. */
+export function withLaceTimeout<T>(p: Promise<T>, ms = 180_000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = setTimeout(() => reject(new UserFacingError(MSG.laceTimeout)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(id);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(id);
+        reject(e);
+      },
+    );
+  });
+}
