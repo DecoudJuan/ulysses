@@ -31,6 +31,7 @@ import { DemoMenu } from "./components/DebugPanel";
 import { HistoryTab } from "./components/HistoryColumn";
 import { TopBand } from "./components/panel/TopBand";
 import { SidePanel } from "./components/panel/SidePanel";
+import { OwnAgentEmpty } from "./components/panel/OwnAgentEmpty";
 import { OwnWalletsBar } from "./components/OwnWalletsBar";
 import { useOwnWallets } from "./ulysses/useOwnWallets";
 import { walletFromPath } from "./ulysses/registry";
@@ -325,7 +326,9 @@ function App() {
   // The owner's own wallets: registered by `ulysses-wallet create`, checked on chain.
   const own = useOwnWallets(laceState.status === "connected" ? laceState.address : null);
   const ownWallets = own.state.status === "ready" ? own.state.wallets : null;
-  const viewingOwn = record !== null && !!ownWallets?.includes(record);
+  // Dev only (?shot=…mine): the own-wallet view without a Lace, for the captures.
+  const devMine = !!DEV_SHOT?.includes("mine") && record !== null;
+  const viewingOwn = (record !== null && !!ownWallets?.includes(record)) || devMine;
   function showRecord(next: DeploymentRecord) {
     setWallet(null);
     setWalletError(null);
@@ -361,7 +364,9 @@ function App() {
   }, [ownWallets, requestedWallet]);
   // The agent of an own wallet runs in the owner's MCP client, not in this browser.
   const browserAgentPays =
-    agentKey.state.status === "ready" && (!viewingOwn || agentKey.state.keyHash === record?.deployment.agentKeyHash);
+    agentKey.state.status === "ready" &&
+    !devMine &&
+    (!viewingOwn || agentKey.state.keyHash === record?.deployment.agentKeyHash);
   // Dev only: a pending approval to capture the banner (it cannot be signed: no Lace).
   const shotSeeded = useRef(false);
   useEffect(() => {
@@ -667,7 +672,6 @@ function App() {
         viewing={viewingOwn ? record : null}
         requested={viewingOwn ? null : requestedWallet}
         onOpen={openOwnWallet}
-        onDemo={openDemo}
       />
       {selfFreeze && (
         <div className="notice notice-error">
@@ -775,15 +779,17 @@ function App() {
                 />
               ) : (
                 <ChatShell banner={approvalBanner}>
-                  <div className="pn-log">
-                    <p className="pn-empty pn-log-empty">
-                      {viewingOwn
-                        ? "El agente de esta wallet corre en tu computadora, con el servidor MCP (npx ulysses-wallet). Pedile los pagos desde tu cliente: Claude, Cursor u otro. Los pagos que necesiten tu firma llegan como un link para aprobar."
-                        : agentKey.state.status === "loading"
+                  {viewingOwn ? (
+                    <OwnAgentEmpty onDemo={openDemo} />
+                  ) : (
+                    <div className="pn-log">
+                      <p className="pn-empty pn-log-empty">
+                        {agentKey.state.status === "loading"
                           ? "Cargando la llave del agente…"
                           : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
-                    </p>
-                  </div>
+                      </p>
+                    </div>
+                  )}
                 </ChatShell>
               )}
               <SidePanel

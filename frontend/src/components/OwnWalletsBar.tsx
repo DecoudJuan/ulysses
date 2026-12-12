@@ -14,7 +14,6 @@ export function OwnWalletsBar({
   viewing,
   requested,
   onOpen,
-  onDemo,
 }: {
   laceConnected: boolean;
   own: OwnWalletsState;
@@ -23,19 +22,9 @@ export function OwnWalletsBar({
   /** The wallet a /w/<address> URL asks for. */
   requested: string | null;
   onOpen: (record: DeploymentRecord) => void;
-  onDemo: () => void;
 }) {
-  if (viewing) {
-    return (
-      <div className="notice own-wallets">
-        Estás en tu wallet <span className="mono">{shortAddress(addressOf(viewing))}</span>. Tu agente paga desde el
-        cliente MCP de tu computadora; acá cambiás las reglas, aprobás pagos y la congelás.{" "}
-        <button className="btn btn-link" onClick={onDemo}>
-          Ver la demo
-        </button>
-      </div>
-    );
-  }
+  // On the owner's own wallet the chat column says it all (OwnAgentEmpty).
+  if (viewing) return null;
 
   if (requested && !laceConnected) {
     return (

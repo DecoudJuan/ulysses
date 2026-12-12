@@ -14,10 +14,14 @@
   --pn-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --pn-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  --pn-sheet: #eef0f1;
+  /* 0.9: the photo barely shows through. Dim text is a notch darker than on
+     the old solid sheet so it stays AA over the darkest photo (5.2:1). */
+  --pn-sheet: rgb(238 240 241 / 0.9);
+  --pn-sheet-solid: #eef0f1;
+  --pn-sheet-edge: rgb(255 255 255 / 0.7);
   --pn-ink: #0d0f12;
   --pn-ink-2: #3a3f47;
-  --pn-dim: #5a6068;
+  --pn-dim: #4f555c;
   --pn-line: rgb(13 15 18 / 0.09);
   --pn-card: #fff;
   --pn-card-line: #e4e7ea;
@@ -54,7 +58,9 @@
 }
 
 html[data-theme="oscuro"] .app.pn {
-  --pn-sheet: #0f1114;
+  --pn-sheet: rgb(15 17 20 / 0.9);
+  --pn-sheet-solid: #0f1114;
+  --pn-sheet-edge: rgb(255 255 255 / 0.06);
   --pn-ink: #f2f3f5;
   --pn-ink-2: #d4d8de;
   --pn-dim: #a3a9b2;
@@ -502,18 +508,42 @@ button.pn-pill:active { transform: scale(0.97); }
 }
 
 /* ---------- Sheet ---------- */
+/* Inset from the sides and a little see-through, so the photo frames it and
+   shows behind the rounded corners. The glass lives on ::before: a
+   backdrop-filter on the sheet itself would trap the modals (position: fixed)
+   inside it. */
 .pn-sheet {
+  --pn-sheet-inset: clamp(8px, 1vw, 16px);
   position: relative;
   z-index: 1;
   flex: 1;
   min-height: 0;
   display: flex;
   justify-content: center;
+  margin: 0 var(--pn-sheet-inset);
   border-radius: 26px 26px 0 0;
+}
+.pn-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--pn-sheet);
+  box-shadow: inset 0 1px 0 var(--pn-sheet-edge);
+  backdrop-filter: blur(28px) saturate(1.15);
+  -webkit-backdrop-filter: blur(28px) saturate(1.15);
+  pointer-events: none;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .pn-sheet::before { background: var(--pn-sheet-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pn-sheet::before { background: var(--pn-sheet-solid); }
 }
 .pn-sheet-inner {
-  width: var(--pn-w);
+  /* --pn-w less the sheet's inset, so the columns line up with the nav. */
+  width: min(1340px, calc(100% - 2 * max(12px, clamp(14px, 3.2vw, 50px) - var(--pn-sheet-inset))));
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -611,6 +641,102 @@ button.pn-pill:active { transform: scale(0.97); }
   padding: 2px 4px 8px 2px;
 }
 .pn-log-empty { margin-top: auto; }
+
+/* The owner's own wallet: no chat here, how to start the agent instead.
+   Centered in the column; scrolls in it when the window is short. */
+.pn-own {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 8px 4px;
+}
+.pn-own-body {
+  margin: auto;
+  width: min(100%, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: pn-rise 260ms var(--pn-ease) both;
+}
+.app.pn .pn-own-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--pn-ink);
+}
+.pn-own-lede {
+  margin: -4px 0 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--pn-ink-2);
+}
+.pn-own-block {
+  border: 1px solid var(--pn-card-line);
+  border-radius: 14px;
+  background: var(--pn-card);
+  overflow: hidden;
+}
+.pn-own-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--pn-line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pn-dim);
+}
+.pn-own-label .pn-copy { width: 28px; height: 28px; }
+.app.pn .pn-own-file {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--pn-ink-2);
+}
+.app.pn .pn-own-code {
+  margin: 0;
+  padding: 12px 14px 14px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  font: 500 13px/1.55 var(--font-mono);
+  color: var(--pn-ink);
+  white-space: pre;
+}
+.app.pn .pn-own-code code {
+  display: block;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border-radius: 0;
+}
+.pn-own-note {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--pn-dim);
+}
+.pn-own-demo {
+  align-self: flex-start;
+  margin: -6px 0 0 -6px;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: 600 13px var(--font-ui);
+  color: var(--pn-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--pn-dim);
+  cursor: pointer;
+  transition: text-decoration-color 150ms ease-out, background-color 150ms ease-out;
+}
+.pn-own-demo:hover { text-decoration-color: currentColor; background: var(--pn-hover-2); }
 .pn-msg {
   font-size: 14px;
   line-height: 1.5;
@@ -1118,17 +1244,52 @@ button.pn-pill:active { transform: scale(0.97); }
   background: var(--pn-card);
   border: 1px solid var(--pn-card-line);
 }
-.app.pn .settings-as-page .modal-foot {
+/* One bar under the content: status left, button right, rounded like the
+   cards. Resets the old modal footer (negative margins, no side padding),
+   which clipped it into two boxes. */
+:root .app.pn .settings-as-page .modal-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-sizing: border-box;
+  width: auto;
+  min-height: 60px;
+  /* 14px right: the tab pane keeps that gutter for its scrollbar. */
+  margin: 8px 14px 0 0;
+  padding: 10px 10px 10px 18px;
+  border: 1px solid var(--pn-card-line);
   border-radius: 16px;
   background: var(--pn-card);
-  border-color: var(--pn-card-line);
+  box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0.35);
+}
+/* clip, not hidden: still cuts the tab slide, but is no scroll container,
+   so the footer can stick to the window when the page scrolls (phones). */
+:root .app.pn .modal.settings-modal.settings-as-page,
+:root .app.pn .settings-as-page .modal-body[role="tabpanel"] { overflow: clip; }
+@media (max-width: 900px) {
+  :root .app.pn .settings-as-page .modal-foot { bottom: 8px; }
+}
+:root .app.pn .settings-as-page .modal-foot .setting-help {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--pn-dim);
+}
+:root .app.pn .settings-as-page .modal-foot .btn {
+  flex: none;
+  margin: 0;
 }
 .app.pn .settings-as-page .merchant-addr {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
-html[data-theme="oscuro"] .app.pn .settings-as-page .modal-foot { background: #181b20; }
+html[data-theme="oscuro"] .app.pn .settings-as-page .modal-foot { background: #181b20; box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0.7); }
 html[data-theme="oscuro"] .app.pn .settings-as-page .modal-body section { background: rgb(255 255 255 / 0.03); }
 
 /* ---------- View transition for theme and backdrop ---------- */
@@ -1155,6 +1316,8 @@ html[data-theme="oscuro"] .app.pn .settings-as-page .modal-body section { backgr
   .pn-sheet { flex: 1 0 auto; }
   .pn-cols { flex-direction: column; gap: 20px; }
   .pn-chat { flex: none; height: min(640px, 78svh); }
+  .pn-chat:has(> .pn-own) { height: auto; }
+  .pn-own { overflow: visible; padding: 4px 0; }
   .pn-side { width: 100%; height: min(560px, 80svh); }
   .pn-hero { flex-direction: column; align-items: flex-start; gap: 14px; }
   .pn-hero-facts { gap: 24px; }
