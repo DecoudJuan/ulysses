@@ -34,6 +34,7 @@ import {
 } from "../lib/address";
 import { getMerchantMeta, setMerchantMeta } from "../lib/merchantMeta";
 import { shortAddress } from "../lib/format";
+import { CopyButton } from "./panel/CopyButton";
 import type { EditSection } from "./ContractCard";
 import { CloseWalletControl } from "./CloseWalletControl";
 import { ClausesTab, type ClauseToggles } from "./ClausesTab";
@@ -297,14 +298,16 @@ export function SettingsModal({
     <header className="modal-header">
       <div>
         <h2 ref={headingRef} tabIndex={-1}>
-          Ajustes del contrato
+          {asPage ? "Cláusulas, topes y comercios" : "Ajustes del contrato"}
         </h2>
-        <span className="modal-sub">
-          Cada cambio se firma con tu Lace y queda en la cadena.
-        </span>
+        {!asPage && (
+          <span className="modal-sub">
+            Cada cambio se firma con tu Lace y queda en la cadena.
+          </span>
+        )}
       </div>
       <button className="btn btn-small" onClick={requestClose} disabled={signing}>
-        {asPage ? "Volver" : "Cerrar"}
+        {asPage ? "Volver al panel" : "Cerrar"}
       </button>
     </header>
   );
@@ -1023,6 +1026,7 @@ export function SettingsModal({
                           </span>
                           <span className="merchant-addr" title={m}>
                             {shortAddress(m)}
+                            <CopyButton value={m} label="Copiar la dirección del comercio" />
                           </span>
                           <button
                             className="btn-ghost"
@@ -1043,6 +1047,7 @@ export function SettingsModal({
                         </span>
                         <span className="merchant-addr" title={m.address}>
                           {shortAddress(m.address)}
+                          <CopyButton value={m.address} label="Copiar la dirección del comercio" />
                           {" · "}
                           {m.cap && Number(m.cap) < effCap
                             ? `tope ${m.cap} tADA`
@@ -1389,7 +1394,7 @@ export function SettingsModal({
               El cambio ya está firmado y enviado (tx {sentTx.slice(0, 12)}…),
               pero la red todavía no lo confirmó. Puede tardar unos minutos: no
               hace falta firmarlo de nuevo. Cuando se confirme, lo vas a ver en
-              la tarjeta del contrato.
+              la pestaña Contrato del panel.
             </p>
             <div className="modal-foot">
               <span />

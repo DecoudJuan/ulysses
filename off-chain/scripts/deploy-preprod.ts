@@ -27,8 +27,8 @@ import {
 import { config as loadDotenv } from "dotenv";
 
 import { deployUlysses, deployProtocol } from "../src/ulysses/deploy.js";
-import { createProvider, type DeploymentRecord, loadEnv, servicesAt } from "../src/node.js";
-import { assignSlots, ulyssesScripts, type Rule } from "../src/ulysses/scripts.js";
+import { createProvider, type DeploymentRecord, loadEnv, recordScripts, servicesAt } from "../src/node.js";
+import { assignSlots, type Rule } from "../src/ulysses/scripts.js";
 
 const ROLES = ["owner", "agent", "treasury", "merchantClima", "merchantDatos", "merchantGpu"] as const;
 type Role = (typeof ROLES)[number];
@@ -162,7 +162,6 @@ async function main() {
     send,
   });
 
-  const s = ulyssesScripts(deployment);
   // Where the app and the services Worker live: from the environment, or kept
   // from the record this deploy replaces.
   const previous: Partial<DeploymentRecord> = existsSync("../deployments/preprod.json")
@@ -185,25 +184,7 @@ async function main() {
       treasuryAddress: w.treasury.address,
       recoveryAddress: funder.address,
     },
-    scripts: {
-      walletAddress: s.walletAddress,
-      walletPolicy: s.walletHash,
-      settingsPolicy: s.settingsPolicy,
-      settingsAddress: s.settingsAddress,
-      limitsPolicy: s.limitsPolicy,
-      limitsAddress: s.limitsAddress,
-      ulyssesAdmin: s.adminHash,
-      capMenu: s.capMenu,
-      rules: assignSlots([], rules).map((r) => ({ rule: r, hash: s.ruleHash(r) })),
-      ownerDeposit: s.depositHash,
-      ruleMenu: [...s.merchantSlots, ...s.bigPaymentMenu, ...s.paymentCapMenu, ...s.merchantCapSlots],
-      // The payment windows (UTC hours), payment counts per period and agent key expiry slots.
-      hoursMenu: s.hoursMenu,
-      paymentCountMenu: s.paymentCountMenu,
-      expirySlots: s.expirySlots,
-      // What the agent may add on its own: an empty merchant slot (a freeze).
-      freezeRules: s.merchantSlots,
-    },
+    scripts: recordScripts(deployment, rules),
   };
   mkdirSync("../deployments", { recursive: true });
   writeFileSync("../deployments/preprod.json", JSON.stringify(record, null, 2) + "\n");

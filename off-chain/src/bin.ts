@@ -3,6 +3,9 @@
  * The `ulysses-wallet` command (npm): the MCP server of a Ulysses wallet.
  *
  *   npx ulysses-wallet init            create ~/.ulysses/config.json and an agent key
+ *   npx ulysses-wallet create --owner <addr_test1...> [--cap N] [--approval N|off]
+ *                     [--merchants name=addr,...] [--deposit N]
+ *                                      create your own wallet, owned by your Lace (see src/create.ts)
  *   npx ulysses-wallet mcp             run the MCP server over stdio (the default)
  *   npx ulysses-wallet --config <path> ...
  *
@@ -12,6 +15,7 @@ import { MeshWallet } from "@meshsdk/core";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { initConfig, loadRuntime } from "./config.js";
+import { CreateArgsError, runCreate } from "./create.js";
 import { createUlyssesServer, SERVER_VERSION } from "./mcp.js";
 import { createProvider, walletFromMnemonic } from "./node.js";
 
@@ -38,8 +42,20 @@ async function main() {
   if (args.includes("--version")) return console.log(SERVER_VERSION);
   const command = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--config") ?? "mcp";
   if (command === "init") return init();
+  if (command === "create") {
+    try {
+      return await runCreate(args.slice(args.indexOf("create") + 1));
+    } catch (err) {
+      if (!(err instanceof CreateArgsError)) throw err;
+      console.error(err.message);
+      console.error("");
+      console.error("Usage: ulysses-wallet create --owner <addr_test1...> [--cap 5|10|20|40|80] [--approval 5|10|20|50|off]");
+      console.error("                             [--merchants name=addr_test1...,name=addr_test1...] [--deposit <tADA>]");
+      process.exit(2);
+    }
+  }
   if (command !== "mcp") {
-    console.error("Usage: ulysses-wallet [init | mcp] [--config <path>]");
+    console.error("Usage: ulysses-wallet [init | create | mcp] [--config <path>]");
     process.exit(2);
   }
   const rt = await loadRuntime(args);

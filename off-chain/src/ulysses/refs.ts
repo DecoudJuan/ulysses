@@ -24,7 +24,7 @@ import { type UlyssesScripts, type Rule, scriptHash } from "./scripts.js";
 import type { UlyssesContext } from "./wallet.js";
 
 /** Lovelace per byte of a UTxO (Conway `coinsPerUTxOByte`), with margin. */
-const LOVELACE_PER_BYTE = 4_310;
+export const LOVELACE_PER_BYTE = 4_310;
 
 /** The script itself, or a citation of its reference UTxO when one exists. */
 export type ScriptSource = PlutusScript | { reference: UTxO; scriptHash: string; version: "V3" };

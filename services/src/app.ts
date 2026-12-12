@@ -11,6 +11,8 @@
  *    the agent. No accounts and no secrets: an item is accepted only if it is
  *    signed, and it is stored under the hash this server computes from its
  *    bytes. What the owner approves is the transaction, never a description.
+ * 3. /registry  Where `ulysses-wallet create` leaves the public record of a new
+ *    wallet, so the app finds it by its owner's key (see registry.ts).
  *
  * The handler takes its outside world (KV, the submit function, the clock) as
  * arguments, so the tests run it without a network.
@@ -40,6 +42,8 @@ import {
   X402_VERSION,
 } from "../../off-chain/src/ulysses/x402-wire";
 
+import { registry } from "./registry";
+
 /** The part of a KV namespace this Worker uses. */
 export interface Store {
   get(key: string): Promise<string | null>;
@@ -66,6 +70,8 @@ export interface World {
   submit(tx: Uint8Array): Promise<string>;
   /** Whether a transaction is in a block already. */
   confirmed(txHash: string): Promise<boolean>;
+  /** Whether `address` holds at least one of `unit` (policy id + asset name, hex). */
+  holds(address: string, unit: string): Promise<boolean>;
   now(): number;
   sleep(ms: number): Promise<void>;
 }
@@ -490,6 +496,7 @@ export async function handle(request: Request, env: Env, world: World): Promise<
           network: env.NETWORK,
         })),
         queue: ["/queue/requests?wallet=", "/queue/notices?wallet="],
+        registry: ["POST /registry", "GET /registry/<ownerKeyHash>"],
         docs: "https://github.com/DecoudJuan/ulysses/blob/main/docs/x402-cardano.md",
       });
     }
@@ -498,6 +505,9 @@ export async function handle(request: Request, env: Env, world: World): Promise<
       return service ? await paidService(service, request, url, env, world) : fail(404, "No such service.");
     }
     if (url.pathname.startsWith("/queue/")) return await queue(request, url, env, world);
+    if (url.pathname === "/registry" || url.pathname.startsWith("/registry/")) {
+      return await registry(request, url, env.QUEUE, world, json);
+    }
     return fail(404, "Not found.");
   } catch {
     return fail(500, "Internal error.");

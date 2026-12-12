@@ -7,6 +7,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "noEmit": true
   },
   "include": ["src", "../off-chain/src/ulysses/txview.ts", "../off-chain/src/ulysses/x402-wire.ts"]

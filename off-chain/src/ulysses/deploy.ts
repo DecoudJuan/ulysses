@@ -62,6 +62,31 @@ export interface DeployInput {
   depositLovelace: bigint;
   /** Signs, submits and waits for a transaction; returns its hash. */
   send: (built: BuiltTx) => Promise<string>;
+  /**
+   * The owner key that signs the wallet's creation (the `owner` wallet's key).
+   * Defaults to `config.owners[0]`; must be one of `config.owners`.
+   */
+  signerKeyHash?: string;
+}
+
+/** Every script a wallet cites by reference (published at its limits address). */
+export function referenceScriptList(s: ReturnType<typeof ulyssesScripts>, rules: Rule[]) {
+  return [
+    s.wallet,
+    s.admin,
+    s.depositScript,
+    ...rules.map((r) => s.ruleScript(r)),
+    // Every merchant slot, so the agent can freeze without carrying a script.
+    ...MERCHANT_SLOTS.map((slot) => s.merchantScript(slot)),
+    // The per-payment and per-merchant caps the owner may add later: a
+    // payment cites every rule, so they must be references too.
+    ...s.paymentCapMenu.map((c) => s.paymentCapScript(c.ada)),
+    ...s.merchantCapSlots.map((m) => s.merchantCapScript(m.slot)),
+    // The payment windows, payment counts and agent key expiry slots.
+    ...s.hoursMenu.map((h) => s.hoursScript(h)),
+    ...s.paymentCountMenu.map((c) => s.paymentCountScript(c.max)),
+    ...s.expirySlots.map((e) => s.expiryScript(e.slot)),
+  ];
 }
 
 const ref = (u: UTxO): Ref => ({ txHash: u.input.txHash, outputIndex: u.input.outputIndex });
@@ -75,6 +100,8 @@ export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployme
   const { provider, network, owner, config } = input;
   const builder = new TxBuilder({ network, provider });
   const ownerAddress = await owner.getChangeAddress();
+  const signer = input.signerKeyHash ?? config.owners[0]!;
+  if (!config.owners.includes(signer)) throw new Error("The signing key is not one of the owners");
 
   // 1. Settings, plus a spare output for later seeds.
   const [settingsSeed] = await ownerUtxos(provider, owner);
@@ -111,7 +138,12 @@ export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployme
 
   // 2. Pick the two remaining seeds, then mint the limits without spending the wallet's.
   const utxos = await ownerUtxos(provider, owner);
-  const pure = utxos.filter((u) => u.output.amount.length === 1);
+  // The smallest pure-ADA outputs (the spares above): the large change stays
+  // free for the reference scripts, whose builds pick the largest first.
+  const lovelaceOf = (u: UTxO) => BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
+  const pure = utxos
+    .filter((u) => u.output.amount.length === 1)
+    .sort((a, b) => (lovelaceOf(a) < lovelaceOf(b) ? -1 : lovelaceOf(a) > lovelaceOf(b) ? 1 : 0));
   const [limitsSeed, walletSeed] = pure.length >= 2 ? pure : utxos;
   if (!limitsSeed || !walletSeed) throw new Error("The owner wallet needs at least two UTxOs");
   const deployment: UlyssesDeployment = { ...partial, limitsSeed: ref(limitsSeed), walletSeed: ref(walletSeed) };
@@ -149,22 +181,7 @@ export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployme
     {
       payer: owner,
       address: s.limitsAddress,
-      // Every merchant slot, so the agent can freeze without carrying a script.
-      scripts: [
-        s.wallet,
-        s.admin,
-        s.depositScript,
-        ...rules.map((r) => s.ruleScript(r)),
-        ...MERCHANT_SLOTS.map((slot) => s.merchantScript(slot)),
-        // The per-payment and per-merchant caps the owner may add later: a
-        // payment cites every rule, so they must be references too.
-        ...s.paymentCapMenu.map((c) => s.paymentCapScript(c.ada)),
-        ...s.merchantCapSlots.map((m) => s.merchantCapScript(m.slot)),
-        // The payment windows, payment counts and agent key expiry slots.
-        ...s.hoursMenu.map((h) => s.hoursScript(h)),
-        ...s.paymentCountMenu.map((c) => s.paymentCountScript(c.max)),
-        ...s.expirySlots.map((e) => s.expiryScript(e.slot)),
-      ],
+      scripts: referenceScriptList(s, rules),
       send: input.send,
     },
   );
@@ -178,7 +195,7 @@ export async function deployUlysses(input: DeployInput): Promise<UlyssesDeployme
     await builder.build(
       [
         referenceInput({ utxo: limitsUtxo }),
-        guard.pubKey({ keyHash: config.owners[0]! }),
+        guard.pubKey({ keyHash: signer }),
         // Same parts as the library's walletMintParts, with room for a larger
         // datum: its fixed 1.5 tADA is below the min-UTxO once a wallet has
         // three or more rules.

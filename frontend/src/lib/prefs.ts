@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type AgentLook = "puntos" | "tarjeta";
 export type Backdrop = "oceano" | "barco" | "sirenas" | "mastil" | "horizonte";
 export type Theme = "claro" | "oscuro";
 const BACKDROPS: Backdrop[] = ["oceano", "barco", "sirenas", "mastil", "horizonte"];
 const THEMES: Theme[] = ["claro", "oscuro"];
 
 export interface Prefs {
-  agent: AgentLook;
   backdrop: Backdrop;
   theme: Theme;
 }
 
 // v2: the ocean became the default backdrop; older saved choices start over.
 const KEY = "ulysses.prefs.v2";
-const DEFAULTS: Prefs = { agent: "puntos", backdrop: "oceano", theme: "claro" };
+const DEFAULTS: Prefs = { backdrop: "oceano", theme: "claro" };
 
 function load(): Prefs {
   try {
-    const saved = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>) };
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>;
+    // Only the known keys: the old "agent" look (dot screen or card) is gone and is not written back.
+    const saved: Prefs = { backdrop: raw.backdrop ?? DEFAULTS.backdrop, theme: raw.theme ?? DEFAULTS.theme };
     // A backdrop that no longer exists (the old wood, quartz or black) falls back to the ocean.
     if (!BACKDROPS.includes(saved.backdrop)) saved.backdrop = "oceano";
     if (!THEMES.includes(saved.theme)) saved.theme = "claro";
@@ -45,6 +45,17 @@ export function usePrefs() {
     }
   }, [prefs]);
 
-  const set = useCallback(<K extends keyof Prefs>(key: K, value: Prefs[K]) => setPrefs((p) => ({ ...p, [key]: value })), []);
+  const set = useCallback(<K extends keyof Prefs>(key: K, value: Prefs[K]) => {
+    const html = document.documentElement;
+    // A theme or backdrop change cross-fades (View Transitions), except with reduced motion.
+    const swap = () => {
+      html.dataset[key] = String(value);
+    };
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (html.dataset[key] !== String(value) && doc.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      doc.startViewTransition(swap);
+    }
+    setPrefs((p) => ({ ...p, [key]: value }));
+  }, []);
   return { prefs, set };
 }

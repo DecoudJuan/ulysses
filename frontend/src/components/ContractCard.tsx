@@ -1,4 +1,3 @@
-import { SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import type { UlyssesFailure, WalletState } from "ulysses-off-chain";
 import { hoursAr } from "../lib/clauses";
@@ -176,8 +175,21 @@ function formatDate(ms: number): string {
   });
 }
 
-/** Left column, bottom: the clauses in force, one line each. Changes go through Ajustes. */
-export function ContractCard({
+/** The numbers of the clauses a payment goes through ("§1 §2 §3 §7 ok"): every one in force but the factory limits. */
+export function paymentClauses(wallet: WalletState | null, intervalMs: number): number[] {
+  if (!wallet) return [];
+  return linesFor(wallet, intervalMs, 0)
+    .map((l) => l.n)
+    .filter((n) => n !== 6);
+}
+
+/** How many clauses are in force: the tab says "Contrato · N". */
+export function clauseCount(wallet: WalletState | null, intervalMs: number): number | null {
+  return wallet ? linesFor(wallet, intervalMs, 0).length : null;
+}
+
+/** Contrato tab of the side panel: the clauses in force, read-only. Changes go through /ajustes. */
+export function ContractTab({
   wallet,
   intervalMs,
   ceilingAda,
@@ -205,76 +217,58 @@ export function ContractCard({
   );
   const lines = wallet ? linesFor(wallet, intervalMs, ceilingAda) : [];
 
-  // The card shows only a few lines at a time: bring the clause that just
-  // stopped a payment into view.
+  // Bring the clause that just stopped a payment into view.
   useEffect(() => {
     const ul = list.current;
-    const hit = ul?.querySelector<HTMLLIElement>(".contract-line.is-hit");
+    const hit = ul?.querySelector<HTMLLIElement>(".pn-clause.is-hit");
     if (!ul || !hit) return;
     ul.scrollTo({
-      top:
-        hit.offsetTop - ul.offsetTop - (ul.clientHeight - hit.offsetHeight) / 2,
-      behavior: "smooth",
+      top: hit.offsetTop - ul.offsetTop - (ul.clientHeight - hit.offsetHeight) / 2,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
   }, [activeClause]);
 
   return (
-    <section
-      className="panel glass contract-card"
-      data-column="contrato"
-      aria-label="Contrato"
-    >
-      <div className="panel-head">
-        <h2>
-          Contrato
-          {wallet && (
-            <span className="contract-count num">{lines.length} cláusulas</span>
-          )}
-        </h2>
-        <button
-          className="btn btn-small btn-settings"
-          onClick={onOpenSettings}
-          data-open-settings=""
-          disabled={!canEdit}
-          title={
-            canEdit
-              ? "Cambiar las reglas"
-              : "Para cambiar las reglas, conectá Lace con una llave de dueño"
-          }
-        >
-          <SlidersHorizontal size={14} strokeWidth={1.8} aria-hidden="true" />
-          Ajustes
-        </button>
-      </div>
+    <div className="pn-contract">
       {wallet ? (
-        <ul className="contract-lines" ref={setList}>
+        <ul className="pn-clauses pn-scroll" ref={setList} aria-label="Cláusulas en vigor">
           {lines.map((l) => {
             const hit = activeClause === l.clause;
             return (
-              <li
-                key={l.n}
-                className={`contract-line${hit ? " is-hit" : ""}${hit && shake ? " shake" : ""}`}
-                title={l.detail}
-              >
-                <span className="contract-n num">§{l.n}</span>
-                <span className="contract-text">{l.text}</span>
+              <li key={l.n} className={`pn-clause${hit ? " is-hit" : ""}${hit && shake ? " shake" : ""}`}>
+                <span className="pn-clause-n num">§{l.n}</span>
+                <span className="pn-clause-body">
+                  <span className="pn-clause-text">{l.text}</span>
+                  <span className="pn-clause-detail">{l.detail}</span>
+                </span>
               </li>
             );
           })}
         </ul>
       ) : (
-        <div className="gates-loading">
+        <div className="pn-skeletons" aria-busy="true">
           <div className="skeleton-row" />
           <div className="skeleton-row" />
           <div className="skeleton-row" />
         </div>
       )}
-      {!canEdit && (
-        <p className="contract-hint">
-          Estás mirando como visitante. Para cambiar las reglas o congelar la
-          wallet, conectá Lace con una llave de dueño.
-        </p>
-      )}
-    </section>
+      <div className="pn-contract-foot">
+        <button
+          type="button"
+          className="pn-btn pn-btn-solid"
+          onClick={onOpenSettings}
+          data-open-settings=""
+          disabled={!canEdit}
+          aria-describedby={canEdit ? undefined : "contract-why"}
+        >
+          Cambiar el contrato
+        </button>
+        {!canEdit && (
+          <p id="contract-why" className="pn-note">
+            Solo el dueño lo cambia: conectá Lace con una llave de dueño. Cada cambio se firma y queda en la cadena.
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

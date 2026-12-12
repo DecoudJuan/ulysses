@@ -1,0 +1,188 @@
+/* /crear: the create-your-wallet wizard. One white card, the app's tokens. */
+
+.app .cw {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.app .cw-steps {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  background: var(--color-surface);
+  border-radius: 18px;
+}
+.app .cw-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--color-ink-faint);
+}
+.app .cw-steps li.is-current {
+  background: var(--color-hover);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.app .cw-steps li.is-done {
+  color: var(--color-ink-dim);
+}
+.app .cw-step-n {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--color-line);
+  font-size: 12px;
+}
+.app .cw-steps li.is-current .cw-step-n {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #fff;
+}
+
+.app .cw-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 26px;
+  border-radius: 24px;
+  color: var(--color-ink-dim);
+}
+.app .cw-card h2 {
+  font-family: var(--font-ui);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.app .cw-card p {
+  margin: 0;
+}
+.app .cw-card a {
+  color: var(--color-ink);
+}
+
+.app .cw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.app .cw-field label,
+.app .cw-field legend {
+  padding: 0;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.app .cw-field select {
+  font: inherit;
+  min-height: 40px;
+  max-width: 220px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  background: #faf9f6;
+  color: var(--color-ink);
+}
+.app .cw-input-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.app .cw-input-unit input {
+  width: 120px;
+}
+.app .cw-help {
+  font-size: 13px;
+  color: var(--color-ink-faint);
+}
+.app .cw-error,
+.app .cw-help.cw-error {
+  color: var(--color-rejected-ink);
+}
+.app .cw-ok {
+  color: var(--color-accepted-ink);
+}
+
+.app .cw-merchant {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.app .cw-merchant-error {
+  grid-column: 1 / -1;
+}
+.app .cw-field > .btn {
+  align-self: flex-start;
+}
+
+.app .cw-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 14px;
+  background: var(--color-well);
+  border: 1px solid var(--color-line-soft);
+}
+.app .cw-command code {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-ink);
+  word-break: break-all;
+  user-select: all;
+}
+
+.app .cw-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.app .cw-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.app .cw-actions a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+@media (max-width: 620px) {
+  .app .cw-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app .cw-merchant {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .app .cw-merchant input.mono {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .app .cw-card {
+    padding: 20px 18px;
+  }
+}

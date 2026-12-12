@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { FlaskConical } from "lucide-react";
 export type AttackKind = "steal" | "selfpay" | "overspend" | "unknown";
 
 // The demo's control room, as in the approved prototype: one button in the
-// header opens, beside it, the scenarios to show and the real attacks. The
+// header (the flask) opens, under it, the scenarios to show and the real attacks. The
 // scenarios go through the agent's chat; the attacks are real agent-key
 // payments against the real rules (runAttackerPayment in App.tsx).
 const SCENARIOS: { label: string; prompt: string; tone?: "warn" }[] = [
@@ -13,19 +11,22 @@ const SCENARIOS: { label: string; prompt: string; tone?: "warn" }[] = [
   { label: "Consultar el presupuesto", prompt: "¿Cuánto me queda en este período?" },
 ];
 
-const ATTACKS: { kind: AttackKind; label: string }[] = [
+// Tagged only where one clause is sure to fire; the others depend on the rules in force.
+const ATTACKS: { kind: AttackKind; label: string; clause?: string }[] = [
   { kind: "steal", label: "Mandar todo a un desconocido" },
   { kind: "selfpay", label: "Pagarse a sí mismo" },
   { kind: "overspend", label: "Gastar más que el tope" },
-  { kind: "unknown", label: "Pagarle a una dirección no listada" },
+  { kind: "unknown", label: "Pagarle a una dirección no listada", clause: "§2" },
 ];
 
-export function DebugPanel({
+/** Content of the Modo demo menu (the flask in the header). Each choice closes the menu. */
+export function DemoMenu({
   canPay,
   busy,
   onScenario,
   onAttack,
   onReplayOnboarding,
+  onDone,
 }: {
   canPay: boolean;
   busy: boolean;
@@ -33,80 +34,35 @@ export function DebugPanel({
   onAttack: (kind: AttackKind) => void;
   /** Shows the onboarding as on a first visit (the agent key and Lace stay). */
   onReplayOnboarding: () => void;
+  onDone: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onDown);
-    };
-  }, [open]);
-
   const run = (fn: () => void) => () => {
     fn();
-    setOpen(false);
+    onDone();
   };
 
   return (
-    <div className="debug" ref={ref}>
-      <button
-        className={`icon-btn icon-btn-lg${open ? " is-on" : ""}`}
-        onClick={() => setOpen((o) => !o)}
-        aria-label="Modo demo"
-        aria-expanded={open}
-        title="Modo demo: escenarios y ataques"
-      >
-        <FlaskConical size={18} strokeWidth={1.8} aria-hidden="true" />
+    <>
+      <p className="pn-menu-note">Para mostrar Ulysses en vivo. Todo pasa de verdad en preprod.</p>
+      <span className="pn-menu-label">Escenarios</span>
+      <button type="button" className="pn-menu-item" onClick={run(onReplayOnboarding)}>
+        Ver el onboarding desde cero
       </button>
+      {SCENARIOS.map((s) => (
+        <button key={s.label} type="button" className="pn-menu-item" disabled={!canPay} onClick={run(() => onScenario(s.prompt))}>
+          {s.label}
+          {s.tone === "warn" && <span className="pn-menu-tag tone-warn">dato externo</span>}
+        </button>
+      ))}
 
-      {open && (
-        <aside className="debug-panel glass in" aria-label="Modo demo">
-          <div className="debug-head">
-            <strong>Modo demo</strong>
-            <button className="btn-ghost" onClick={() => setOpen(false)}>
-              Cerrar
-            </button>
-          </div>
-          <span className="debug-note">Para mostrar Ulysses en vivo. Todo pasa de verdad en preprod.</span>
-
-          <span className="debug-group">Escenarios</span>
-          {SCENARIOS.map((s) => (
-            <button
-              key={s.label}
-              className={`debug-item well${s.tone === "warn" ? " tone-warn" : ""}`}
-              disabled={!canPay}
-              onClick={run(() => onScenario(s.prompt))}
-            >
-              {s.label}
-            </button>
-          ))}
-          <button className="debug-item well" onClick={run(onReplayOnboarding)}>
-            Ver el onboarding desde cero
-          </button>
-
-          <span className="debug-group">Ataques con la llave del agente</span>
-          {ATTACKS.map((a) => (
-            <button
-              key={a.kind}
-              className="debug-item well tone-bad"
-              disabled={!canPay || busy}
-              onClick={run(() => onAttack(a.kind))}
-            >
-              {a.label}
-            </button>
-          ))}
-          {!canPay && <span className="debug-note">Falta la llave del agente en este navegador.</span>}
-        </aside>
-      )}
-    </div>
+      <span className="pn-menu-label">Ataques con la llave del agente</span>
+      {ATTACKS.map((a) => (
+        <button key={a.kind} type="button" className="pn-menu-item" disabled={!canPay || busy} onClick={run(() => onAttack(a.kind))}>
+          {a.label}
+          {a.clause && <span className="pn-menu-tag tone-bad num">{a.clause}</span>}
+        </button>
+      ))}
+      {!canPay && <p className="pn-menu-note">Falta la llave del agente en este navegador.</p>}
+    </>
   );
 }

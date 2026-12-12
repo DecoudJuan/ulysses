@@ -8,9 +8,7 @@
    ========================================================================== */
 
 html[data-theme="oscuro"] .app,
-html[data-theme="oscuro"] .app .contract-card,
-html[data-theme="oscuro"] .app .agent-card .agent,
-html[data-theme="oscuro"] .app .agent-card .tarjeta-wrap {
+html[data-theme="oscuro"] .app .contract-card {
   --color-ink: #f2f3f5;
   --color-ink-dim: #c3c8d0;
   --color-ink-faint: #a3a9b2;
@@ -112,16 +110,6 @@ html[data-theme="oscuro"] .app {
   border-color: rgb(240 123 112 / 0.45);
   background: rgb(240 123 112 / 0.12);
   color: var(--color-rejected-ink);
-}
-
-/* ---------- Agent ---------- */
-:root[data-theme="oscuro"] .app .agent-card .agent-face.well {
-  background: #07080a;
-  border: 1px solid rgb(255 255 255 / 0.08);
-}
-:root[data-theme="oscuro"] .app .budget-bar,
-:root[data-theme="oscuro"] .app .agent-budget .budget-bar {
-  background: rgb(255 255 255 / 0.1);
 }
 
 /* ---------- Contract ---------- */

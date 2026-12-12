@@ -8,6 +8,7 @@ const MCP_VERSION = "0.4.1";
 const REPO = "https://github.com/DecoudJuan/ulysses";
 // On the public site the demo lives on its own domain; locally it is /app.
 const DEMO = import.meta.env.MODE === "landing" ? "https://demo-ulysses-wallet.pages.dev/" : "/app";
+const CREATE_URL = import.meta.env.MODE === "landing" ? "https://demo-ulysses-wallet.pages.dev/crear" : "/crear";
 
 const CONFIG = `{
   "mcpServers": {
@@ -63,6 +64,8 @@ const T = {
     step2: "2. Sumalo a Claude Desktop o Claude Code",
     copy: "Copiar",
     copied: "Copiado",
+    createNote: "¿Querés tu propia wallet? npx -y ulysses-wallet create la crea con tu Lace como dueña y deja al agente pagando desde ella. El asistente te arma el comando con tus reglas.",
+    createCta: "Crear mi wallet",
     npmNote: "Paquete ulysses-wallet en npm, publicado con procedencia verificable desde el repositorio. Funciona hoy en la red de pruebas Preprod.",
     closing: "Atalo al mástil antes de zarpar.",
     seeCode: "Ver el código",
@@ -139,6 +142,8 @@ const T = {
     step2: "2. Add it to Claude Desktop or Claude Code",
     copy: "Copy",
     copied: "Copied",
+    createNote: "Want your own wallet? npx -y ulysses-wallet create deploys one owned by your Lace and points the agent at it. The wizard builds the command with your rules.",
+    createCta: "Create my wallet",
     npmNote: "The ulysses-wallet package on npm, published with verifiable provenance from the repository. It runs today on the Preprod test network.",
     closing: "Tie it to the mast before you set sail.",
     seeCode: "See the code",
@@ -397,6 +402,9 @@ export function Landing() {
               <CopyBlock label={t.step1} text="npx -y ulysses-wallet init" copy={t.copy} copied={t.copied} />
               <CopyBlock label={t.step2} text={CONFIG} copy={t.copy} copied={t.copied} />
             </div>
+            <p className="lp-note">
+              {t.createNote} <a href={CREATE_URL}>{t.createCta}</a>
+            </p>
             <p className="lp-note">
               <a href="https://www.npmjs.com/package/ulysses-wallet" target="_blank" rel="noreferrer">
                 {t.npmNote}

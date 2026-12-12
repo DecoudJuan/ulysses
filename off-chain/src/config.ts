@@ -60,7 +60,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const expand = (p: string) => (p.startsWith("~") ? join(homedir(), p.slice(1)) : resolve(p));
 
 /** The demo wallet's record shipped inside the package (see mcp/). */
-function bundledRecord(network: Network): DeploymentRecord {
+export function bundledRecord(network: Network): DeploymentRecord {
   for (const path of [join(here, "deployments", `${network}.json`), join(here, "..", "..", "deployments", `${network}.json`)]) {
     if (existsSync(path)) return JSON.parse(readFileSync(path, "utf8")) as DeploymentRecord;
   }
@@ -90,6 +90,11 @@ async function loadRecord(cfg: UlyssesConfigFile, network: Network): Promise<Dep
 export function readAgentKeyFile(path: string): string[] {
   const file = expand(path);
   if (!existsSync(file)) throw new Error(`No agent key at ${file}. Create one with the init command.`);
+  return readKeyFile(file);
+}
+
+/** A recovery phrase from a key file. Refuses a file other users can read. */
+export function readKeyFile(file: string): string[] {
   if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) {
     throw new Error(`${file} is readable by other users. Run: chmod 600 ${file}`);
   }
@@ -154,4 +159,17 @@ export function initConfig(words: string[], network: Network = "preprod"): { con
     writeFileSync(DEFAULT_CONFIG, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
   }
   return { config: DEFAULT_CONFIG, keyFile: DEFAULT_KEY_FILE, created };
+}
+
+/**
+ * Point the config file at a wallet's deployment record (`create`). Returns the
+ * deployment it pointed at before, if another one.
+ */
+export function useDeployment(recordPath: string, config = DEFAULT_CONFIG): string | null {
+  const cfg = JSON.parse(readFileSync(config, "utf8")) as UlyssesConfigFile;
+  const before = cfg.deployment && cfg.deployment !== recordPath ? cfg.deployment : null;
+  cfg.deployment = recordPath;
+  delete cfg.deploymentSha256;
+  writeFileSync(config, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
+  return before;
 }
