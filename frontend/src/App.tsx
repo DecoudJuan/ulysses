@@ -36,6 +36,10 @@ import { useOwnWallets } from "./ulysses/useOwnWallets";
 import { walletFromPath } from "./ulysses/registry";
 import { SettingsModal } from "./components/SettingsModal";
 import { FreezeToggle } from "./components/FreezeToggle";
+import { Onboarding } from "./components/Onboarding";
+import { onboardingSeen, resetOnboarding } from "./lib/onboarding";
+import "./theme-dark.css";
+import "./onboarding.css";
 import type { AttackKind } from "./components/DebugPanel";
 import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
@@ -52,6 +56,7 @@ import {
 } from "./agent/executeUlyssesTool";
 import type { AgentState } from "./components/AgentDotMatrix";
 import type { ReactNode } from "react";
+import { CircleHelp } from "lucide-react";
 
 type OwnerOp = "freeze" | "unfreeze" | "close";
 const OWNER_OP_LABEL: Record<OwnerOp, string> = {
@@ -60,6 +65,13 @@ const OWNER_OP_LABEL: Record<OwnerOp, string> = {
   close: "cerrando",
 };
 const WALLET_POLL_MS = 20_000;
+
+// Dev only, for the onboarding captures (headless Edge has no Lace):
+// ?shot=owner shows the owner's view, ?shot=approval a pending approval,
+// ?shot=onb-N opens the onboarding at step N, ?shot=dark / light sets the theme.
+// Any ?shot skips the first-visit onboarding. Combine them: ?shot=owner-approval-dark.
+const DEV_SHOT = import.meta.env.DEV ? new URLSearchParams(location.search).get("shot") : null;
+const DEV_ONB_STEP = DEV_SHOT?.match(/onb-(\d)/)?.[1];
 
 function App() {
   const { state: laceState, connect } = useLaceWallet();
@@ -148,6 +160,23 @@ function App() {
     return () => window.clearTimeout(id);
   }, [firstValidUntil]);
   const { prefs, set: setPref } = usePrefs();
+  // The walkthrough: on the first visit, from "Cómo funciona", or replayed from Modo demo.
+  const [onboarding, setOnboarding] = useState<{ startAt: number } | null>(() =>
+    DEV_ONB_STEP !== undefined ? { startAt: Number(DEV_ONB_STEP) } : !DEV_SHOT && !onboardingSeen() ? { startAt: 0 } : null,
+  );
+  const closeOnboarding = () => {
+    setOnboarding(null);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-open-onboarding]")?.focus());
+  };
+  // Dev only: ?shot=…dark / …light picks the theme for the captures.
+  useEffect(() => {
+    if (DEV_SHOT?.includes("dark")) setPref("theme", "oscuro");
+    else if (DEV_SHOT?.includes("light")) setPref("theme", "claro");
+  }, [setPref]);
+  const replayOnboarding = () => {
+    resetOnboarding();
+    setOnboarding({ startAt: 0 });
+  };
   // #38: the agent froze itself after an address traced to external data.
   const [selfFreeze, setSelfFreeze] = useState<{ freezeTx: string | null; taint: Taint } | null>(null);
 
@@ -290,7 +319,9 @@ function App() {
         })()
       : null;
 
-  const isOwner = ownerKeyHash !== null && record !== null && record.deployment.owners.includes(ownerKeyHash);
+  const isOwner =
+    (ownerKeyHash !== null && record !== null && record.deployment.owners.includes(ownerKeyHash)) ||
+    (!!DEV_SHOT?.includes("owner") && record !== null);
 
   // The owner's own wallets: registered by `ulysses-wallet create`, checked on chain.
   const own = useOwnWallets(laceState.status === "connected" ? laceState.address : null);
@@ -332,6 +363,15 @@ function App() {
   // The agent of an own wallet runs in the owner's MCP client, not in this browser.
   const browserAgentPays =
     agentKey.state.status === "ready" && (!viewingOwn || agentKey.state.keyHash === record?.deployment.agentKeyHash);
+  // Dev only: a pending approval to capture the banner (it cannot be signed: no Lace).
+  const shotSeeded = useRef(false);
+  useEffect(() => {
+    if (!DEV_SHOT?.includes("approval") || !record || shotSeeded.current) return;
+    const to = (record.rules.find((r) => r.kind === "merchants") as { merchants?: string[] } | undefined)?.merchants?.at(-1);
+    if (!to) return;
+    shotSeeded.current = true;
+    approvals.request({ to, lovelace: 15_000_000n, toolCallId: "shot", tx: "shot", validUntil: Date.now() + 2 * 3_600_000 });
+  }, [record, approvals]);
   // Opened straight at /ajustes (a reload): show it once the owner is known.
   useEffect(() => {
     if (location.pathname === "/ajustes" && isOwner && !settingsFocusRef.current) setSettingsFocusRaw("clauses");
@@ -625,12 +665,24 @@ function App() {
               pending={ownerOp === "freeze" || ownerOp === "unfreeze" ? ownerOp : null}
             />
           )}
+          <button
+            type="button"
+            className="help-btn"
+            data-open-onboarding
+            onClick={() => setOnboarding({ startAt: 0 })}
+            aria-haspopup="dialog"
+            aria-label="Cómo funciona"
+          >
+            <CircleHelp className="help-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
+            <span className="help-label">Cómo funciona</span>
+          </button>
           <AppearancePanel prefs={prefs} onChange={setPref} />
           <DebugPanel
             canPay={agentKey.state.status === "ready"}
             busy={attackBusy}
             onScenario={onSuggest}
             onAttack={runAttackerPayment}
+            onReplayOnboarding={replayOnboarding}
           />
         </div>
       </header>
@@ -768,6 +820,8 @@ function App() {
           walletError={walletError}
         />
       )}
+
+      {onboarding && <Onboarding theme={prefs.theme} startAt={onboarding.startAt} onClose={closeOnboarding} />}
     </div>
   );
 }

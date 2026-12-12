@@ -1313,25 +1313,16 @@ html:has(.lp) {
 .lp-dark#por-que > .lp-inner:first-child {
   padding-top: 112px;
 }
-@supports (animation-timeline: view()) {
-  #por-que {
-    animation: lp-card-grow linear both;
-    animation-timeline: view();
-    animation-range: entry 0% cover 40%;
-  }
-  @keyframes lp-card-grow {
-    from {
-      transform: scale(0.84);
-      border-radius: 64px;
-    }
-    to {
-      transform: scale(1);
-      border-radius: 40px;
-    }
-  }
+#por-que {
+  --grow: 1;
+  transform: scale(calc(0.8 + 0.2 * var(--grow)));
+  border-radius: calc(40px + 40px * (1 - var(--grow)));
+  transform-origin: 50% 0;
+  will-change: transform;
 }
 @media (prefers-reduced-motion: reduce) {
   #por-que {
     animation: none !important;
+    transform: none !important;
   }
 }

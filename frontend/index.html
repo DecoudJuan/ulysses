@@ -8,10 +8,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Ulysses</title>
     <script>
-      // Apply the saved backdrop before the first paint, so a reload does not flash the default.
+      // Apply the saved backdrop and theme before the first paint, so a reload does not flash the defaults.
       try {
         var p = JSON.parse(localStorage.getItem("ulysses.prefs.v2") || "{}");
         document.documentElement.dataset.backdrop = p.backdrop || "oceano";
+        document.documentElement.dataset.theme = p.theme === "oscuro" ? "oscuro" : "claro";
       } catch (e) {}
     </script>
   </head>

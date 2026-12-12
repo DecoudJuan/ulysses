@@ -229,6 +229,15 @@ export function Landing() {
       setFloating(y > 60);
       // The brand name only shows at the very top.
       setCompact(y > 60);
+      // "Why a contract" grows as it comes into view: 0 when its top reaches the bottom
+      // of the screen, 1 when it is 55% of the screen up. Works in every browser.
+      const card = document.getElementById("por-que");
+      if (card) {
+        const vh = window.innerHeight;
+        const top = card.getBoundingClientRect().top;
+        const p = Math.min(1, Math.max(0, (vh - top) / (vh * 0.55)));
+        card.style.setProperty("--grow", p.toFixed(3));
+      }
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
