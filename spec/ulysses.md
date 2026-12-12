@@ -8,7 +8,7 @@ can lose is one period's budget. If the owner's key is stolen, factory limits
 that nobody can change bound the damage too.
 
 Ulysses is built on the contracts-library **smart wallet** and **Settings**
-contracts. Ulysses adds seven validators of its own (§4) and composes them with
+contracts. Ulysses adds ten validators of its own (§4) and composes them with
 the library's `lovelace_spending_period_limit` rule.
 
 ## 1. Actors
