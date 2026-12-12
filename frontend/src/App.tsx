@@ -794,7 +794,6 @@ function App() {
                     loading={loadingWallet}
                     merchantNames={(wallet?.merchants ?? []).map((m) => getMerchantMeta(m)?.name ?? shortAddress(m))}
                     protocolFee={protocolFee}
-                    clausesOk={clausesOk}
                   />
                 }
                 contract={

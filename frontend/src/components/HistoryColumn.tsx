@@ -72,7 +72,6 @@ export function HistoryTab({
   loading,
   merchantNames = [],
   protocolFee,
-  clausesOk,
 }: {
   entries: HistoryEntry[];
   loading?: boolean;
@@ -81,7 +80,6 @@ export function HistoryTab({
   /** The §7 fee for an amount, or null when this deployment has none. */
   protocolFee: (lovelace: bigint) => bigint | null;
   /** The clauses a payment goes through ("§1 §2 … ok"). */
-  clausesOk: number[];
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [merchant, setMerchant] = useState("");
@@ -193,7 +191,6 @@ export function HistoryTab({
                     open={open === e.id}
                     onToggle={() => setOpen((o) => (o === e.id ? null : e.id))}
                     protocolFee={protocolFee}
-                    clausesOk={clausesOk}
                   />
                 ))}
               </ul>
@@ -211,14 +208,12 @@ function HistoryRow({
   open,
   onToggle,
   protocolFee,
-  clausesOk,
 }: {
   entry: HistoryEntry;
   isNew: boolean;
   open: boolean;
   onToggle: () => void;
   protocolFee: (lovelace: bigint) => bigint | null;
-  clausesOk: number[];
 }) {
   const s = statusOf(entry);
   const id = useId();
@@ -270,8 +265,6 @@ function HistoryRow({
                     <dd className="mono">{formatAda(fee)} (§7)</dd>
                   </>
                 )}
-                <dt>Cláusulas</dt>
-                <dd className="mono">{clausesOk.length ? `${clausesOk.map((n) => `§${n}`).join(" ")} ok` : "ok"}</dd>
                 {info?.block != null && (
                   <>
                     <dt>Bloque</dt>

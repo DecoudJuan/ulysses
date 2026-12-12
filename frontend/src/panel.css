@@ -103,7 +103,7 @@ html[data-theme="oscuro"] .app.pn {
   position: relative;
   z-index: 30;
   flex: none;
-  height: clamp(228px, 33svh, 296px);
+  height: clamp(196px, 26svh, 236px);
   box-sizing: border-box;
   padding-top: 18px;
   display: flex;
@@ -437,8 +437,8 @@ button.pn-pill:active { transform: scale(0.97); }
 /* ---------- Hero: what the agent can spend ---------- */
 .pn-hero {
   width: var(--pn-w);
-  margin-top: auto;
-  padding-bottom: clamp(20px, 4.6svh, 42px);
+  margin-top: clamp(18px, 3.4svh, 30px);
+  padding-bottom: 0;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
