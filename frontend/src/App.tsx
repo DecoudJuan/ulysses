@@ -159,7 +159,7 @@ function App() {
     return () => window.clearTimeout(id);
   }, [firstValidUntil]);
   const { prefs, set: setPref } = usePrefs();
-  // The walkthrough: on the first visit, from "Cómo funciona", or replayed from Modo demo.
+  // The walkthrough: on the first visit, from "Cómo funciona" in the Ajustes menu, or replayed from Modo demo.
   const [onboarding, setOnboarding] = useState<{ startAt: number } | null>(() =>
     DEV_ONB_STEP !== undefined ? { startAt: Number(DEV_ONB_STEP) } : !DEV_SHOT && !onboardingSeen() ? { startAt: 0 } : null,
   );

@@ -1394,7 +1394,7 @@ export function SettingsModal({
               El cambio ya está firmado y enviado (tx {sentTx.slice(0, 12)}…),
               pero la red todavía no lo confirmó. Puede tardar unos minutos: no
               hace falta firmarlo de nuevo. Cuando se confirme, lo vas a ver en
-              la tarjeta del contrato.
+              la pestaña Contrato del panel.
             </p>
             <div className="modal-foot">
               <span />

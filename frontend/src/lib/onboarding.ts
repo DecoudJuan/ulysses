@@ -1,4 +1,4 @@
-/** Seen once in this browser: the first visit opens it, "Cómo funciona" opens it again. */
+/** Seen once in this browser: the first visit opens it, "Cómo funciona" (in the Ajustes menu) opens it again. */
 export const ONBOARDING_KEY = "ulysses.onboarding.v1";
 
 export function onboardingSeen(): boolean {
