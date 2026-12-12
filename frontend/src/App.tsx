@@ -17,6 +17,7 @@ import "./App.css";
 import "./theme-cards.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
+import { useOwnAgentKey } from "./wallet/useOwnAgentKey";
 import { loadDemoDeployment, type DeploymentLoadResult, type DeploymentRecord } from "./ulysses/deployment";
 import { makeUlyssesContext } from "./ulysses/context";
 import { freezeRules, unfreezeRules } from "./ulysses/rules";
@@ -223,17 +224,6 @@ function App() {
   // Memoized: makeUlyssesContext returns a fresh object each call, which would
   // otherwise retrigger every effect keyed on it on every render.
   const ulyssesCtx = useMemo(() => (record ? makeUlyssesContext(record) : null), [record]);
-  const agentAddress = agentKey.state.status === "ready" ? agentKey.state.address : null;
-
-  // Reading the wallet needs no key: an owner (or a visitor) sees its state
-  // even before an agent key is set up in this browser.
-  useEffect(() => {
-    if (!ulyssesCtx) return;
-    setWalletError(null);
-    readWallet(ulyssesCtx)
-      .then(setWallet)
-      .catch((err) => setWalletError(walletReadError(err)));
-  }, [ulyssesCtx, agentAddress]);
 
   // When the period ends the budget renews: read the wallet again a moment
   // after, so "used" and the countdown restart instead of sitting at zero.
@@ -288,6 +278,7 @@ function App() {
   /** After a payment confirms: the wallet and the agent key (it paid the fees). */
   function onTxConfirmed() {
     agentKey.refreshBalance();
+    ownKey.refreshBalance();
   }
 
   // A payment marked "sent" when the page last closed never got to resolve
@@ -329,6 +320,21 @@ function App() {
   // Dev only (?shot=…mine): the own-wallet view without a Lace, for the captures.
   const devMine = !!DEV_SHOT?.includes("mine") && record !== null;
   const viewingOwn = (record !== null && !!ownWallets?.includes(record)) || devMine;
+  // An own wallet's agent key, when the owner loaded it here (or the /crear
+  // wizard made it here). The demo's key never pays for an own wallet.
+  const ownKey = useOwnAgentKey(viewingOwn ? record : null, viewingOwn ? ulyssesCtx : null);
+  const activeAgent: AgentKeyState = viewingOwn ? ownKey.state : agentKey.state;
+  const agentAddress = activeAgent.status === "ready" ? activeAgent.address : null;
+
+  // Reading the wallet needs no key: an owner (or a visitor) sees its state
+  // even before an agent key is set up in this browser.
+  useEffect(() => {
+    if (!ulyssesCtx) return;
+    setWalletError(null);
+    readWallet(ulyssesCtx)
+      .then(setWallet)
+      .catch((err) => setWalletError(walletReadError(err)));
+  }, [ulyssesCtx, agentAddress]);
   function showRecord(next: DeploymentRecord) {
     setWallet(null);
     setWalletError(null);
@@ -362,11 +368,8 @@ function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownWallets, requestedWallet]);
-  // The agent of an own wallet runs in the owner's MCP client, not in this browser.
-  const browserAgentPays =
-    agentKey.state.status === "ready" &&
-    !devMine &&
-    (!viewingOwn || agentKey.state.keyHash === record?.deployment.agentKeyHash);
+  // An own wallet's key is checked against the chain before it is "ready".
+  const browserAgentPays = activeAgent.status === "ready";
   // Dev only: a pending approval to capture the banner (it cannot be signed: no Lace).
   const shotSeeded = useRef(false);
   useEffect(() => {
@@ -465,14 +468,14 @@ function App() {
   }
 
   function baseToolCtx(): ToolExecutionContext | null {
-    if (!ulyssesCtx || !record || agentKey.state.status !== "ready") return null;
+    if (!ulyssesCtx || !record || activeAgent.status !== "ready") return null;
     return {
       ulyssesCtx,
       record,
       wallet,
-      agentWallet: agentKey.state.wallet,
-      agentKeyHash: agentKey.state.keyHash,
-      agentAddress: agentKey.state.address,
+      agentWallet: activeAgent.wallet,
+      agentKeyHash: activeAgent.keyHash,
+      agentAddress: activeAgent.address,
       onWalletChange: setWallet,
       // Only used by runAttackerPayment below, which calls runPayment
       // directly and never goes through payWithGuards's approval gate.
@@ -698,8 +701,8 @@ function App() {
           </button>
         </div>
       )}
-      {record && agentKey.state.status === "error" && (
-        <div className="notice notice-error">Error con la llave del agente: {agentKey.state.message}</div>
+      {record && activeAgent.status === "error" && (
+        <div className="notice notice-error">Error con la llave del agente: {activeAgent.message}</div>
       )}
       {adminError && (
         <div className="notice notice-error">
@@ -734,7 +737,7 @@ function App() {
         onPref={setPref}
         demoMenu={(close) => (
           <DemoMenu
-            canPay={agentKey.state.status === "ready"}
+            canPay={activeAgent.status === "ready"}
             busy={attackBusy}
             onScenario={onSuggest}
             onAttack={runAttackerPayment}
@@ -745,10 +748,11 @@ function App() {
         isOwner={isOwner}
         onOpenSettings={() => setSettingsFocus("clauses")}
         onOpenOnboarding={() => setOnboarding({ startAt: 0 })}
+        ownAgentKey={viewingOwn && ownKey.state.status === "ready" ? { onForget: ownKey.forget, onExport: ownKey.exportFile } : null}
         stateText={agentStateLabel(baseAgentState, clauseN)}
         wallet={wallet}
         intervalMs={intervalMs}
-        agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null}
+        agentLovelace={activeAgent.status === "ready" ? activeAgent.lovelace : null}
         title={inSettings ? { kicker: "Cada cambio se firma con tu Lace y queda en la cadena", heading: "Cambiar el contrato" } : undefined}
       />
 
@@ -758,12 +762,13 @@ function App() {
 
           {record && ulyssesCtx && !inSettings && (
             <main className="pn-cols">
-              {agentKey.state.status === "ready" && browserAgentPays ? (
+              {activeAgent.status === "ready" && browserAgentPays ? (
                 <ChatSection
+                  key={walletAddress ?? "demo"}
                   ulyssesCtx={ulyssesCtx}
                   record={record}
                   wallet={wallet}
-                  agentWalletState={agentKey.state}
+                  agentWalletState={activeAgent}
                   onWalletChange={setWallet}
                   onHistoryChange={() => setHistoryVersion((v) => v + 1)}
                   onPaymentPhaseChange={setPaymentInFlight}
@@ -780,7 +785,11 @@ function App() {
               ) : (
                 <ChatShell banner={approvalBanner}>
                   {viewingOwn ? (
-                    <OwnAgentEmpty onDemo={openDemo} />
+                    <OwnAgentEmpty
+                      onDemo={openDemo}
+                      onLoadKey={ownKey.importFile}
+                      checking={ownKey.state.status === "loading"}
+                    />
                   ) : (
                     <div className="pn-log">
                       <p className="pn-empty pn-log-empty">

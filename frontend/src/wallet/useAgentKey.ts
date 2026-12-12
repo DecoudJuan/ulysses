@@ -17,7 +17,7 @@ export type AgentKeyState =
     }
   | { status: "error"; message: string };
 
-async function loadWallet(
+export async function loadWallet(
   mnemonic: string,
 ): Promise<{ wallet: MeshWallet; address: string; keyHash: string; lovelace: bigint }> {
   const provider = getChainProvider();

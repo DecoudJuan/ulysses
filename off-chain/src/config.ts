@@ -161,6 +161,16 @@ export function initConfig(words: string[], network: Network = "preprod"): { con
   return { config: DEFAULT_CONFIG, keyFile: DEFAULT_KEY_FILE, created };
 }
 
+/** The config file alone, without making an agent key (`create --agent`). Never overwrites. */
+export function ensureConfig(network: Network = "preprod"): string {
+  mkdirSync(ULYSSES_HOME, { recursive: true, mode: 0o700 });
+  if (!existsSync(DEFAULT_CONFIG)) {
+    const cfg: UlyssesConfigFile = { network, agentKeyFile: DEFAULT_KEY_FILE, provider: {}, onInjection: "freeze" };
+    writeFileSync(DEFAULT_CONFIG, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
+  }
+  return DEFAULT_CONFIG;
+}
+
 /**
  * Point the config file at a wallet's deployment record (`create`). Returns the
  * deployment it pointed at before, if another one.
