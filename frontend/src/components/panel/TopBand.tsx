@@ -51,6 +51,8 @@ export interface BandProps {
   isOwner: boolean;
   onOpenSettings: () => void;
   onOpenOnboarding: () => void;
+  /** An own wallet's agent key kept in this browser: export it or forget it. */
+  ownAgentKey?: { onForget: () => void; onExport: () => void } | null;
   // Hero
   stateText: string;
   wallet: WalletState | null;
@@ -189,6 +191,31 @@ function SettingsMenu(p: BandProps & { close: () => void }) {
         </span>
         {p.agentAddress && <CopyButton value={p.agentAddress} label="Copiar la dirección de la llave del agente" />}
       </div>
+      {p.ownAgentKey && (
+        <>
+          <button type="button" className="pn-menu-item" onClick={p.ownAgentKey.onExport} aria-describedby="pn-export-why">
+            Exportar la llave del agente
+            <span className="pn-menu-value">agent.key</span>
+          </button>
+          <p id="pn-export-why" className="pn-menu-note">
+            Con ese archivo se paga desde la wallet, dentro de las reglas: guardalo solo en tu computadora.
+          </p>
+          <button
+            type="button"
+            className="pn-menu-item"
+            onClick={() => {
+              const sure = window.confirm(
+                "Se borra la llave del agente de este navegador. Si no tenés otra copia (agent.key en tu computadora o una exportada), no se puede recuperar. ¿Olvidarla?",
+              );
+              if (!sure) return;
+              p.close();
+              p.ownAgentKey?.onForget();
+            }}
+          >
+            Olvidar la llave en este navegador
+          </button>
+        </>
+      )}
 
       <span className="pn-menu-label">Preferencias</span>
       <div className="pn-menu-row">

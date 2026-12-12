@@ -3,6 +3,10 @@
  *
  *   npx -y ulysses-wallet create --owner <addr_test1...> [--cap 20] [--approval 10]
  *                                [--merchants name=addr_test1...,name=...] [--deposit 20]
+ *                                [--agent <addr_test1... | key hash>]
+ *
+ * `--agent` takes an agent key made elsewhere (the web wizard makes it in the
+ * browser and passes only its public address): then no agent.key is written.
  *
  * 1. A one-time payer key (~/.ulysses/payer.key, mode 600) receives tADA from
  *    the preprod faucet. The command says how much and waits.
@@ -28,6 +32,7 @@ import {
   bundledRecord,
   DEFAULT_CONFIG,
   DEFAULT_KEY_FILE,
+  ensureConfig,
   initConfig,
   readAgentKeyFile,
   readKeyFile,
@@ -77,6 +82,12 @@ export interface CreateOptions {
   approvalAda: number | null;
   merchants: Record<string, string>;
   depositAda: number;
+  /**
+   * `--agent`: an agent key made elsewhere (the /crear wizard makes it in the
+   * browser). Only its public part comes here: the payment key hash, and the
+   * address that gets the fee float. Null: the CLI makes ~/.ulysses/agent.key.
+   */
+  agent: { keyHash: string; address: string } | null;
 }
 
 export class CreateArgsError extends Error {}
@@ -103,6 +114,23 @@ export function parseTestnetAddress(address: string): { type: number; paymentHas
   }
 }
 
+/** The preprod enterprise address (payment key only, no stake part) of a payment key hash. */
+export function enterpriseAddressOf(keyHash: string): string {
+  const bytes = [0x60, ...Buffer.from(keyHash, "hex")];
+  return bech32.encode("addr_test", bech32.toWords(bytes), 200);
+}
+
+/**
+ * `--agent`: the agent's preprod key address (what the wizard passes; the float
+ * goes there, where a wallet made from the phrase finds it) or a bare 56-hex
+ * payment key hash (the float goes to its enterprise address). Null if neither.
+ */
+export function parseAgentArg(value: string): { keyHash: string; address: string } | null {
+  if (/^[0-9a-f]{56}$/i.test(value)) return { keyHash: value.toLowerCase(), address: enterpriseAddressOf(value.toLowerCase()) };
+  const keyHash = ownerKeyHashOf(value);
+  return keyHash ? { keyHash, address: value } : null;
+}
+
 /** The payment key hash of a preprod address with a key (not a script) as its payment part. */
 export function ownerKeyHashOf(address: string): string | null {
   const parsed = parseTestnetAddress(address);
@@ -126,7 +154,7 @@ export function parseCreateArgs(argv: string[]): CreateOptions {
     const eq = arg.indexOf("=");
     const name = eq > 0 ? arg.slice(2, eq) : arg.slice(2);
     const value = eq > 0 ? arg.slice(eq + 1) : argv[++i];
-    if (!["owner", "cap", "approval", "merchants", "deposit"].includes(name)) {
+    if (!["owner", "cap", "approval", "merchants", "deposit", "agent"].includes(name)) {
       throw bad(`Opción desconocida: --${name}.`, `Unknown option: --${name}.`);
     }
     if (value === undefined || value.startsWith("--")) throw bad(`Falta el valor de --${name}.`, `--${name} needs a value.`);
@@ -193,7 +221,19 @@ export function parseCreateArgs(argv: string[]): CreateOptions {
     throw bad(`Hasta ${MAX_MERCHANTS} comercios.`, `At most ${MAX_MERCHANTS} merchants.`);
   }
 
-  return { owner, ownerKeyHash, capAda, approvalAda, merchants, depositAda };
+  const agentRaw = flags.get("agent");
+  const agent = agentRaw === undefined ? null : parseAgentArg(agentRaw);
+  if (agentRaw !== undefined && !agent) {
+    throw bad(
+      "--agent lleva la dirección de preprod del agente (addr_test1...) o su key hash (56 caracteres hexadecimales).",
+      "--agent takes the agent's preprod address (addr_test1...) or its key hash (56 hex characters).",
+    );
+  }
+  if (agent && agent.keyHash === ownerKeyHash) {
+    throw bad("--agent es la misma llave que --owner: el agente necesita una llave propia.", "--agent is the same key as --owner: the agent needs its own key.");
+  }
+
+  return { owner, ownerKeyHash, capAda, approvalAda, merchants, depositAda, agent };
 }
 
 /** The wallet's first rules, from the options. */
@@ -294,9 +334,16 @@ export async function runCreate(argv: string[]): Promise<void> {
   const payer = await walletFromMnemonic(payerKey.words, provider, env.networkId);
 
   // The agent key and the MCP config: the ones `init` makes, created if missing.
-  initConfig(brew());
-  const cfg = JSON.parse(readFileSync(DEFAULT_CONFIG, "utf8")) as UlyssesConfigFile;
-  const agent = await walletFromMnemonic(readAgentKeyFile(cfg.agentKeyFile ?? DEFAULT_KEY_FILE), provider, env.networkId);
+  // With --agent the key lives where it was made (the browser): only the config.
+  let agent: { keyHash: string; address: string };
+  if (opts.agent) {
+    ensureConfig();
+    agent = opts.agent;
+  } else {
+    initConfig(brew());
+    const cfg = JSON.parse(readFileSync(DEFAULT_CONFIG, "utf8")) as UlyssesConfigFile;
+    agent = await walletFromMnemonic(readAgentKeyFile(cfg.agentKeyFile ?? DEFAULT_KEY_FILE), provider, env.networkId);
+  }
   if (agent.keyHash === opts.ownerKeyHash) {
     throw new Error("--owner is the agent's own key / --owner es la llave del agente: usá la dirección de tu Lace.");
   }
@@ -449,6 +496,18 @@ export async function runCreate(argv: string[]): Promise<void> {
   if (appUrl) {
     console.log("Abrila en la web y conectá tu Lace / open it in the web app and connect your Lace:");
     console.log(`  ${appUrl}/w/${walletAddress}`);
+  }
+  if (opts.agent) {
+    console.log("La llave del agente vive en el navegador donde usaste el asistente: ahí el chat ya funciona.");
+    console.log("The agent key lives in the browser that ran the wizard: the chat works there already.");
+    console.log("Para usarlo desde Claude Desktop, exportala (Ajustes > Cuenta > Exportar la llave del agente) y guardala como:");
+    console.log("To use it from Claude Desktop, export it (Ajustes > Cuenta > Exportar la llave del agente) and save it as:");
+    console.log(`  ${DEFAULT_KEY_FILE}`);
+    if (existsSync(DEFAULT_KEY_FILE)) {
+      console.log("Ese archivo ya existe y es de otro agente: reemplazalo por la llave exportada para que el servidor MCP pague desde esta wallet.");
+      console.log("That file exists and belongs to another agent: replace it with the exported key so the MCP server pays from this wallet.");
+    }
+    return;
   }
   console.log("Tu agente: reiniciá tu cliente MCP para que tome la wallet nueva / restart your MCP client to pick up the new wallet.");
 }

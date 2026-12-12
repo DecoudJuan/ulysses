@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CreateArgsError,
+  enterpriseAddressOf,
   fundingNeeded,
   initialRules,
   ownerKeyHashOf,
@@ -93,6 +94,34 @@ describe("parseCreateArgs", () => {
     fails(["--owner"], /Falta el valor|needs a value/);
     fails(["--owner", "--cap", "20"], /Falta el valor|needs a value/);
     fails(["stray"], /stray/);
+  });
+});
+
+describe("--agent", () => {
+  const otherHash = ownerKeyHashOf(OTHER)!;
+
+  it("is optional: without it the CLI makes the agent key", () => {
+    expect(parse("--owner", LACE).agent).toBeNull();
+  });
+
+  it("takes the agent's preprod key address, the float goes there", () => {
+    expect(parse("--owner", LACE, "--agent", OTHER).agent).toEqual({ keyHash: otherHash, address: OTHER });
+  });
+
+  it("takes a bare 56-hex key hash, the float goes to its enterprise address", () => {
+    const agent = parse("--owner", LACE, `--agent=${otherHash.toUpperCase()}`).agent!;
+    expect(agent.keyHash).toBe(otherHash);
+    expect(agent.address).toBe(enterpriseAddressOf(otherHash));
+    expect(parseTestnetAddress(agent.address)).toEqual({ type: 6, paymentHash: otherHash });
+  });
+
+  it("refuses anything else, and the owner's own key", () => {
+    fails(["--owner", LACE, "--agent", "abc123"], /--agent/);
+    fails(["--owner", LACE, "--agent", otherHash + "00"], /--agent/);
+    fails(["--owner", LACE, "--agent", SCRIPT_ADDRESS], /--agent/);
+    fails(["--owner", LACE, "--agent", mainnetOf(OTHER)], /--agent/);
+    fails(["--owner", LACE, "--agent", LACE], /misma llave|same key/);
+    fails(["--owner", LACE, "--agent", ownerKeyHashOf(LACE)!], /misma llave|same key/);
   });
 });
 

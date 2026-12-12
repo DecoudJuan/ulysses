@@ -3,8 +3,8 @@
  * flags and their menus mirror off-chain/src/create.ts, which checks them again.
  */
 
-/** The first ulysses-wallet release with `create` (published by the lead after review). */
-export const CLI_VERSION = "0.5.1";
+/** The first ulysses-wallet release with `create --agent` (published by the lead after review). */
+export const CLI_VERSION = "0.5.2";
 
 export const CAP_OPTIONS = [5, 10, 20, 40, 80];
 export const APPROVAL_OPTIONS = [5, 10, 20, 50];
@@ -22,10 +22,12 @@ export interface CreateRules {
 export const DEFAULT_RULES: CreateRules = { capAda: 20, approvalAda: 10, depositAda: 20, merchants: [] };
 
 /** One line, the same in bash, zsh, PowerShell and cmd: only the merchant list is quoted. */
-export function buildCreateCommand(owner: string, rules: CreateRules, version = CLI_VERSION): string {
+export function buildCreateCommand(owner: string, rules: CreateRules, version = CLI_VERSION, agent?: string): string {
   // Everything pasted into a shell is checked to be plain bech32 or a plain name first.
   const address = /^addr_test1[02-9ac-hj-np-z]{20,200}$/;
   if (!address.test(owner)) throw new Error("owner is not a preprod address");
+  // The agent key made in this browser: only its public address goes in the command.
+  if (agent !== undefined && (!address.test(agent) || agent === owner)) throw new Error("agent is not a preprod address");
   for (const m of rules.merchants) {
     if (!MERCHANT_NAME.test(m.name.trim()) || !address.test(m.address.trim())) throw new Error("invalid merchant");
   }
@@ -51,5 +53,6 @@ export function buildCreateCommand(owner: string, rules: CreateRules, version = 
   if (rules.merchants.length) {
     parts.push("--merchants", `"${rules.merchants.map((m) => `${m.name.trim()}=${m.address.trim()}`).join(",")}"`);
   }
+  if (agent !== undefined) parts.push("--agent", agent);
   return parts.join(" ");
 }

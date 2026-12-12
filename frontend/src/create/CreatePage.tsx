@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MeshWallet } from "@meshsdk/core";
+import { bindPendingAgentKey, pendingAgentKey } from "../wallet/agentKeyStore";
 import "../App.css";
 import "../theme-cards.css";
 import "./create.css";
@@ -58,6 +60,10 @@ export function CreatePage() {
   const [copied, setCopied] = useState(false);
   const [found, setFound] = useState<string | null>(null);
   const [checks, setChecks] = useState(0);
+  // The agent key, made in this browser: only its address goes in the command.
+  // undefined while it is being made, null if it could not be (the CLI makes one).
+  const [agentAddress, setAgentAddress] = useState<string | null | undefined>(undefined);
+  const [boundHere, setBoundHere] = useState(false);
 
   const owner = lace.status === "connected" ? lace.address : null;
   const ownerKeyHash = keyHashOf(owner);
@@ -70,19 +76,39 @@ export function CreatePage() {
       : `Un número entero de tADA, de 0 a ${MAX_DEPOSIT_ADA}.`;
   const rulesOk = !depositError && rowErrors.every((e) => e === null);
 
-  const command = useMemo(() => {
-    if (!owner || !rulesOk) return null;
-    try {
-      return buildCreateCommand(owner, {
-        capAda,
-        approvalAda,
-        depositAda,
-        merchants: rows.filter((r) => r.name.trim() || r.address.trim()),
+  useEffect(() => {
+    if (!ownerKeyHash) return;
+    let cancelled = false;
+    setAgentAddress(undefined);
+    pendingAgentKey(localStorage, ownerKeyHash, () => MeshWallet.brew() as string[])
+      .then((pub) => !cancelled && setAgentAddress(pub.address))
+      .catch((err) => {
+        console.error("ulysses: could not make the agent key here:", err);
+        if (!cancelled) setAgentAddress(null);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerKeyHash]);
+
+  const command = useMemo(() => {
+    if (!owner || !rulesOk || agentAddress === undefined) return null;
+    try {
+      return buildCreateCommand(
+        owner,
+        {
+          capAda,
+          approvalAda,
+          depositAda,
+          merchants: rows.filter((r) => r.name.trim() || r.address.trim()),
+        },
+        undefined,
+        agentAddress ?? undefined,
+      );
     } catch {
       return null;
     }
-  }, [owner, rulesOk, capAda, approvalAda, depositAda, rows]);
+  }, [owner, rulesOk, capAda, approvalAda, depositAda, rows, agentAddress]);
 
   // Lace disconnected or switched account midway: back to the start.
   useEffect(() => {
@@ -119,8 +145,15 @@ export function CreatePage() {
         );
         const fresh = addresses.find((a) => !known.current!.has(a));
         if (fresh) {
+          // The key this browser made becomes that wallet's: its chat works right away.
+          const record = wallets.find((w) => String(w.scripts.walletAddress) === fresh)!;
+          setBoundHere(
+            bindPendingAgentKey(localStorage, ownerKeyHash, {
+              walletAddress: fresh,
+              agentKeyHash: record.deployment.agentKeyHash,
+            }),
+          );
           setFound(fresh);
-          window.setTimeout(() => location.assign(`/w/${fresh}`), 1_500);
           return;
         }
       } catch (err) {
@@ -317,10 +350,7 @@ export function CreatePage() {
           {step === 3 && command && (
             <>
               <h2>Corré este comando</h2>
-              <p>
-                Pegalo en una terminal de la computadora donde usás tu agente (Claude Desktop, Claude Code, Cursor u otro
-                cliente MCP).
-              </p>
+              <p>Pegalo en una terminal de tu computadora.</p>
               <div className="cw-command">
                 <code className="mono">{command}</code>
                 <button className="btn btn-small btn-primary" onClick={copy}>
@@ -345,10 +375,16 @@ export function CreatePage() {
                 </li>
                 <li>Cuando llegan, crea la wallet con tus reglas: son unas 17 transacciones, de 5 a 15 minutos.</li>
                 <li>
-                  Deja al servidor MCP pagando desde la wallet nueva, devuelve a tu Lace lo que sobra y borra la llave de
-                  pago. Tu Lace queda como la única dueña.
+                  {agentAddress
+                    ? "Devuelve a tu Lace lo que sobra y borra la llave de pago. Tu Lace queda como la única dueña."
+                    : "Deja al servidor MCP pagando desde la wallet nueva, devuelve a tu Lace lo que sobra y borra la llave de pago. Tu Lace queda como la única dueña."}
                 </li>
               </ol>
+              {agentAddress && (
+                <p className="cw-help">
+                  La llave del agente se creó en este navegador y se queda acá. El comando lleva solo su dirección pública.
+                </p>
+              )}
               <div className="cw-actions">
                 <button className="btn" onClick={() => setStep(2)}>
                   Volver
@@ -364,9 +400,26 @@ export function CreatePage() {
             <>
               <h2>{found ? "Tu wallet está lista" : "Esperando tu wallet"}</h2>
               {found ? (
-                <p aria-live="polite">
-                  La encontramos en la red: <span className="mono">{shortAddress(found)}</span>. Abriéndola…
-                </p>
+                <>
+                  <p aria-live="polite">
+                    La encontramos en la red: <span className="mono">{shortAddress(found)}</span>. Podés hablar con tu agente
+                    de dos formas:
+                  </p>
+                  <ul className="cw-list">
+                    <li>
+                      <strong>En esta página.</strong>{" "}
+                      {boundHere
+                        ? "El chat ya tiene la llave del agente: abrí la wallet y pedile un pago."
+                        : "Abrí la wallet y cargá el archivo agent.key que dejó el comando."}
+                    </li>
+                    <li>
+                      <strong>En Claude Desktop.</strong>{" "}
+                      {boundHere
+                        ? "Exportá la llave en Ajustes > Cuenta y seguí los pasos que muestra la wallet."
+                        : "En la computadora donde corriste el comando, seguí los pasos que muestra la wallet."}
+                    </li>
+                  </ul>
+                </>
               ) : (
                 <>
                   <p aria-live="polite">

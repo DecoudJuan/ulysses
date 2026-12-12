@@ -25,6 +25,14 @@ describe("buildCreateCommand", () => {
     expect(cmd).toContain(`--merchants "clima-api=${SHOP}"`);
   });
 
+  it("passes the browser-made agent by its public address only", () => {
+    expect(buildCreateCommand(LACE, DEFAULT_RULES, CLI_VERSION, SHOP)).toBe(
+      `npx -y ulysses-wallet@${CLI_VERSION} create --owner ${LACE} --cap 20 --approval 10 --deposit 20 --agent ${SHOP}`,
+    );
+    expect(() => buildCreateCommand(LACE, DEFAULT_RULES, CLI_VERSION, `${SHOP} --x`)).toThrow();
+    expect(() => buildCreateCommand(LACE, DEFAULT_RULES, CLI_VERSION, LACE)).toThrow();
+  });
+
   it("never builds a command from something that is not plain bech32 or a plain name", () => {
     expect(() => buildCreateCommand(`${LACE}; rm -rf ~`, DEFAULT_RULES)).toThrow();
     expect(() => buildCreateCommand(LACE, { ...DEFAULT_RULES, merchants: [{ name: "a\"b", address: SHOP }] })).toThrow();
