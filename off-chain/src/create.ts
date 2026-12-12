@@ -283,6 +283,9 @@ export async function runCreate(argv: string[]): Promise<void> {
   const provider = createProvider(env.provider);
   const network = await resolveNetwork(env, provider);
   const demo = bundledRecord("preprod");
+  // A wallet always starts with a merchant list (§2): with none given, the demo's
+  // paid services, so the agent can never pay an arbitrary address.
+  if (!Object.keys(opts.merchants).length) opts.merchants = { ...demo.merchants };
   // The protocol fee settings of the demo, shared by every wallet on preprod. A
   // devnet has none.
   const protocol = devnet ? undefined : demo.deployment.protocol;
@@ -320,10 +323,6 @@ export async function runCreate(argv: string[]): Promise<void> {
       (opts.approvalAda !== null ? `, tu firma arriba de ${opts.approvalAda} tADA` : "") +
       (Object.keys(opts.merchants).length ? `, comercios: ${Object.keys(opts.merchants).join(", ")}` : ", sin lista de comercios"),
   );
-  if (!Object.keys(opts.merchants).length) {
-    console.log("  Sin lista de comercios el agente puede pagarle a cualquier dirección, dentro del tope. Podés sumarla después desde la web.");
-    console.log("  With no merchant list the agent may pay any address, within the cap. You can add one later in the web app.");
-  }
   console.log("");
 
   const balanceOf = async (address: string) =>
