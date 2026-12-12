@@ -9,3 +9,4 @@ export * from "./x402.js";
 export * from "./history.js";
 export * from "./queue.js";
 export * from "./guard.js";
+export * from "./chain.js";

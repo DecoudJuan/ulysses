@@ -189,6 +189,8 @@ export async function fetchPaid(url: string, o: PaidFetchOptions): Promise<PaidF
     second = await request({ [HEADER_PAYMENT]: toBase64Json(payment) });
   } catch {
     CachedFetcher.wrap(o.ctx.provider).clearVolatile();
+    // Whether it went in is unknown: build nothing more on it (#40).
+    o.ctx.chain?.drop();
     return { status: 0, contentType: "", body: "", truncated: false, outcome: "unsettled", ...paid };
   }
   // The server submits the transaction, not this process: forget what the
@@ -201,5 +203,15 @@ export async function fetchPaid(url: string, o: PaidFetchOptions): Promise<PaidF
   } catch {
     // unreadable receipt: not settled
   }
-  return { ...base(second), outcome: settled && second.res.ok ? "paid" : "unsettled", ...paid };
+  const outcome = settled && second.res.ok ? "paid" : "unsettled";
+  // A payment the service settled can carry the next one before the chain
+  // shows it (#40); one it did not may never land, so nothing is built on it.
+  if (outcome === "paid") {
+    try {
+      o.ctx.chain?.record(built);
+    } catch {
+      // not on the chain's tip: record() dropped the chain, reads start fresh
+    }
+  } else o.ctx.chain?.drop();
+  return { ...base(second), outcome, ...paid };
 }

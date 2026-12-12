@@ -64,6 +64,7 @@ import {
   paymentCountData,
 } from "./scripts.js";
 import { referenceScripts, type ScriptSource, source } from "./refs.js";
+import { type ChainSync, type PaymentChain, utxoRef } from "./chain.js";
 
 export type UlyssesProvider = IFetcher & ISubmitter;
 
@@ -71,6 +72,11 @@ export interface UlyssesContext {
   provider: UlyssesProvider;
   network: NetworkInput;
   deployment: UlyssesDeployment;
+  /**
+   * Payments this process submitted that the chain does not show yet (#40).
+   * With it, reads and builds start from the newest of them, not the chain.
+   */
+  chain?: PaymentChain;
 }
 
 /** How far back a transaction's validity starts, so the node accepts it now. */
@@ -196,9 +202,22 @@ async function findUnit(provider: IFetcher, address: string, unit: string): Prom
 }
 
 export async function walletUtxo(ctx: UlyssesContext, s = ulyssesScripts(ctx.deployment)): Promise<UTxO> {
+  const tip = ctx.chain?.tip();
+  if (tip) return tip;
   const utxo = await findUnit(ctx.provider, s.walletAddress, s.walletUnit);
   if (!utxo) throw new UlyssesError("closed", "The wallet is closed or not created yet.");
   return utxo;
+}
+
+/**
+ * Reconcile `ctx.chain` with the wallet UTxO the chain shows now (read past
+ * the chain's tip). Call it before building, after clearing cached reads.
+ */
+export async function syncChain(ctx: UlyssesContext, now = Date.now()): Promise<ChainSync> {
+  if (!ctx.chain?.size) return { status: "empty" };
+  const s = ulyssesScripts(ctx.deployment);
+  const onChain = await findUnit(ctx.provider, s.walletAddress, s.walletUnit);
+  return ctx.chain.reconcile(onChain ? utxoRef(onChain) : null, now);
 }
 
 async function limitsUtxo(ctx: UlyssesContext, s: UlyssesScripts): Promise<UTxO> {
@@ -633,7 +652,7 @@ export async function buildPay(ctx: UlyssesContext, p: PayInput): Promise<BuiltT
         output({ address: p.to, value: { lovelace: p.lovelace } }),
         output({ label: "wallet", address: wallet.output.address, value: change, datum: { type: "inline", data: datumData } }),
       ],
-      { payer: p.agent },
+      { payer: p.agent, after: ctx.chain?.after() },
     );
   } catch (err) {
     const reason = clauseFromFailure(
@@ -811,7 +830,7 @@ export async function buildAgentFreeze(
           datum: { type: "inline", data: walletDatumToData(datumFor(s, [...rules, freeze], onChain)) },
         }),
       ],
-      { payer: p.agent },
+      { payer: p.agent, after: ctx.chain?.after() },
     );
   } catch (err) {
     throw new UlyssesError("admin", "The wallet refused the freeze (is this key still its agent?).", err);
