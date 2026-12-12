@@ -4,7 +4,7 @@
  */
 
 /** The first ulysses-wallet release with `create` (published by the lead after review). */
-export const CLI_VERSION = "0.5.0";
+export const CLI_VERSION = "0.5.1";
 
 export const CAP_OPTIONS = [5, 10, 20, 40, 80];
 export const APPROVAL_OPTIONS = [5, 10, 20, 50];

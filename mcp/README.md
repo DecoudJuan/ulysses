@@ -54,14 +54,14 @@ Then add the server to your client, with the version pinned:
 ```json
 {
   "mcpServers": {
-    "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.5.0"] }
+    "ulysses": { "command": "npx", "args": ["-y", "ulysses-wallet@0.5.1"] }
   }
 }
 ```
 
-On Windows, if the client cannot start `npx` directly, use `"command": "cmd", "args": ["/c", "npx", "-y", "ulysses-wallet@0.5.0"]`.
+On Windows, if the client cannot start `npx` directly, use `"command": "cmd", "args": ["/c", "npx", "-y", "ulysses-wallet@0.5.1"]`.
 
-**Claude Code**: `claude mcp add ulysses -- npx -y ulysses-wallet@0.5.0`
+**Claude Code**: `claude mcp add ulysses -- npx -y ulysses-wallet@0.5.1`
 
 ## Config file
 

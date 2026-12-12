@@ -4,7 +4,7 @@ import "./landing.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { type Lang, useLang } from "./lib/lang";
 
-const MCP_VERSION = "0.5.0";
+const MCP_VERSION = "0.5.1";
 const REPO = "https://github.com/DecoudJuan/ulysses";
 // On the public site the demo lives on its own domain; locally it is /app.
 const DEMO = import.meta.env.MODE === "landing" ? "https://demo-ulysses-wallet.pages.dev/" : "/app";
