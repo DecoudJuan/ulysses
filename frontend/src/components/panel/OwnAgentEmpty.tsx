@@ -2,7 +2,7 @@ import { useId, useRef, useState, type DragEvent, type KeyboardEvent } from "rea
 import { CopyButton } from "./CopyButton";
 
 /** The MCP server version Claude Desktop and Claude Code run. */
-const SERVER = "ulysses-wallet@0.5.1";
+const SERVER = "ulysses-wallet@0.5.2";
 const CONFIG = `{
   "mcpServers": {
     "ulysses": { "command": "npx", "args": ["-y", "${SERVER}"] }

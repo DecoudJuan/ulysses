@@ -54,7 +54,7 @@ import {
 } from "./ulysses/index.js";
 import { createProvider, resolveNetwork, waitForTx, walletFromMnemonic } from "./node.js";
 
-export const SERVER_VERSION = "0.5.1";
+export const SERVER_VERSION = "0.5.2";
 /** How long an approval request stays valid: enough for a human to look at it. */
 const APPROVAL_WINDOW_MS = 30 * 60_000;
 /** A fresh devnet only knows its slot clock a few minutes ahead. */
