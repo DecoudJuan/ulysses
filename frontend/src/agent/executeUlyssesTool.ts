@@ -6,6 +6,9 @@ import {
   buildPay,
   fetchPaid,
   isAlreadyRegistered,
+  MAX_CHAIN_DEPTH,
+  PaymentChain,
+  syncChain,
   UlyssesError,
   precheckPayment,
   quarantine,
@@ -26,7 +29,7 @@ import { waitForTxConfirmation } from "../ulysses/waitForTx";
 import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { getMerchantMeta } from "../lib/merchantMeta";
-import { userMessage } from "../lib/userMessage";
+import { userMessage, UserFacingError } from "../lib/userMessage";
 import { txValidUntil } from "../lib/approvalExpiry";
 import { beginPay, checkPayGuard, endPay, forgetPayAttempt } from "./payGuard";
 
@@ -172,27 +175,102 @@ export function notePendingOwnerTx(txHash: string): void {
   pendingOwnerTxs.push({ txHash, at: Date.now() });
 }
 
-export async function settleChain(ctx: Pick<ToolExecutionContext, "ulyssesCtx">): Promise<void> {
+// #40: the agent's payments this tab sent that the chain does not show yet.
+// The next payment is built on the newest one's wallet output (and the agent
+// fee UTxOs it left), not on the chain, so it need not wait ~20 s for a block.
+// Per tab, like the pay guard; every send that uses it goes through payQueue.
+const agentChain = new PaymentChain();
+// The network refused a payment built on the chain: one of its links may be
+// dead, so the next payment waits for them before building anything.
+let chainSuspect = false;
+let payQueue: Promise<unknown> = Promise.resolve();
+
+/** One agent send at a time in this tab: parallel tool calls queue up instead of racing for the wallet UTxO. */
+function exclusivePay<T>(work: () => Promise<T>): Promise<T> {
+  const run = payQueue.then(work, work);
+  payQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** The context the agent's payments are read and built with: the chain's tip first. */
+function chainCtx(ctx: Pick<ToolExecutionContext, "ulyssesCtx">) {
+  return { ...ctx.ulyssesCtx, chain: agentChain };
+}
+
+export function _resetAgentChain(): void {
+  agentChain.drop();
+  chainSuspect = false;
+  payQueue = Promise.resolve();
+}
+
+/**
+ * Before building: wait for what this browser sent that a new transaction
+ * cannot be built on, drop cached chain reads, and reconcile the agent's
+ * payments in flight with what the chain shows.
+ *
+ * `chained`: an agent payment, built on the payments in flight (it does not
+ * wait for them). Without it (owner actions, a big payment the owner signs
+ * later, a freeze) everything this tab sent is waited for and the chain is
+ * emptied: those are built on what the chain shows.
+ *
+ * Returns a notice for the agent when payments it was told were sent will
+ * never land (another transaction spent the wallet first, or they expired).
+ */
+export async function settleChain(
+  ctx: Pick<ToolExecutionContext, "ulyssesCtx">,
+  opts: { chained?: boolean } = {},
+): Promise<string | null> {
   const recent = (at: number) => Date.now() - at < 3 * 60_000;
   pendingOwnerTxs = pendingOwnerTxs.filter((t) => recent(t.at));
+  const chained = opts.chained === true && !chainSuspect;
   const hashes = [
-    ...loadHistory().flatMap((e) => (e.kind === "accepted" && e.confirmation === "sent" && recent(e.at) ? [e.txHash] : [])),
+    ...loadHistory().flatMap((e) =>
+      e.kind === "accepted" && e.confirmation === "sent" && recent(e.at) && !(chained && agentChain.has(e.txHash))
+        ? [e.txHash]
+        : [],
+    ),
     ...pendingOwnerTxs.map((t) => t.txHash),
   ];
-  for (const txHash of hashes) {
+  if (chained && agentChain.size >= MAX_CHAIN_DEPTH) hashes.push(agentChain.links[0]!.txHash);
+  for (const txHash of new Set(hashes)) {
     const confirmed = await waitForTxConfirmation(ctx.ulyssesCtx.provider, txHash, 45_000).catch(() => false);
     if (confirmed) pendingOwnerTxs = pendingOwnerTxs.filter((t) => t.txHash !== txHash);
   }
   CachedFetcher.wrap(ctx.ulyssesCtx.provider).clearVolatile();
+  const sync = await syncChain(chainCtx(ctx)).catch((err) => {
+    console.error("ulysses: could not reconcile the payments in flight:", err);
+    return { status: "broken" as const, reason: "overtaken" as const, dropped: agentChain.drop(), confirmed: [] };
+  });
+  let notice: string | null = null;
+  if (sync.status === "broken" && sync.dropped.length) {
+    for (const txHash of sync.dropped) updateHistory(txHash, { confirmation: "unconfirmed" });
+    notice =
+      `${sync.dropped.length > 1 ? "Pagos anteriores" : "Un pago anterior"} (${sync.dropped.join(", ")}) no ` +
+      `llegó a la cadena y ya no va a llegar: ${sync.reason === "expired" ? "venció antes" : "otra transacción gastó la wallet antes"}. ` +
+      "No movió fondos; no lo cuentes como pagado.";
+  }
+  // Waited and still not in a block, or built on next by someone else: start from the chain.
+  if (!chained && agentChain.size) agentChain.drop();
+  chainSuspect = false;
+  return notice;
 }
 
-async function payWithGuards(
+function payWithGuards(
   to: string,
   lovelace: bigint,
   ctx: ToolExecutionContext,
   toolCallId: string,
 ): Promise<ToolExecutionResult> {
-  const wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
+  return exclusivePay(() => payWithGuardsNow(to, lovelace, ctx, toolCallId));
+}
+
+async function payWithGuardsNow(
+  to: string,
+  lovelace: bigint,
+  ctx: ToolExecutionContext,
+  toolCallId: string,
+): Promise<ToolExecutionResult> {
+  let wallet = ctx.wallet ?? (await readWallet(ctx.ulyssesCtx));
 
   const taint = provenance.check(to);
   if (taint && !wallet.merchants.includes(to)) {
@@ -206,16 +284,32 @@ async function payWithGuards(
   const guard = checkPayGuard(to, lovelace);
   if (!guard.ok) return { errorText: guard.reason };
 
+  // With payments in flight, the state that counts is the newest one's (#40):
+  // its datum already has this period's spend and count, so the precheck adds
+  // up right. Reconcile first, so a dropped payment is not counted.
+  let notice: string | null = null;
+  const settled = agentChain.size > 0;
+  if (settled) {
+    notice = await settleChain(ctx, { chained: true });
+    wallet = await readWallet(chainCtx(ctx));
+  }
+  const withNotice = (result: ToolExecutionResult): ToolExecutionResult =>
+    !notice
+      ? result
+      : result.output
+        ? { ...result, output: { ...(result.output as object), notice } }
+        : { ...result, errorText: `${result.errorText ?? ""} ${notice}`.trim() };
+
   const reason = precheckPayment(wallet, { to, lovelace, agentAddress: ctx.agentAddress });
   if (reason === "approval") {
-    return requestApproval(to, lovelace, ctx, toolCallId);
+    return withNotice(await requestApproval(to, lovelace, ctx, toolCallId));
   }
   if (reason !== null) {
-    return reject(ctx, reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[reason]);
+    return withNotice(reject(ctx, reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[reason]));
   }
 
-  await settleChain(ctx);
-  return runPayment(to, lovelace, ctx);
+  if (!settled) notice = await settleChain(ctx, { chained: true });
+  return withNotice(await runPaymentNow(to, lovelace, ctx));
 }
 
 // #34: build and agent-sign the big payment as soon as it's known to need
@@ -362,10 +456,26 @@ const X402_REFUSAL_MESSAGES: Record<"price" | "offer" | "review", string> = {
   review: "El servicio pidió que se pague a una dirección que no es la suya.",
 };
 
-async function payServiceViaX402(
+function payServiceViaX402(
   key: keyof typeof X402_SERVICES,
   query: Record<string, string>,
   ctx: ToolExecutionContext,
+): Promise<ToolExecutionResult> {
+  return exclusivePay(async () => {
+    let notice: string | null = null;
+    const result = await payServiceViaX402Now(key, query, ctx, (n) => (notice = n));
+    if (!notice) return result;
+    return result.output
+      ? { ...result, output: { ...(result.output as object), notice } }
+      : { ...result, errorText: `${result.errorText ?? ""} ${notice}`.trim() };
+  });
+}
+
+async function payServiceViaX402Now(
+  key: keyof typeof X402_SERVICES,
+  query: Record<string, string>,
+  ctx: ToolExecutionContext,
+  onNotice: (notice: string) => void,
 ): Promise<ToolExecutionResult> {
   const { path, merchant } = X402_SERVICES[key];
   const merchantAddress = ctx.record.merchants[merchant];
@@ -377,9 +487,11 @@ async function payServiceViaX402(
   ctx.onPaymentPhaseChange?.(true);
   let result;
   try {
-    await settleChain(ctx);
+    const notice = await settleChain(ctx, { chained: true });
+    if (notice) onNotice(notice);
+    // #40: built on the payments in flight; a payment the service settles joins them.
     result = await fetchPaid(url, {
-      ctx: ctx.ulyssesCtx,
+      ctx: chainCtx(ctx),
       network: x402Network("preprod"),
       agent: ctx.agentWallet,
       agentKeyHash: ctx.agentKeyHash,
@@ -430,7 +542,7 @@ async function payServiceViaX402(
     });
     ctx.onHistoryChange?.();
     trackConfirmation(ctx, result.txHash);
-    await readWallet(ctx.ulyssesCtx).then(ctx.onWalletChange, () => {});
+    await readWallet(chainCtx(ctx)).then(ctx.onWalletChange, () => {});
     if (result.outcome === "paid") ctx.onPaymentSucceeded?.();
   }
 
@@ -571,7 +683,16 @@ export async function executeUlyssesTool(
   }
 }
 
-export async function runPayment(
+/** Build, sign and submit an agent payment, queued behind any other send of this tab. */
+export function runPayment(to: string, lovelace: bigint, ctx: ToolExecutionContext): Promise<ToolExecutionResult> {
+  return exclusivePay(() => runPaymentNow(to, lovelace, ctx));
+}
+
+const CHAINED_REFUSAL =
+  "La red rechazó este pago, que se armó sobre pagos anteriores todavía sin confirmar. Este no envió nada. " +
+  "El próximo pago espera a que esos se confirmen y vuelve a leer la wallet.";
+
+async function runPaymentNow(
   to: string,
   lovelace: bigint,
   ctx: ToolExecutionContext,
@@ -580,7 +701,10 @@ export async function runPayment(
   ctx.onPaymentPhaseChange?.(true);
   try {
     const rules = await rulesFor(ctx);
-    const built = await buildPay(ctx.ulyssesCtx, {
+    // #40: built on the newest payment in flight (its wallet output and the
+    // agent fee UTxOs it left), so it goes out without waiting for a block.
+    const inFlight = agentChain.size;
+    const built = await buildPay(chainCtx(ctx), {
       agent: ctx.agentWallet,
       agentKeyHash: ctx.agentKeyHash,
       rules,
@@ -588,7 +712,21 @@ export async function runPayment(
       lovelace,
     });
     await built.sign();
-    await built.submit();
+    try {
+      await built.submit();
+    } catch (err) {
+      if (!inFlight) throw err;
+      // One of the payments it stands on may have been dropped: the next
+      // payment waits for them and reads the wallet again.
+      chainSuspect = true;
+      console.error("ulysses: chained payment refused:", err);
+      throw new UserFacingError(CHAINED_REFUSAL);
+    }
+    try {
+      agentChain.record(built);
+    } catch (err) {
+      console.error("ulysses:", err);
+    }
 
     appendHistory({
       id: built.txHash,
@@ -602,9 +740,9 @@ export async function runPayment(
     ctx.onHistoryChange?.();
     trackConfirmation(ctx, built.txHash);
 
-    // Before the block this still shows the old UTxO; trackConfirmation
-    // reads again once the payment is in.
-    await readWallet(ctx.ulyssesCtx, rules).then(ctx.onWalletChange, () => {});
+    // Read from the payment just sent (#40): the balance and budget it left,
+    // before any block. trackConfirmation reads again once it is in.
+    await readWallet(chainCtx(ctx), rules).then(ctx.onWalletChange, () => {});
     ctx.onPaymentSucceeded?.();
     return { output: { status: "sent", txHash: built.txHash } };
   } catch (err) {
@@ -667,8 +805,13 @@ export function trackConfirmation(
     ctx.onHistoryChange?.();
     if (!confirmed) return;
     // Now the chain shows the payment: budget, §9 and the cap lock follow it.
-    CachedFetcher.wrap(ctx.ulyssesCtx.provider).clearVolatile();
-    await readWallet(ctx.ulyssesCtx).then(ctx.onWalletChange, () => {});
+    // The payments in flight are reconciled in the send queue (#40), then the
+    // wallet is read from the newest of them still in flight, if any.
+    await exclusivePay(async () => {
+      CachedFetcher.wrap(ctx.ulyssesCtx.provider).clearVolatile();
+      await syncChain(chainCtx(ctx)).catch(() => undefined);
+      await readWallet(chainCtx(ctx)).then(ctx.onWalletChange, () => {});
+    });
     ctx.onTxConfirmed?.();
   });
 }
