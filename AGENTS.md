@@ -25,7 +25,7 @@ These invariants are what let the components compose. Preserve them in any chang
 ```
 ulysses/
 ├── Justfile                    # Top-level task orchestration (build/test/clean)
-├── AGENTS.md / CLAUDE.md       # This guidance
+├── AGENTS.md                   # This guidance
 ├── .env                        # Shared connection vars (the .env seam)
 ├── on-chain/                   # Aiken — validators / smart-contract logic (produces the blueprint)
 ├── off-chain/                  # MeshJS — transaction building & submission

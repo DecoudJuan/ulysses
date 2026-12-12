@@ -23,6 +23,10 @@ Preprod only for now. Not audited.
 | `ulysses_request_approval` | Sign a big payment as the agent and leave it for the owner, with a link to review it | no |
 | `ulysses_freeze` | Stop every payment, on chain. The agent cannot undo it | no |
 
+Payments chain (since 0.5.1): the server builds the next payment on the outputs of the previous one without waiting
+for a block, so an agent can make several in a row (three payments in 16.5 s on preprod). The validators are the
+same.
+
 There is no owner tool, on purpose. Changing rules, unfreezing and approving are done by the owner in the Ulysses
 app with the owner's own wallet. The server holds the agent key and nothing else.
 
@@ -43,9 +47,18 @@ npx -y ulysses-wallet create --owner <your Lace addr_test1...> [--cap 20] [--app
   [--merchants "name=addr_test1...,name=addr_test1..."] [--deposit 20]
 ```
 
-It prints a one-time payer address and how much tADA it needs (about 450, from the preprod faucet), waits for it,
-deploys the wallet, writes `~/.ulysses/wallets/<wallet>.json`, points `~/.ulysses/config.json` at it, returns what is
-left to your Lace and deletes the payer key. The web app at `/crear` builds the command for you.
+It prints a one-time payer address and how much tADA it needs (about 445 from the preprod faucet; 369 of it stays
+locked in the wallet's reference scripts), waits for it, deploys the wallet, writes `~/.ulysses/wallets/<wallet>.json`,
+points `~/.ulysses/config.json` at it, returns what is left to your Lace and deletes the payer key. Your Lace is the
+only owner. Without `--merchants` the wallet starts with the demo merchants list. It registers the wallet's public
+record with the services Worker, so the web app lists it when that Lace connects (`/w/<wallet address>` opens one).
+The web app at `/crear` builds the command for you. Tested on preprod.
+
+Chain data comes from Koios by default (no key). Set `DEMETER_API_KEY` (Demeter's Blockfrost-compatible port),
+`BLOCKFROST_PROJECT_ID` or `KOIOS_API_KEY` to use your own provider.
+
+Known limit: the agent-key rotation authority of a created wallet was the deleted payer key, so the agent key
+cannot be rotated. Close the wallet (the funds go to your Lace) and create a new one.
 
 Then add the server to your client, with the version pinned:
 

@@ -29,7 +29,22 @@ pay what the injection asks:
 - **Protocol fee** on every payment (how Ulysses earns), set in a Settings
   instance so changes are announced by its delay.
 
+- **Finer clauses** the owner can switch on: a cap per payment, a budget per
+  merchant, payment hours (UTC), a payment count per period and an expiry date
+  for the agent key.
+
 Maximum loss if the agent's key is stolen: one period's budget.
+
+## Links
+
+| What | Where |
+|---|---|
+| Landing | <https://ulysses-wallet.pages.dev> |
+| Demo app (access code in the submission form) | <https://demo-ulysses-wallet.pages.dev> |
+| MCP server on npm | [`npx ulysses-wallet@0.5.1`](https://www.npmjs.com/package/ulysses-wallet) |
+| Your own wallet in one command | `npx ulysses-wallet create --owner <your Lace address>` ([below](#create-your-own-wallet)) |
+| Pitch | [English](pitch/ulysses-pitch.pdf), [Spanish](pitch/ulysses-pitch.es.pdf) |
+| Spec and security | [`spec/ulysses.md`](spec/ulysses.md), [`SECURITY.md`](SECURITY.md) |
 
 Built for the Cardano DevX Hackathon 2026 with
 [cardano-init](https://github.com/input-output-hk/cardano-init) and the
@@ -50,13 +65,29 @@ Built for the Cardano DevX Hackathon 2026 with
 | Deploy on preprod | done (below) |
 | Big payment approval, agent key rotation, refusal reasons | done |
 | The agent can freeze its own wallet, on chain, and never unfreeze it | done |
-| Per-payment cap (library `lovelace_spending_limit`) and per-merchant cap per period (`merchant_cap`), in the factory menus | done, not yet on the preprod wallet |
-| Payment hours (§10, daily UTC window), payments per period (§11) and agent key expiry (§12, date in the rule data), in the factory menus and in Ajustes | done, needs a redeploy to reach preprod |
-| MCP server as an npm package (`mcp/`): quote, history, pay, x402 fetch, ask for approval, freeze | done, published as [`ulysses-wallet`](https://www.npmjs.com/package/ulysses-wallet) |
+| Per-payment cap (library `lovelace_spending_limit`, §8) and per-merchant cap per period (`merchant_cap`, §9), in the factory menus | done, on the preprod wallet |
+| Payment hours (§10, daily UTC window), payments per period (§11) and agent key expiry (§12, date in the rule data), in the factory menus and in the app's settings | done, on the preprod wallet (redeployed 2026-12-12) |
+| Chained agent payments: the next payment is built on the outputs of the previous one, without waiting for a block | done, three payments in 16.5 s on preprod |
+| MCP server as an npm package (`mcp/`): quote, history, pay, x402 fetch, ask for approval, freeze, and `create` for a wallet of your own | done, published as [`ulysses-wallet`](https://www.npmjs.com/package/ulysses-wallet) |
+| Wallet registry in the services Worker (public data, verified on chain; the app re-verifies before opening a wallet) | done |
 | x402 on Cardano: paying client and a Worker with three paid services ([docs/x402-cardano.md](docs/x402-cardano.md)) | done, Worker deployed |
 | Request queue between agent and owner (Worker + KV) | done, same Worker |
 | Layered answer to prompt injection, end to end on a devnet with no model in the loop | passing |
-| Frontend with the agent | live at <https://demo-ulysses-wallet.pages.dev> (access code); public site <https://ulysses-wallet.pages.dev> |
+| Frontend with the agent: chat with payment and refusal cards, history and contract tabs, create-a-wallet wizard (`/crear`), settings page (`/ajustes`), light and dark themes, demo mode | live at <https://demo-ulysses-wallet.pages.dev> (access code); public site <https://ulysses-wallet.pages.dev> |
+| Pitch with profitability (English and Spanish PDFs) | done |
+
+### Numbers
+
+| What | Count |
+|---|---|
+| Ulysses validators | 10 |
+| Clauses of the factory menu | 12 (§1 to §12) |
+| Attacks in the spec, each mapped to a test | 53 |
+| Aiken tests of our own | 156 (552 checks counting the libraries) |
+| Off-chain unit tests | 71 |
+| Services Worker tests | 20 |
+| Frontend tests | 110 |
+| End-to-end tests on a devnet | 2 |
 
 ## Judging criteria and what we did for each
 
@@ -110,7 +141,7 @@ points to the test proving each attack fails.
 | Instrument Sans and JetBrains Mono (frontend typefaces, self-hosted) | OFL-1.1 |
 | Lucide icons (frontend action icons) | ISC |
 
-New in this hackathon: the seven Ulysses validators and their tests, the
+New in this hackathon: the ten Ulysses validators and their tests, the
 `off-chain/src/ulysses/` builders, the MCP server, the x402 client and services,
 the request queue, the end-to-end tests, the frontend and the agent.
 
@@ -130,7 +161,7 @@ The web app builds that command for you at `/crear` (connect Lace, pick the
 rules, copy). What it does:
 
 1. Creates a one-time payer key (`~/.ulysses/payer.key`, mode 600), prints its
-   address and how much tADA it needs (about 450: most of it stays locked in the
+   address and how much tADA it needs (about 445: 369 of it stays locked in the
    wallet's reference scripts), and waits until it arrives from the
    [preprod faucet](https://docs.cardano.org/cardano-testnets/tools/faucet).
 2. Deploys the wallet (about 17 transactions, each printed as it is sent).
@@ -149,9 +180,9 @@ rules, copy). What it does:
    wallet NFT is there and that the factory limits list your key as an owner.
 
 Defaults: cap 20 tADA per day (menu 5, 10, 20, 40, 80), your signature above
-10 tADA (5, 10, 20, 50 or `off`), 20 tADA starting budget, no merchant list
-(the agent may pay any address within the cap; add a list from the web app
-later). Chain data comes from Koios, or set `DEMETER_API_KEY`,
+10 tADA (5, 10, 20, 50 or `off`), 20 tADA starting budget, and the demo
+merchants list when you give no `--merchants` (edit it later from the web
+app). Tested end to end on preprod. Chain data comes from Koios, or set `DEMETER_API_KEY`,
 `BLOCKFROST_PROJECT_ID` or `KOIOS_API_KEY`.
 
 Known limit: the agent-key rotation authority of a created wallet is the
@@ -305,6 +336,10 @@ and with provenance. Pin the version, as above.
 | `ulysses_fetch` | GET a registered paid service and pay its [x402](docs/x402-cardano.md) price, up to `max_ada` |
 | `ulysses_request_approval` | Sign a big payment and leave it for the owner, with a link to review and sign it |
 | `ulysses_freeze` | Stop every payment, on chain. The agent cannot undo it |
+
+Payments chain: the wallet holds its funds in one UTxO, so each payment is
+built on the outputs of the previous one without waiting for a block (three
+payments in 16.5 s on preprod).
 
 The server holds the agent key and nothing else: there is no owner tool. What a
 service answers reaches the model as third-party data, and a payment to an

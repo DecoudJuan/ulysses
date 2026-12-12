@@ -100,6 +100,16 @@ A47).
 - A stolen agent key can freeze the wallet, or get in the way of an owner's
   transaction by respending the wallet UTxO with payments of zero. Neither
   loses funds; revoking the key ends both.
+- Chained agent payments (the next one built on the outputs of the previous
+  one, before it is in a block) change no validator: each transaction is
+  checked on its own, and if an earlier one in the chain is not accepted the
+  later ones fail with it. Nothing leaves the rules.
+- A wallet made with `ulysses-wallet create` has its agent-key rotation
+  authority in a payer key that is deleted after creation, so that agent key
+  cannot be rotated: freeze, close to the recovery address (your Lace) and
+  create a new wallet. The services Worker's wallet registry holds public data
+  only, and the web app recomputes and checks it on chain before opening a
+  wallet.
 - The demo services serve cheap resources as soon as the network accepts the
   payment (before a block), which a payer could race with a conflicting
   transaction. gpu-api waits for the block. See

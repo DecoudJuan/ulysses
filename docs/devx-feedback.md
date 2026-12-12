@@ -69,6 +69,10 @@ it. We release it by hand with `CachedFetcher.clearVolatile`
 **Would help:** a documented pattern for chaining wallet transactions without
 waiting for confirmation, and a note in the library docs about the cache.
 
+**What we did:** chain the transactions ourselves, building each one on the
+outputs of the previous one. Three agent payments went through in 16.5 s on
+preprod, with the validators unchanged (issue #40).
+
 ### 4. `--contracts-library` reached a release one day before the event
 
 It was on `main` from 5-6/12 and shipped in cardano-init v0.6.1 on 9/12. We
@@ -106,7 +110,14 @@ with only blake2b and bech32
 ([`off-chain/src/ulysses/txview.ts`](../off-chain/src/ulysses/txview.ts)). A
 WASM-free transaction reader in the library would cover this.
 
-### 9. Pluggable authorization is marked Experimental
+### 9. A chain provider key is one more step before the first preprod run
+
+Koios works without a key, which is how we started. We also support Demeter
+through its Blockfrost-compatible port (`DEMETER_API_KEY`), next to Blockfrost
+and Koios keys. **Would help:** a short note in the cardano-init docs on which
+providers the generated off-chain code can use and how to switch between them.
+
+### 10. Pluggable authorization is marked Experimental
 
 The withdraw-0 authorization the whole design rests on is labelled
 Experimental in the library architecture notes. We built on it anyway; knowing

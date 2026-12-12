@@ -405,6 +405,12 @@ owner tool: changing rules, unfreezing and approving are done in the Ulysses app
 with the owner's wallet. Links handed to the agent are built from the `app` URL
 of the deployment record, never from a tool argument.
 
+Payments chain. The wallet keeps its funds in one UTxO, so a second payment
+would normally wait for the first to be in a block. The agent builds the next
+one on the outputs of the previous transaction instead, and the validators are
+unchanged: each transaction is checked on its own against the rules and the
+period counters it carries. Three payments went through in 16.5 s on preprod.
+
 The web app (`frontend/`) holds a second agent key and plays the same role for
 its own chat: `frontend/src/agent/executeUlyssesTool.ts` is the browser's
 counterpart of this file's tool handlers, built against the same off-chain
