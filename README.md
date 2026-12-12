@@ -153,12 +153,19 @@ Anyone with Lace on preprod and Node 22+ can have a Ulysses wallet of their
 own, owned by their Lace, with one pasted command:
 
 ```bash
-npx -y ulysses-wallet create --owner <your Lace addr_test1...> --cap 20 --approval 10 --deposit 20 \
+npx -y ulysses-wallet@0.5.2 create --owner <your Lace addr_test1...> --cap 20 --approval 10 --deposit 20 \
   --merchants "clima-api=addr_test1...,datos=addr_test1..."
 ```
 
 The web app builds that command for you at `/crear` (connect Lace, pick the
-rules, copy). What it does:
+rules, copy). The wizard also creates the agent key in your browser and passes
+only its address with `--agent`, so when the wallet appears the chat in the
+web app works right away, with nothing else to install. Without `--agent` the
+command creates `~/.ulysses/agent.key`; then, in the web app, you either load
+that file in the wallet page ("En esta página": the app checks it is the
+wallet's agent key on chain and keeps it only in that browser) or follow the
+"En Claude Desktop" steps to use it through the MCP server. The gear menu can
+export the browser's agent key as `agent.key`. What the command does:
 
 1. Creates a one-time payer key (`~/.ulysses/payer.key`, mode 600), prints its
    address and how much tADA it needs (about 445: 369 of it stays locked in the
