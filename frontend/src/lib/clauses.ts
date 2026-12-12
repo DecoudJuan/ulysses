@@ -97,6 +97,41 @@ export function hoursAr(w: { fromHour: number; toHour: number }): string {
   return `${ar(w.fromHour)} a ${ar(w.toHour)} h`;
 }
 
+/**
+ * The on-chain validator behind each clause (on-chain/validators/*.ak or the
+ * smart-wallet library's own), shown in red mono when it stops a payment.
+ * Freeze and close have no validator of their own.
+ */
+export const VALIDATOR: Partial<Record<UlyssesFailure, string>> = {
+  cap: "lovelace_spending_period_limit",
+  merchant: "merchant_only",
+  self: "ulysses_admin",
+  approval: "big_payment_approval",
+  admin: "ulysses_admin",
+  fee: "protocol_fee",
+  paymentCap: "lovelace_spending_limit",
+  merchantCap: "merchant_cap",
+  hours: "payment_hours",
+  payCount: "payment_count",
+  expired: "agent_expiry",
+};
+
+/** "§2 merchant_only", or "§1" alone when the library checks it. */
+export function clauseTag(clause: UlyssesFailure): string {
+  const found = CLAUSES.find((c) => c.clause === clause);
+  if (!found) return "rechazado";
+  const v = VALIDATOR[clause];
+  return v ? `§${found.number} ${v}` : `§${found.number}`;
+}
+
+/** The clause in a payment tool's error ("Frenada §2: …"), if any. */
+export function clauseFromError(text: string): { clause: UlyssesFailure; message: string } | null {
+  const m = text.match(/^Frenada §(\d+):\s*([\s\S]*)$/);
+  if (!m) return null;
+  const found = CLAUSES.find((c) => c.number === Number(m[1]));
+  return found ? { clause: found.clause, message: m[2] } : null;
+}
+
 export function clauseLabel(clause: UlyssesFailure): string {
   const found = CLAUSES.find((c) => c.clause === clause);
   return found ? `Frenada §${found.number}` : "Rechazada";

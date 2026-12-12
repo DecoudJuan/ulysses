@@ -5,6 +5,7 @@ import {
   sendUpdateRules,
   UlyssesError,
   activeRules,
+  feeFor,
   readWallet,
   type Taint,
   type UlyssesFailure,
@@ -22,24 +23,23 @@ import { freezeRules, unfreezeRules } from "./ulysses/rules";
 import { UNLISTED_ATTACKER_ADDRESS, SERVICE_PRICE_ADA } from "./ulysses/demoServices";
 import { getMerchantMeta, seedMerchantMetaFromRecord } from "./lib/merchantMeta";
 import { formatAda, shortAddress } from "./lib/format";
-import { WalletConnect } from "./components/WalletConnect";
 import { ChatColumn, ChatShell } from "./components/ChatColumn";
-import { AgentCard } from "./components/AgentCard";
-import { AppearancePanel } from "./components/AppearancePanel";
 import { usePrefs } from "./lib/prefs";
 import { CLAUSES } from "./lib/clauses";
-import { ContractCard, type EditSection } from "./components/ContractCard";
-import { DebugPanel } from "./components/DebugPanel";
-import { HistoryColumn } from "./components/HistoryColumn";
+import { ContractTab, clauseCount, paymentClauses, type EditSection } from "./components/ContractCard";
+import { DemoMenu } from "./components/DebugPanel";
+import { HistoryTab } from "./components/HistoryColumn";
+import { TopBand } from "./components/panel/TopBand";
+import { SidePanel } from "./components/panel/SidePanel";
 import { OwnWalletsBar } from "./components/OwnWalletsBar";
 import { useOwnWallets } from "./ulysses/useOwnWallets";
 import { walletFromPath } from "./ulysses/registry";
 import { SettingsModal } from "./components/SettingsModal";
-import { FreezeToggle } from "./components/FreezeToggle";
 import { Onboarding } from "./components/Onboarding";
 import { onboardingSeen, resetOnboarding } from "./lib/onboarding";
 import "./theme-dark.css";
 import "./onboarding.css";
+import "./panel.css";
 import type { AttackKind } from "./components/DebugPanel";
 import { loadHistory, appendHistory, updateHistory } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
@@ -54,9 +54,8 @@ import {
   trackConfirmation,
   type ToolExecutionContext,
 } from "./agent/executeUlyssesTool";
-import type { AgentState } from "./components/AgentDotMatrix";
+import { agentStateLabel, type AgentState } from "./lib/agentState";
 import type { ReactNode } from "react";
-import { CircleHelp } from "lucide-react";
 
 type OwnerOp = "freeze" | "unfreeze" | "close";
 const OWNER_OP_LABEL: Record<OwnerOp, string> = {
@@ -74,7 +73,7 @@ const DEV_SHOT = import.meta.env.DEV ? new URLSearchParams(location.search).get(
 const DEV_ONB_STEP = DEV_SHOT?.match(/onb-(\d)/)?.[1];
 
 function App() {
-  const { state: laceState, connect } = useLaceWallet();
+  const { state: laceState, connect, disconnect } = useLaceWallet();
   const agentKey = useAgentKey();
   const approvals = useApprovalQueue();
   const [deploymentLoad, setDeploymentLoad] = useState<DeploymentLoadResult | null>(null);
@@ -372,6 +371,16 @@ function App() {
     shotSeeded.current = true;
     approvals.request({ to, lovelace: 15_000_000n, toolCallId: "shot", tx: "shot", validUntil: Date.now() + 2 * 3_600_000 });
   }, [record, approvals]);
+  // Dev only (?shot=…seed): sample history for the captures.
+  const historySeeded = useRef(false);
+  useEffect(() => {
+    if (!import.meta.env.DEV || !DEV_SHOT?.includes("seed") || !record || historySeeded.current) return;
+    historySeeded.current = true;
+    void import("./lib/devSeed").then((m) => {
+      m.seedHistory(record);
+      setHistoryVersion((v) => v + 1);
+    });
+  }, [record]);
   // Opened straight at /ajustes (a reload): show it once the owner is known.
   useEffect(() => {
     if (location.pathname === "/ajustes" && isOwner && !settingsFocusRef.current) setSettingsFocusRaw("clauses");
@@ -502,7 +511,7 @@ function App() {
     }
   }
 
-  // Operaciones' empty-state chips have no direct reference to the chat
+  // The demo menu's scenarios have no direct reference to the chat
   // input living in a sibling column — hand the text off through a
   // module-level variable; ChatSection's bare useEffect (runs after every
   // render) picks it up on the next render this triggers.
@@ -641,185 +650,187 @@ function App() {
     </div>
   ) : null;
 
-  return (
-    <div className="app">
-      <header className="app-header glass">
-        <a className="brand" href="https://ulysses-wallet.pages.dev/" title="Inicio">
-          <img className="brand-logo" src="/brand/ulysses-256.png" alt="" width={44} height={44} />
-          <div>
-            <h1>Ulysses</h1>
-            <span className="brand-tag">El contrato que tu agente no puede romper</span>
-          </div>
-        </a>
-        <div className="app-header-right">
-          <WalletConnect
-            state={laceState}
-            onConnect={() => connect()}
-            walletAddress={(record?.scripts.walletAddress as string | undefined) ?? null}
-          />
-          {record && wallet && (
-            <FreezeToggle
-              frozen={wallet.frozen}
-              canToggle={isOwner}
-              onToggle={toggleFreeze}
-              pending={ownerOp === "freeze" || ownerOp === "unfreeze" ? ownerOp : null}
-            />
-          )}
-          <button
-            type="button"
-            className="help-btn"
-            data-open-onboarding
-            onClick={() => setOnboarding({ startAt: 0 })}
-            aria-haspopup="dialog"
-            aria-label="Cómo funciona"
-          >
-            <CircleHelp className="help-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span className="help-label">Cómo funciona</span>
+  const intervalMs = record?.deployment.intervalMs ?? null;
+  const protocolFee = (lovelace: bigint) =>
+    record?.deployment.protocol ? feeFor(lovelace, record.deployment.protocol.fee) : null;
+  const clausesOk = intervalMs !== null ? paymentClauses(wallet, intervalMs) : [];
+  const clauseN = activeClause ? CLAUSES.find((c) => c.clause === activeClause)?.number : undefined;
+  const inSettings = !!(settingsFocus && isOwner && record && ulyssesCtx);
+  const walletAddress = (record?.scripts.walletAddress as string | undefined) ?? null;
+
+  const notices = (
+    <div className="pn-notices">
+      <DeploymentBanner load={deploymentLoad} />
+      <OwnWalletsBar
+        laceConnected={laceState.status === "connected"}
+        own={own.state}
+        viewing={viewingOwn ? record : null}
+        requested={viewingOwn ? null : requestedWallet}
+        onOpen={openOwnWallet}
+        onDemo={openDemo}
+      />
+      {selfFreeze && (
+        <div className="notice notice-error">
+          El agente se congeló a sí mismo: intentó pagar una dirección que apareció en datos de {selfFreeze.taint.source},
+          no en tu lista de comercios.{" "}
+          {selfFreeze.freezeTx ? (
+            <a href={`https://preprod.cardanoscan.io/transaction/${selfFreeze.freezeTx}`} target="_blank" rel="noreferrer">
+              Ver la transacción
+            </a>
+          ) : (
+            "No se pudo confirmar el congelamiento en la cadena."
+          )}{" "}
+          Solo vos podés descongelarlo con Lace.{" "}
+          <button className="btn btn-link" onClick={() => setSelfFreeze(null)}>
+            Cerrar
           </button>
-          <AppearancePanel prefs={prefs} onChange={setPref} />
-          <DebugPanel
+        </div>
+      )}
+      {walletError && (
+        <div className="notice notice-error">
+          {walletError}{" "}
+          <button className="btn btn-link" onClick={refreshWallet}>
+            Reintentar
+          </button>
+        </div>
+      )}
+      {record && agentKey.state.status === "error" && (
+        <div className="notice notice-error">Error con la llave del agente: {agentKey.state.message}</div>
+      )}
+      {adminError && (
+        <div className="notice notice-error">
+          {adminError}{" "}
+          <button className="btn btn-link" onClick={() => setAdminError(null)}>
+            Cerrar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={`app pn${inSettings ? " is-settings" : ""}`}>
+      <TopBand
+        lace={laceState}
+        onConnect={() => connect()}
+        onDisconnect={disconnect}
+        walletAddress={walletAddress}
+        agentAddress={agentAddress}
+        freeze={
+          record && wallet
+            ? {
+                frozen: wallet.frozen,
+                canToggle: isOwner,
+                onToggle: toggleFreeze,
+                pending: ownerOp === "freeze" || ownerOp === "unfreeze" ? ownerOp : null,
+              }
+            : null
+        }
+        prefs={prefs}
+        onPref={setPref}
+        demoMenu={(close) => (
+          <DemoMenu
             canPay={agentKey.state.status === "ready"}
             busy={attackBusy}
             onScenario={onSuggest}
             onAttack={runAttackerPayment}
             onReplayOnboarding={replayOnboarding}
+            onDone={close}
           />
-        </div>
-      </header>
+        )}
+        isOwner={isOwner}
+        onOpenSettings={() => setSettingsFocus("clauses")}
+        onOpenOnboarding={() => setOnboarding({ startAt: 0 })}
+        stateText={agentStateLabel(baseAgentState, clauseN)}
+        wallet={wallet}
+        intervalMs={intervalMs}
+        agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null}
+        title={inSettings ? { kicker: "Cada cambio se firma con tu Lace y queda en la cadena", heading: "Cambiar el contrato" } : undefined}
+      />
 
-      <div className="notices">
-        <DeploymentBanner load={deploymentLoad} />
-        <OwnWalletsBar
-          laceConnected={laceState.status === "connected"}
-          own={own.state}
-          viewing={viewingOwn ? record : null}
-          requested={viewingOwn ? null : requestedWallet}
-          onOpen={openOwnWallet}
-          onDemo={openDemo}
-        />
-        {selfFreeze && (
-          <div className="notice notice-error">
-            El agente se congeló a sí mismo: intentó pagar una dirección que apareció en datos de {selfFreeze.taint.source},
-            no en tu lista de comercios.{" "}
-            {selfFreeze.freezeTx ? (
-              <a href={`https://preprod.cardanoscan.io/transaction/${selfFreeze.freezeTx}`} target="_blank" rel="noreferrer">
-                Ver la transacción
-              </a>
-            ) : (
-              "No se pudo confirmar el congelamiento en la cadena."
-            )}{" "}
-            Solo vos podés descongelarlo con Lace.{" "}
-            <button className="btn btn-link" onClick={() => setSelfFreeze(null)}>
-              Cerrar
-            </button>
-          </div>
-        )}
-        {walletError && (
-          <div className="notice notice-error">
-            {walletError}{" "}
-            <button className="btn btn-link" onClick={refreshWallet}>
-              Reintentar
-            </button>
-          </div>
-        )}
-        {record && agentKey.state.status === "error" && (
-          <div className="notice notice-error">Error con la llave del agente: {agentKey.state.message}</div>
-        )}
-        {adminError && (
-          <div className="notice notice-error">
-            {adminError}{" "}
-            <button className="btn btn-link" onClick={() => setAdminError(null)}>
-              Cerrar
-            </button>
-          </div>
-        )}
-      </div>
+      <div className="pn-sheet">
+        <div className="pn-sheet-inner">
+          {notices}
 
-      {record && ulyssesCtx && !(settingsFocus && isOwner) && (
-        <main className="columns layout-b">
-          <div className="col-left">
-            <AgentCard
-              agentState={baseAgentState}
-              wallet={wallet}
-              agentLovelace={agentKey.state.status === "ready" ? agentKey.state.lovelace : null}
-              look={prefs.agent}
-              walletAddress={(record.scripts.walletAddress as string | undefined) ?? ""}
-              perLabel={
-                record.deployment.intervalMs === 3_600_000
-                  ? "por hora"
-                  : record.deployment.intervalMs === 86_400_000
-                    ? "por día"
-                    : "por período"
-              }
-              clauseN={activeClause ? CLAUSES.find((c) => c.clause === activeClause)?.number : undefined}
-            />
-            <ContractCard
-              wallet={wallet}
-              intervalMs={record.deployment.intervalMs}
-              ceilingAda={Math.max(...record.deployment.capMenuAda)}
-              activeClause={activeClause}
-              shake={shake}
-              canEdit={isOwner}
-              onOpenSettings={() => setSettingsFocus("clauses")}
-            />
-          </div>
-          {agentKey.state.status === "ready" && browserAgentPays ? (
-            <ChatSection
+          {record && ulyssesCtx && !inSettings && (
+            <main className="pn-cols">
+              {agentKey.state.status === "ready" && browserAgentPays ? (
+                <ChatSection
+                  ulyssesCtx={ulyssesCtx}
+                  record={record}
+                  wallet={wallet}
+                  agentWalletState={agentKey.state}
+                  onWalletChange={setWallet}
+                  onHistoryChange={() => setHistoryVersion((v) => v + 1)}
+                  onPaymentPhaseChange={setPaymentInFlight}
+                  onPaymentSucceeded={triggerCelebrate}
+                  onClauseTriggered={triggerClause}
+                  onTxConfirmed={onTxConfirmed}
+                  onSelfFreeze={(freezeTx, taint) => setSelfFreeze({ freezeTx, taint })}
+                  approvals={approvals}
+                  banner={approvalBanner}
+                  onBusyChange={setChatBusy}
+                  protocolFee={protocolFee}
+                  clausesOk={clausesOk}
+                />
+              ) : (
+                <ChatShell banner={approvalBanner}>
+                  <div className="pn-log">
+                    <p className="pn-empty pn-log-empty">
+                      {viewingOwn
+                        ? "El agente de esta wallet corre en tu computadora, con el servidor MCP (npx ulysses-wallet). Pedile los pagos desde tu cliente: Claude, Cursor u otro. Los pagos que necesiten tu firma llegan como un link para aprobar."
+                        : agentKey.state.status === "loading"
+                          ? "Cargando la llave del agente…"
+                          : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
+                    </p>
+                  </div>
+                </ChatShell>
+              )}
+              <SidePanel
+                count={intervalMs !== null ? clauseCount(wallet, intervalMs) : null}
+                history={
+                  <HistoryTab
+                    entries={loadHistory()}
+                    loading={loadingWallet}
+                    merchantNames={(wallet?.merchants ?? []).map((m) => getMerchantMeta(m)?.name ?? shortAddress(m))}
+                    protocolFee={protocolFee}
+                    clausesOk={clausesOk}
+                  />
+                }
+                contract={
+                  <ContractTab
+                    wallet={wallet}
+                    intervalMs={record.deployment.intervalMs}
+                    ceilingAda={Math.max(...record.deployment.capMenuAda)}
+                    activeClause={activeClause}
+                    shake={shake}
+                    canEdit={isOwner}
+                    onOpenSettings={() => setSettingsFocus("clauses")}
+                  />
+                }
+              />
+            </main>
+          )}
+
+          {inSettings && record && ulyssesCtx && (
+            <SettingsModal
               ulyssesCtx={ulyssesCtx}
               record={record}
               wallet={wallet}
-              agentWalletState={agentKey.state}
+              ownerKeyHash={ownerKeyHash}
+              laceWallet={laceState.status === "connected" ? laceState.wallet : null}
+              focus={settingsFocus!}
               onWalletChange={setWallet}
-              onHistoryChange={() => setHistoryVersion((v) => v + 1)}
-              onPaymentPhaseChange={setPaymentInFlight}
-              onPaymentSucceeded={triggerCelebrate}
-              onClauseTriggered={triggerClause}
-              onTxConfirmed={onTxConfirmed}
-              onSelfFreeze={(freezeTx, taint) => setSelfFreeze({ freezeTx, taint })}
-              approvals={approvals}
-              banner={approvalBanner}
-              onBusyChange={setChatBusy}
+              onCloseWallet={closeWallet}
+              onClose={closeSettings}
+              agentAddress={agentAddress}
+              variant="page"
+              pendingRef={settingsPending}
+              walletError={walletError}
             />
-          ) : (
-            <ChatShell>
-              <div className="chat-log">
-                <div className="log-empty">
-                  <p>
-                    {viewingOwn
-                      ? "El agente de esta wallet corre en tu computadora, con el servidor MCP (npx ulysses-wallet). Pedile los pagos desde tu cliente: Claude, Cursor u otro. Los pagos que necesiten tu firma llegan como un link para aprobar."
-                      : agentKey.state.status === "loading"
-                        ? "Cargando la llave del agente…"
-                        : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
-                  </p>
-                </div>
-              </div>
-            </ChatShell>
           )}
-          <HistoryColumn
-            entries={loadHistory()}
-            loading={loadingWallet}
-            merchantNames={(wallet?.merchants ?? []).map((m) => getMerchantMeta(m)?.name ?? shortAddress(m))}
-          />
-        </main>
-      )}
-
-      {settingsFocus && isOwner && record && ulyssesCtx && (
-        <SettingsModal
-          ulyssesCtx={ulyssesCtx}
-          record={record}
-          wallet={wallet}
-          ownerKeyHash={ownerKeyHash}
-          laceWallet={laceState.status === "connected" ? laceState.wallet : null}
-          focus={settingsFocus}
-          onWalletChange={setWallet}
-          onCloseWallet={closeWallet}
-          onClose={closeSettings}
-          agentAddress={agentAddress}
-          variant="page"
-          pendingRef={settingsPending}
-          walletError={walletError}
-        />
-      )}
+        </div>
+      </div>
 
       {onboarding && <Onboarding theme={prefs.theme} startAt={onboarding.startAt} onClose={closeOnboarding} />}
     </div>
@@ -846,6 +857,8 @@ function ChatSection({
   approvals,
   banner,
   onBusyChange,
+  protocolFee,
+  clausesOk,
 }: {
   ulyssesCtx: NonNullable<ReturnType<typeof makeUlyssesContext>>;
   record: DeploymentRecord;
@@ -861,6 +874,8 @@ function ChatSection({
   approvals: ReturnType<typeof useApprovalQueue>;
   banner: ReactNode;
   onBusyChange: (busy: boolean) => void;
+  protocolFee: (lovelace: bigint) => bigint | null;
+  clausesOk: number[];
 }) {
   const chat = useUlyssesChat({
     ulyssesCtx,
@@ -899,7 +914,24 @@ function ChatSection({
     }
   });
 
-  return <ChatColumn chat={chat} history={loadHistory()} banner={banner} onBusyChange={onBusyChange} />;
+  // Dev only (?shot=…seed): a sample conversation and history for the captures.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!import.meta.env.DEV || !DEV_SHOT?.includes("seed") || seeded.current) return;
+    seeded.current = true;
+    void import("./lib/devSeed").then((m) => chat.setMessages(m.seedMessages(record) as typeof chat.messages));
+  }, [chat, record]);
+
+  return (
+    <ChatColumn
+      chat={chat}
+      history={loadHistory()}
+      banner={banner}
+      onBusyChange={onBusyChange}
+      protocolFee={protocolFee}
+      clausesOk={clausesOk}
+    />
+  );
 }
 
 function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {

@@ -35,8 +35,6 @@
 
 /* The dark islands get the original tokens back. */
 .app .contract-card,
-.app .agent-card .agent,
-.app .agent-card .tarjeta-wrap,
 .app .chat-panel .chat-message-user {
   --color-ink: #f4efe8;
   --color-ink-dim: rgb(244 239 232 / 0.72);
@@ -281,10 +279,7 @@ html[data-backdrop] .app .visitor-note {
   .app .col-left {
     display: contents;
   }
-  .app .agent-card {
-    grid-column: 1 / span 2;
-    grid-row: 1;
-  }
+  
   /* The agent card sets the row height; the clause list scrolls inside. */
   .app .contract-card {
     grid-column: 3;
@@ -321,94 +316,6 @@ html[data-backdrop] .app .visitor-note {
 }
 
 /* ---------- Agent card: the dark screen on the left, the budget beside ---------- */
-
-.app .agent-card {
-  flex-direction: row;
-  align-items: center;
-  gap: 32px;
-}
-.app .agent-card .agent,
-.app .agent-card .tarjeta-wrap {
-  flex: 0 0 auto;
-  padding: 16px 18px 12px;
-  border-radius: 22px;
-  background: #0d0f12;
-}
-.app .agent-card .agent-face {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.app .agent-card .agent-budget {
-  flex: 1 1 auto;
-  max-width: 560px;
-  gap: 12px;
-}
-.app .agent-budget-figure {
-  justify-content: flex-start;
-  gap: 10px;
-}
-.app .agent-budget-big {
-  font-size: clamp(48px, 4.4vw, 68px);
-  letter-spacing: -0.04em;
-  color: var(--color-ink);
-}
-.app .agent-budget-of {
-  font-size: 20px;
-  font-weight: 500;
-  color: var(--color-ink-dim);
-}
-.app .budget-bar,
-.app .agent-budget .budget-bar {
-  height: 10px;
-  border-radius: 999px;
-  border: 0;
-  background: var(--color-line-soft);
-  box-shadow: none;
-}
-.app .budget-bar span {
-  border-radius: 999px;
-  background: var(--color-ink);
-  box-shadow: none;
-}
-.app .budget-bar.tone-warn span {
-  background: var(--color-paused);
-  box-shadow: none;
-}
-.app .budget-bar.tone-bad span {
-  background: var(--color-rejected);
-  box-shadow: none;
-}
-.app .agent-budget-facts {
-  justify-content: flex-start;
-  gap: 24px;
-  font-size: 13px;
-  color: var(--color-ink-dim);
-}
-.app .agent-budget-facts b {
-  color: var(--color-ink);
-}
-.app .agent-budget .notice {
-  align-self: flex-start;
-}
-@media (max-width: 767px) {
-  .app .agent-card {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 20px;
-  }
-  .app .agent-card .agent,
-  .app .agent-card .tarjeta-wrap {
-    align-self: center;
-  }
-  .app .agent-card .agent-budget {
-    max-width: none;
-  }
-  .app .agent-budget-facts {
-    justify-content: space-between;
-  }
-}
 
 /* ---------- Contract: the black card ---------- */
 
@@ -780,10 +687,7 @@ html[data-backdrop] .app .visitor-note {
     contain: none;
     min-height: 0;
   }
-  .app .agent-card {
-    grid-column: 2;
-    grid-row: 1;
-  }
+  
   .app .chat-panel {
     grid-column: 2;
     grid-row: 2;
@@ -875,56 +779,14 @@ html[data-backdrop] .app .visitor-note {
 }
 
 /* Agent: no dark tile; the state label above the face. */
-.app .agent-card .agent-face-wrap {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 10px;
-  background: none !important;
-  padding: 0;
-}
-.app .agent-card .agent,
-.app .agent-card .agent-face-wrap > * {
-  background: none;
-  box-shadow: none;
-}
-.app .agent-budget-label {
-  font-size: 14px;
-  color: var(--color-ink-dim);
-}
-.app .agent-budget-big {
-  font-size: clamp(40px, 4vw, 60px);
-}
-.app .agent-budget-facts {
-  flex-wrap: wrap;
-  gap: 6px 20px;
-}
 
 /* Apariencia sits one button left of Modo demo: shift it past the bar end too. */
-@media (min-width: 2500px) {
-  .app .debug-panel.appearance-panel {
-    left: calc(100% + 26px + 56px);
-  }
-}
 
 .app .contract-card {
   --color-ink: #0d0f12;
   --color-ink-dim: #4a4f57;
   --color-ink-faint: #6b7079;
   --color-line: #e6e3dc;
-}
-.app .agent-card .agent {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 8px;
-  background: none;
-  padding: 0;
-}
-.app .agent-card .agent-face.well {
-  background: #0d0f12;
-  border-radius: 18px;
-  padding: 12px;
 }
 
 .thumb-barco { background-image: url("/landing/hero.jpg"); }
@@ -938,21 +800,10 @@ html[data-backdrop] .app .visitor-note {
 }
 
 /* Agent: state label back under the face, on the white card. */
-.app .agent-card .agent {
-  flex-direction: column;
-}
 
 /* The face on a soft off-white tile, as he picked. */
-.app .agent-card .agent-face.well {
-  background: #f6f5f1;
-  border: 1px solid #eceae4;
-}
 
 /* The face keeps its dark screen; the state label sits under it on the white card. */
-.app .agent-card .agent-face.well {
-  background: #0d0f12;
-  border: 0;
-}
 
 /* ===== Ajustes: one size for every tab, content scrolls inside ===== */
 .app .modal.settings-modal {
@@ -1126,7 +977,7 @@ html[data-backdrop] .app .visitor-note {
   animation: app-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 .app .contract-card { animation-delay: 0.12s !important; }
-.app .agent-card { animation-delay: 0.2s !important; }
+
 .app .chat-panel { animation-delay: 0.3s !important; }
 .app .history-panel { animation-delay: 0.38s !important; }
 @keyframes app-drop {
