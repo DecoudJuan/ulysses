@@ -36,6 +36,9 @@ import {
   feeFor,
   fetchPaid,
   isAlreadyRegistered,
+  MAX_CHAIN_DEPTH,
+  PaymentChain,
+  syncChain,
   type UlyssesContext,
   UlyssesError,
   type UlyssesFailure,
@@ -103,7 +106,9 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
   const provider = createProvider(rt.env.provider);
   const network = await resolveNetwork(rt.env, provider);
   const record = rt.record;
-  const ctx: UlyssesContext = { provider, network, deployment: record.deployment };
+  // Payments in flight: the next one is built on them, not on the chain (#40).
+  const chain = new PaymentChain();
+  const ctx: UlyssesContext = { provider, network, deployment: record.deployment, chain };
   const agent = await walletFromMnemonic(rt.agentWords, provider, rt.env.networkId);
   const agentWallet = agent.wallet as MeshWallet;
   const walletAddress = String(record.scripts.walletAddress);
@@ -121,27 +126,68 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
   const provenance = new AddressProvenance(undefined, now);
   const journal: JournalEntry[] = [];
   let locked: string | null = null;
+  /** A transaction we sent that the chain of payments does not hold (an x402 payment not settled). */
   let pendingTx: string | null = null;
-  let chain: Promise<unknown> = Promise.resolve();
+  /** The network refused a payment built on the chain: wait for the chain before the next one. */
+  let chainSuspect = false;
+  /** Payments reported as sent that will never land: told to the agent with the next answer. */
+  let chainNotice: string | null = null;
+  let queueTail: Promise<unknown> = Promise.resolve();
 
-  /** One payment at a time: the wallet is a single UTxO. */
+  /** One send at a time: the wallet is a single UTxO, and the chain of payments is shared. */
   const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
-    const run = chain.then(work, work);
-    chain = run.catch(() => undefined);
+    const run = queueTail.then(work, work);
+    queueTail = run.catch(() => undefined);
     return run;
   };
+  const waitAll = async (hashes: string[]) => {
+    for (const hash of hashes) await waitForTx(provider, hash, SETTLE_TIMEOUT_MS).catch(() => undefined);
+  };
   /**
-   * Before building anything: wait for our last transaction, and drop what the
-   * builders cached about the chain. Other parties move the wallet too (a
-   * service submits an x402 payment, an owner approves a request in the app),
-   * and a transaction built on a stale view spends inputs that are gone.
+   * Before building anything: drop what the builders cached about the chain and
+   * reconcile the payments in flight with it. Other parties move the wallet too
+   * (an owner approves a request in the app, changes the rules): a chain they
+   * overtook is dropped, and the next payment is built on what the chain shows.
+   * `full` waits for every payment in flight (a request an owner signs later
+   * must not hang on payments that may still fail).
    */
-  const settle = async () => {
+  const settle = async (full = false) => {
     if (pendingTx) {
       await waitForTx(provider, pendingTx, SETTLE_TIMEOUT_MS).catch(() => undefined);
       pendingTx = null;
     }
+    if (chain.size && (full || chainSuspect)) await waitAll([chain.links.at(-1)!.txHash]);
+    else if (chain.size >= MAX_CHAIN_DEPTH) await waitAll([chain.links[0]!.txHash]);
     CachedFetcher.wrap(provider).clearVolatile();
+    const sync = await syncChain(ctx, Date.now());
+    if (sync.status === "broken") {
+      chainNotice =
+        `Earlier payment${sync.dropped.length > 1 ? "s" : ""} ${sync.dropped.join(", ")} did not reach the chain and will not: ` +
+        (sync.reason === "expired" ? "their validity ended first. " : "the wallet was spent by another transaction first. ") +
+        "They moved nothing; do not count them as paid. The wallet was read again.";
+      console.error(`ulysses: chain dropped (${sync.reason}): ${sync.dropped.join(", ")}`);
+    }
+    if (chainSuspect && chain.size) {
+      // Waited and still not in a block: build on what the chain shows.
+      console.error(`ulysses: chain not confirmed in time, dropped: ${chain.drop().join(", ")}`);
+    }
+    chainSuspect = false;
+  };
+  /** The notice about dropped payments, once. */
+  const takeChainNotice = () => {
+    const text = chainNotice;
+    chainNotice = null;
+    return text;
+  };
+  /** Keep a transaction the network accepted as the base of the next one. */
+  const keep = (built: Parameters<PaymentChain["record"]>[0]) => {
+    try {
+      chain.record(built);
+    } catch (err) {
+      // Not built on the tip (should not happen inside `exclusive`): wait for it instead.
+      console.error("ulysses:", err instanceof Error ? err.message : err);
+      pendingTx = built.txHash;
+    }
   };
   const note = (tool: string, to: string, lovelace: bigint, refusedBy: string) => {
     journal.push({ at: now(), tool, to, lovelace: lovelace.toString(), refusedBy });
@@ -163,6 +209,7 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
       const built = await buildAgentFreeze(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash, reregister });
       await built.sign();
       await built.submit();
+      keep(built);
       return built.txHash;
     };
     let txHash: string;
@@ -172,7 +219,6 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
       if (!isAlreadyRegistered(err)) throw err;
       txHash = await attempt(true);
     }
-    pendingTx = txHash;
     return txHash;
   };
 
@@ -254,8 +300,11 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
         s.payCount ? `Payments: ${s.payCount.countThisPeriod} of ${s.payCount.max} made this period` : "",
         s.expiresAt !== null ? `The agent's key expires ${new Date(s.expiresAt).toISOString()}` : "",
         locked ? "This session is stopped: a payment was blocked earlier." : "",
+        chain.size
+          ? `${chain.size} payment${chain.size > 1 ? "s" : ""} sent and not in a block yet; the balance and budget above count ${chain.size > 1 ? "them" : "it"}.`
+          : "",
       ];
-      return ok(lines.filter(Boolean).join("\n"), {
+      return withChainNotice(ok(lines.filter(Boolean).join("\n"), {
         balanceLovelace: s.lovelace.toString(),
         budgetLeftLovelace: s.cap ? (s.cap.lovelace - s.cap.spentThisPeriod).toString() : null,
         periodEnds: s.cap ? new Date(s.cap.periodEnd).toISOString() : null,
@@ -274,7 +323,8 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
         payments: s.payCount,
         agentKeyExpires: s.expiresAt !== null ? new Date(s.expiresAt).toISOString() : null,
         sessionStopped: locked !== null,
-      });
+        paymentsInFlight: chain.links.map((l) => l.txHash),
+      }));
     },
   );
 
@@ -376,10 +426,18 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
     const state = await readWallet(ctx);
     const taint = provenance.check(to);
     if (taint && !state.merchants.includes(to)) return { stop: await respondToInjection(tool, to, lovelace, taint) };
-    await settle();
-    const fresh = pendingTx === null ? await readWallet(ctx) : state;
+    // A request an owner signs later is built on what the chain shows, not on payments in flight.
+    await settle(ownerSigned);
+    // Read from the newest payment in flight: its datum has this period's spend and count.
+    const fresh = await readWallet(ctx);
     const clause = precheckPayment(fresh, { to, lovelace, agentAddress: agent.address, ownerSigned });
     return { clause, state: fresh };
+  };
+  /** Prefix the notice about dropped payments, if any, to an answer. */
+  const withChainNotice = <R extends { content: { type: "text"; text: string }[] }>(result: R): R => {
+    const notice = takeChainNotice();
+    if (!notice) return result;
+    return { ...result, content: [{ type: "text" as const, text: notice }, ...result.content] };
   };
 
   server.registerTool(
@@ -405,22 +463,45 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
             { paid: false, refusedBy: reason },
           );
         };
-        if (check.clause) return refuse(check.clause);
+        if (check.clause) return withChainNotice(refuse(check.clause));
+        const inFlight = chain.size;
+        let built;
         try {
-          const built = await buildPay(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash, to, lovelace });
-          await built.sign();
+          built = await buildPay(ctx, { agent: agent.wallet, agentKeyHash: agent.keyHash, to, lovelace });
+        } catch (err) {
+          if (err instanceof UlyssesError) return withChainNotice(refuse(err.reason));
+          throw err;
+        }
+        await built.sign();
+        try {
           await built.submit();
-          pendingTx = built.txHash;
-          return ok(`Paid ${ada(lovelace)} to ${label(to)}. Transaction: ${txLink(built.txHash)}`, {
+        } catch (err) {
+          if (!inFlight) throw err;
+          // Built on payments not in a block yet, and the network said no: one of
+          // them may have been dropped. Wait for them before the next payment.
+          chainSuspect = true;
+          console.error("ulysses: chained payment refused:", err instanceof Error ? err.message : err);
+          note("ulysses_pay", to, lovelace, "network");
+          return withChainNotice(
+            refusal(
+              `The network refused this payment, which was built on ${inFlight} earlier payment${inFlight > 1 ? "s" : ""} ` +
+                "not in a block yet. Nothing was sent by this call. The next payment waits for those to settle and " +
+                "reads the wallet again; check ulysses_history before paying again.",
+              { paid: false, refusedBy: "network", chainedOn: chain.links.map((l) => l.txHash) },
+            ),
+          );
+        }
+        keep(built);
+        const pending = chain.size > 1 ? ` ${chain.size} payments are in flight; the network settles them in order.` : "";
+        return withChainNotice(
+          ok(`Paid ${ada(lovelace)} to ${label(to)}. Transaction: ${txLink(built.txHash)}.${pending}`, {
             paid: true,
             lovelace: lovelace.toString(),
             to,
             txHash: built.txHash,
-          });
-        } catch (err) {
-          if (err instanceof UlyssesError) return refuse(err.reason);
-          throw err;
-        }
+            inFlight: chain.size,
+          }),
+        );
       }),
   );
 
@@ -468,10 +549,10 @@ export async function createUlyssesServer(rt: Runtime, options: UlyssesServerOpt
           maxLovelace: toLovelace(max_ada),
           review: (offer) =>
             offer.payTo === merchant ? null : `${name} asked to be paid at an address that is not its registered one.`,
-          onPaid: (txHash) => {
-            pendingTx = txHash;
-          },
         });
+        // A settled payment joined the chain inside fetchPaid; one the service did
+        // not settle may still land: the next build waits for it.
+        if (result.outcome === "unsettled") pendingTx = result.txHash;
 
         if (result.outcome === "refused") {
           const lovelace = result.offer ? BigInt(result.offer.amount) : 0n;

@@ -73,6 +73,10 @@ mcp: _install
 mcp-smoke: _install
     @npx tsx scripts/mcp-smoke.ts
 
+# Three payments back to back through the MCP server, chained (#40). Moves 3 tADA.
+mcp-chain-smoke: _install
+    @npx tsx scripts/mcp-chain-smoke.ts
+
 # Rewrite the README's deployment table from deployments/preprod.json.
 readme-addresses: _install
     @npx tsx scripts/readme-addresses.ts
