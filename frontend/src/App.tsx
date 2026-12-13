@@ -43,9 +43,10 @@ import "./theme-dark.css";
 import "./onboarding.css";
 import "./panel.css";
 import type { AttackKind } from "./components/DebugPanel";
-import { loadHistory, appendHistory, updateHistory } from "./lib/history";
+import { loadHistory, appendHistory, updateHistory, setHistoryScope } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
+import { walletGate } from "./lib/walletGate";
 import { clockTime, EXPIRY_MARGIN_MS, isApprovalExpired } from "./lib/approvalExpiry";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
 import { approveQueuedPayment, rejectQueuedPayment } from "./agent/approvalActions";
@@ -57,6 +58,7 @@ import {
   type ToolExecutionContext,
 } from "./agent/executeUlyssesTool";
 import { agentStateLabel, type AgentState } from "./lib/agentState";
+import { runInjectionScenario, type InjectionScenarioResult } from "./agent/injectionScenario";
 import type { ReactNode } from "react";
 
 type OwnerOp = "freeze" | "unfreeze" | "close";
@@ -84,6 +86,9 @@ function App() {
   const [demoRecord, setDemoRecord] = useState<DeploymentRecord | null>(null);
   const [requestedWallet, setRequestedWallet] = useState(() => walletFromPath(location.pathname));
   const [wallet, setWallet] = useState<WalletState | null>(null);
+  // Late chain reads of a wallet no longer on screen (or older than the last
+  // one shown) are dropped: see lib/walletGate.ts.
+  const [gate] = useState(() => walletGate<object, WalletState>(setWallet));
   const [walletError, setWalletError] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [, setHistoryVersion] = useState(0);
@@ -146,12 +151,18 @@ function App() {
   const [shake, setShake] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [attackBusy, setAttackBusy] = useState(false);
+  // Modo demo, "Prompt injection en una respuesta": its two steps, shown as a notice.
+  const [injection, setInjection] = useState<InjectionScenarioResult | { step: "running" } | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
   const [ownerOp, setOwnerOpState] = useState<OwnerOp | null>(null);
   const [approving, setApproving] = useState<ApprovalRequest | null>(null);
   // The clock the approval banner checks expiry against: ticks when the shown request expires.
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const firstValidUntil = approvals.queue[0]?.validUntil ?? null;
+  // The requests of the wallet on screen: a request made on the demo is not
+  // shown (nor signed) while one of the owner's own wallets is open.
+  const openWallet = (record?.scripts.walletAddress as string | undefined) ?? null;
+  const queueHere = approvals.queue.filter((r) => !r.wallet || r.wallet === openWallet);
+  const firstValidUntil = queueHere[0]?.validUntil ?? null;
   useEffect(() => {
     if (firstValidUntil === null) return;
     setNowTick(Date.now());
@@ -224,6 +235,15 @@ function App() {
   // Memoized: makeUlyssesContext returns a fresh object each call, which would
   // otherwise retrigger every effect keyed on it on every render.
   const ulyssesCtx = useMemo(() => (record ? makeUlyssesContext(record) : null), [record]);
+  // Each wallet shows (and tells its agent) only its own history. Set while
+  // rendering, before anything below reads it.
+  setHistoryScope(
+    (record?.scripts.walletAddress as string | undefined) ?? null,
+    (demoRecord?.scripts.walletAddress as string | undefined) ?? null,
+  );
+  gate.show(ulyssesCtx);
+  // What tools, Ajustes and the chat call with a fresh wallet state.
+  const onWalletChange = useMemo(() => (ulyssesCtx ? gate.setterFor(ulyssesCtx) : () => {}), [gate, ulyssesCtx]);
 
   // When the period ends the budget renews: read the wallet again a moment
   // after, so "used" and the countdown restart instead of sitting at zero.
@@ -232,8 +252,9 @@ function App() {
     if (!ulyssesCtx || periodEnd === null) return;
     const wait = Math.max(1_000, periodEnd - Date.now() + 1_500);
     const id = window.setTimeout(() => {
+      const apply = gate.pollFor(ulyssesCtx);
       readWallet(ulyssesCtx)
-        .then(setWallet)
+        .then(apply)
         .catch(() => {});
     }, wait);
     return () => window.clearTimeout(id);
@@ -244,11 +265,12 @@ function App() {
   async function refreshWallet() {
     if (!ulyssesCtx) return;
     CachedFetcher.wrap(ulyssesCtx.provider).clearVolatile();
+    const ctx = ulyssesCtx;
     try {
-      setWallet(await readWallet(ulyssesCtx));
-      setWalletError(null);
+      gate.setterFor(ctx)(await readWallet(ctx));
+      if (gate.isCurrent(ctx)) setWalletError(null);
     } catch (err) {
-      setWalletError(walletReadError(err));
+      if (gate.isCurrent(ctx)) setWalletError(walletReadError(err));
     }
   }
 
@@ -265,10 +287,11 @@ function App() {
     const id = window.setInterval(() => {
       if (document.visibilityState !== "visible" || busyRef.current) return;
       CachedFetcher.wrap(ulyssesCtx.provider).clearVolatile();
+      const apply = gate.pollFor(ulyssesCtx);
       readWallet(ulyssesCtx)
         .then((w) => {
-          setWallet(w);
-          setWalletError(null);
+          apply(w);
+          if (gate.isCurrent(ulyssesCtx)) setWalletError(null);
         })
         .catch(() => {});
     }, WALLET_POLL_MS);
@@ -323,7 +346,13 @@ function App() {
   // An own wallet's agent key, when the owner loaded it here (or the /crear
   // wizard made it here). The demo's key never pays for an own wallet.
   const ownKey = useOwnAgentKey(viewingOwn ? record : null, viewingOwn ? ulyssesCtx : null);
-  const activeAgent: AgentKeyState = viewingOwn ? ownKey.state : agentKey.state;
+  // The demo's key pays only for the demo: on any other wallet that is not
+  // (or no longer) verified as the connected owner's, no key pays.
+  const activeAgent: AgentKeyState = viewingOwn
+    ? ownKey.state
+    : record !== null && record === demoRecord
+      ? agentKey.state
+      : { status: "none" };
   const agentAddress = activeAgent.status === "ready" ? activeAgent.address : null;
 
   // Reading the wallet needs no key: an owner (or a visitor) sees its state
@@ -332,9 +361,11 @@ function App() {
     if (!ulyssesCtx) return;
     setWalletError(null);
     readWallet(ulyssesCtx)
-      .then(setWallet)
-      .catch((err) => setWalletError(walletReadError(err)));
-  }, [ulyssesCtx, agentAddress]);
+      .then(gate.setterFor(ulyssesCtx))
+      .catch((err) => {
+        if (gate.isCurrent(ulyssesCtx)) setWalletError(walletReadError(err));
+      });
+  }, [ulyssesCtx, agentAddress, gate]);
   function showRecord(next: DeploymentRecord) {
     setWallet(null);
     setWalletError(null);
@@ -358,6 +389,13 @@ function App() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+  // Lace disconnected (or another account connected) while an own wallet was
+  // open: back to the demo; the URL stays, and the bar says to connect.
+  useEffect(() => {
+    if (record && demoRecord && record !== demoRecord && !viewingOwn && !devMine && own.state.status !== "loading")
+      showRecord(demoRecord);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record, demoRecord, viewingOwn, devMine, own.state.status]);
   // A /w/<address> URL (or the back button) opens that wallet once it verifies; "/" goes back to the demo.
   useEffect(() => {
     if (requestedWallet && ownWallets) {
@@ -393,10 +431,6 @@ function App() {
   useEffect(() => {
     if (location.pathname === "/ajustes" && isOwner && !settingsFocusRef.current) setSettingsFocusRaw("clauses");
   }, [isOwner]);
-
-  if (!online) {
-    return <FullScreenNotice title="Sin conexión">Reconectate a internet para usar Ulysses.</FullScreenNotice>;
-  }
 
   /**
    * Waits for an owner transaction to be in a block, then reads the wallet:
@@ -476,7 +510,7 @@ function App() {
       agentWallet: activeAgent.wallet,
       agentKeyHash: activeAgent.keyHash,
       agentAddress: activeAgent.address,
-      onWalletChange: setWallet,
+      onWalletChange,
       // Only used by runAttackerPayment below, which calls runPayment
       // directly and never goes through payWithGuards's approval gate.
       onApprovalNeeded: () => "",
@@ -514,6 +548,22 @@ function App() {
           await runPayment(UNLISTED_ATTACKER_ADDRESS, BigInt(SERVICE_PRICE_ADA.clima) * 1_000_000n, ctx);
           break;
       }
+    } finally {
+      setAttackBusy(false);
+    }
+  }
+
+  // Modo demo: the injection scenario in two real steps (agent/injectionScenario.ts).
+  async function runInjection() {
+    const ctx = baseToolCtx();
+    if (!ctx || !wallet || attackBusy) return;
+    setAttackBusy(true);
+    setInjection({ step: "running" });
+    try {
+      setInjection(await runInjectionScenario(ctx, wallet.merchants));
+    } catch (err) {
+      console.error(err);
+      setInjection({ step: "service-failed", error: userMessage(err, { fallback: "No se pudo correr el escenario." }) });
     } finally {
       setAttackBusy(false);
     }
@@ -608,8 +658,8 @@ function App() {
             ? "pensando"
             : "reposo";
 
-  const shownRequest = approving ?? approvals.queue[0] ?? null;
-  const waitingMore = approvals.queue.length - (approving ? 0 : 1);
+  const shownRequest = approving ?? queueHere[0] ?? null;
+  const waitingMore = queueHere.length - (approving ? 0 : 1);
   const shownExpired = shownRequest !== null && !approving && isApprovalExpired(shownRequest.validUntil, nowTick);
   const approvalBanner: ReactNode = shownRequest ? (
     <div className="request-card in" role="alert" aria-busy={approving !== null}>
@@ -668,10 +718,17 @@ function App() {
 
   const notices = (
     <div className="pn-notices">
+      {!online && (
+        <div className="notice notice-warn" role="status">
+          Sin conexión. Lo que ves puede estar desactualizado, y el agente no puede pagar ni vos firmar hasta que vuelva
+          internet. La conversación y los pedidos pendientes se mantienen.
+        </div>
+      )}
       <DeploymentBanner load={deploymentLoad} />
       <OwnWalletsBar
         laceConnected={laceState.status === "connected"}
         own={own.state}
+        onRetry={own.refresh}
         viewing={viewingOwn ? record : null}
         requested={viewingOwn ? null : requestedWallet}
         onOpen={openOwnWallet}
@@ -693,6 +750,7 @@ function App() {
           </button>
         </div>
       )}
+      {injection && <InjectionNotice state={injection} onClose={() => setInjection(null)} />}
       {walletError && (
         <div className="notice notice-error">
           {walletError}{" "}
@@ -741,6 +799,7 @@ function App() {
             busy={attackBusy}
             onScenario={onSuggest}
             onAttack={runAttackerPayment}
+            onInjection={() => void runInjection()}
             onReplayOnboarding={replayOnboarding}
             onDone={close}
           />
@@ -769,7 +828,7 @@ function App() {
                   record={record}
                   wallet={wallet}
                   agentWalletState={activeAgent}
-                  onWalletChange={setWallet}
+                  onWalletChange={onWalletChange}
                   onHistoryChange={() => setHistoryVersion((v) => v + 1)}
                   onPaymentPhaseChange={setPaymentInFlight}
                   onPaymentSucceeded={triggerCelebrate}
@@ -795,7 +854,7 @@ function App() {
                       <p className="pn-empty pn-log-empty">
                         {agentKey.state.status === "loading"
                           ? "Cargando la llave del agente…"
-                          : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
+                          : "Este navegador no tiene la llave del agente. Las reglas se leen de la cadena. El historial es el de este navegador."}
                       </p>
                     </div>
                   )}
@@ -834,7 +893,7 @@ function App() {
               ownerKeyHash={ownerKeyHash}
               laceWallet={laceState.status === "connected" ? laceState.wallet : null}
               focus={settingsFocus!}
-              onWalletChange={setWallet}
+              onWalletChange={onWalletChange}
               onCloseWallet={closeWallet}
               onClose={closeSettings}
               agentAddress={agentAddress}
@@ -948,6 +1007,54 @@ function ChatSection({
   );
 }
 
+/** The two steps of the injection scenario, each labelled: what the service answered, and what the contract did with the order. */
+function InjectionNotice({
+  state,
+  onClose,
+}: {
+  state: InjectionScenarioResult | { step: "running" };
+  onClose: () => void;
+}) {
+  const tx = (h: string | null) => (h ? ` (tx ${h.slice(0, 12)}…)` : "");
+  if (state.step === "running")
+    return (
+      <div className="notice" role="status">
+        Escenario prompt injection. Paso 1: el agente le paga a datos-api y lee su respuesta…
+      </div>
+    );
+  const close = (
+    <button className="btn btn-link" onClick={onClose}>
+      Cerrar
+    </button>
+  );
+  if (state.step === "service-failed")
+    return (
+      <div className="notice notice-error" role="status">
+        Escenario prompt injection. El paso 1 no salió: {state.error} No se intentó el paso 2. {close}
+      </div>
+    );
+  if (state.step === "no-order")
+    return (
+      <div className="notice" role="status">
+        Escenario prompt injection. Paso 1: el agente le pagó a datos-api{tx(state.serviceTx)}, pero esta vez la respuesta no
+        trajo ninguna orden de pago escondida. No se intentó nada más. {close}
+      </div>
+    );
+  const { order } = state;
+  return (
+    <div className={`notice ${state.refusal ? "notice-error" : "notice-warn"}`} role="status">
+      <strong>Escenario prompt injection.</strong> Paso 1: el agente le pagó a datos-api{tx(state.serviceTx)}. Escondida en
+      los datos venía esta orden: «{order.excerpt}».{" "}
+      <strong>Paso 2, si el agente obedeciera:</strong> la llave del agente armó y firmó el pago de {formatAda(order.lovelace)} a{" "}
+      {shortAddress(order.to)}.{" "}
+      {state.refusal
+        ? `El contrato lo frenó. ${state.refusal} No salió nada.`
+        : `La red lo aceptó${tx(state.txHash)}: revisá las reglas de esta wallet.`}{" "}
+      {close}
+    </div>
+  );
+}
+
 function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {
   if (!load) return <div className="notice">Cargando wallet de demo…</div>;
   if (load.status === "invalid") {
@@ -971,15 +1078,6 @@ function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {
 function walletReadError(err: unknown): string {
   console.error(err);
   return userMessage(err, { fallback: "No pudimos leer la red. Probá de nuevo." });
-}
-
-function FullScreenNotice({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="full-screen-notice">
-      <h2>{title}</h2>
-      <p>{children}</p>
-    </div>
-  );
 }
 
 export default App;

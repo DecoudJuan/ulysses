@@ -153,7 +153,8 @@ export function HistoryTab({
           allLabel="Todos los estados"
           options={[
             { value: "accepted", label: "Aceptados" },
-            { value: "rejected", label: "Frenados" },
+            // Frenados por el contrato y rechazados por vos: los que no salieron.
+            { value: "rejected", label: "No salieron" },
           ]}
           value={filter === "all" ? "" : filter}
           onChange={(v) => setFilter((v || "all") as Filter)}

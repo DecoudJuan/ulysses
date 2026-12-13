@@ -14,6 +14,24 @@ const PREPROD_NETWORK_ID = 0;
 // Remembered after a successful connect, so a reload reconnects on its own.
 const REMEMBER_KEY = "ulysses.lace.connected";
 
+// localStorage throws when the browser blocks site data: the connection then
+// is simply not remembered.
+function remembered(): boolean {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function remember(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(REMEMBER_KEY, "1");
+    else localStorage.removeItem(REMEMBER_KEY);
+  } catch {
+    // not remembered
+  }
+}
+
 type Cip30 = { isEnabled?: () => Promise<boolean> };
 function laceProvider(): Cip30 | undefined {
   return (window as unknown as { cardano?: Record<string, Cip30> }).cardano?.lace;
@@ -49,13 +67,13 @@ export function useLaceWallet() {
       const address = used[0] ?? (await wallet.getUnusedAddresses())[0] ?? "";
       const lovelace = BigInt(await wallet.getLovelace());
       setState({ status: "connected", address, lovelace, wallet });
-      localStorage.setItem(REMEMBER_KEY, "1");
+      remember(true);
     } catch (err) {
       if (auto) {
         setState({ status: "idle" });
         return;
       }
-      localStorage.removeItem(REMEMBER_KEY);
+      remember(false);
       console.error(err);
       setState({
         status: "error",
@@ -73,7 +91,7 @@ export function useLaceWallet() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (localStorage.getItem(REMEMBER_KEY) === "1") setState({ status: "connecting" });
+      if (remembered()) setState({ status: "connecting" });
       const lace = await waitForLace();
       if (cancelled) return;
       if (!lace) {
@@ -87,7 +105,7 @@ export function useLaceWallet() {
         if (!cancelled) await connect();
         return;
       }
-      if (localStorage.getItem(REMEMBER_KEY) !== "1") return;
+      if (!remembered()) return;
       // Already authorised for this site: enable() returns without a prompt.
       if (!cancelled) await connect(true);
     })();
@@ -97,7 +115,7 @@ export function useLaceWallet() {
   }, [connect]);
 
   const disconnect = useCallback(() => {
-    localStorage.removeItem(REMEMBER_KEY);
+    remember(false);
     setState({ status: "idle" });
   }, []);
 

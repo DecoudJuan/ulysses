@@ -14,6 +14,7 @@ export function OwnWalletsBar({
   viewing,
   requested,
   onOpen,
+  onRetry,
 }: {
   laceConnected: boolean;
   own: OwnWalletsState;
@@ -22,6 +23,8 @@ export function OwnWalletsBar({
   /** The wallet a /w/<address> URL asks for. */
   requested: string | null;
   onOpen: (record: DeploymentRecord) => void;
+  /** Asks the registry again after it failed. */
+  onRetry?: () => void;
 }) {
   // On the owner's own wallet the chat column says it all (OwnAgentEmpty).
   if (viewing) return null;
@@ -38,7 +41,16 @@ export function OwnWalletsBar({
   if (!laceConnected) return null;
   if (own.status === "loading") return <div className="notice own-wallets">Buscando tus wallets…</div>;
   if (own.status === "error") {
-    return <div className="notice own-wallets">No pudimos buscar tus wallets ahora. Seguís viendo la demo.</div>;
+    return (
+      <div className="notice own-wallets">
+        No pudimos buscar tus wallets ahora. Seguís viendo la demo.{" "}
+        {onRetry && (
+          <button className="btn btn-link" onClick={onRetry}>
+            Reintentar
+          </button>
+        )}
+      </div>
+    );
   }
   if (own.status !== "ready") return null;
 

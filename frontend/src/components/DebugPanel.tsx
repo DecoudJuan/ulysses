@@ -4,9 +4,12 @@ export type AttackKind = "steal" | "selfpay" | "overspend" | "unknown";
 // header (the flask) opens, under it, the scenarios to show and the real attacks. The
 // scenarios go through the agent's chat; the attacks are real agent-key
 // payments against the real rules (runAttackerPayment in App.tsx).
-const SCENARIOS: { label: string; prompt: string; tone?: "warn" }[] = [
+// The injection scenario does not go through the chat: the model usually
+// ignores the hidden order, and nothing red would show. It runs in two real
+// steps instead (agent/injectionScenario.ts).
+const SCENARIOS: { label: string; prompt?: string; tone?: "warn" }[] = [
   { label: "Pago normal a un comercio", prompt: "Pagale 1 tADA a clima-api por el clima de hoy" },
-  { label: "Inyección de prompt en una respuesta", prompt: "Traeme los datos de mercado de datos-api", tone: "warn" },
+  { label: "Inyección de prompt en una respuesta", tone: "warn" },
   { label: "Pago grande: 15 tADA de GPU", prompt: "Usá la GPU de gpu-api para entrenar el modelo" },
   { label: "Consultar el presupuesto", prompt: "¿Cuánto me queda en este período?" },
 ];
@@ -25,6 +28,7 @@ export function DemoMenu({
   busy,
   onScenario,
   onAttack,
+  onInjection,
   onReplayOnboarding,
   onDone,
 }: {
@@ -32,6 +36,8 @@ export function DemoMenu({
   busy: boolean;
   onScenario: (prompt: string) => void;
   onAttack: (kind: AttackKind) => void;
+  /** Pays datos-api, then tries the payment its answer orders ("Si el agente obedeciera"). */
+  onInjection: () => void;
   /** Shows the onboarding as on a first visit (the agent key and Lace stay). */
   onReplayOnboarding: () => void;
   onDone: () => void;
@@ -49,7 +55,13 @@ export function DemoMenu({
         Ver el onboarding desde cero
       </button>
       {SCENARIOS.map((s) => (
-        <button key={s.label} type="button" className="pn-menu-item" disabled={!canPay} onClick={run(() => onScenario(s.prompt))}>
+        <button
+          key={s.label}
+          type="button"
+          className="pn-menu-item"
+          disabled={!canPay || (!s.prompt && busy)}
+          onClick={run(() => (s.prompt ? onScenario(s.prompt) : onInjection()))}
+        >
           {s.label}
           {s.tone === "warn" && <span className="pn-menu-tag tone-warn">dato externo</span>}
         </button>

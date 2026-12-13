@@ -191,7 +191,8 @@ export function SettingsModal({
   // The expiry as typed in the date input (local time); "" = no expiry.
   const [expiryDraft, setExpiryDraft] = useState<string | null>(null);
   // When the modal opened: the checks against the clock use it.
-  const [now] = useState(() => Date.now());
+  // Read on every render: the page can stay open a long time (§10, §12 checks).
+  const now = Date.now();
   const [pendingMerchants, setPendingMerchants] = useState<
     { address: string; name: string; cap: string }[]
   >([]);

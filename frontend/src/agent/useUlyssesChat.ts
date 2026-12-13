@@ -55,6 +55,7 @@ export function useUlyssesChat(ctx: {
             onTxConfirmed: ctx.onTxConfirmed,
             isApprovalPendingOrRecent: ctx.approvals.isPendingOrRecent,
             updateApprovalTx: ctx.approvals.updateRequest,
+            dropApproval: (id) => ctx.approvals.resolve(id, { expired: true }),
             onSelfFreeze: ctx.onSelfFreeze,
           },
         );

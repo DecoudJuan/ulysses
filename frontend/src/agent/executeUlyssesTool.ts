@@ -64,7 +64,7 @@ export interface ToolExecutionContext {
   onWalletChange: (wallet: WalletState) => void;
   // Returns the queue entry's id, so the caller can later attach the built
   // tx (#34) or check whether it's still pending/was just resolved (#39.1).
-  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => string;
+  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string; wallet?: string }) => string;
   onHistoryChange?: () => void;
   onClauseTriggered?: (clause: UlyssesFailure) => void;
   // #39.1: a payment to the same destination/amount is already pending the
@@ -73,6 +73,9 @@ export interface ToolExecutionContext {
   // #34: attach the agent-signed tx (and the server queue's id, if posted)
   // to the pending-approval entry once it's built.
   updateApprovalTx?: (id: string, patch: { tx?: string; queueId?: string; validUntil?: number | null }) => void;
+  // The big payment could not be built: take its request out of the queue
+  // (no cooldown), or the banner says "Preparando…" for ever.
+  dropApproval?: (id: string) => void;
   // #38: the agent froze itself after an address traced to external data —
   // show it immediately, don't wait on a notices poll.
   onSelfFreeze?: (freezeTx: string | null, taint: Taint) => void;
@@ -324,7 +327,7 @@ async function requestApproval(
   ctx: ToolExecutionContext,
   toolCallId: string,
 ): Promise<ToolExecutionResult> {
-  const id = ctx.onApprovalNeeded({ to, lovelace, toolCallId });
+  const id = ctx.onApprovalNeeded({ to, lovelace, toolCallId, wallet: ctx.record.scripts.walletAddress as string });
   try {
     // Built now and signed later: on a settled chain, or it spends a UTxO a
     // payment still in flight already spent.
@@ -346,6 +349,11 @@ async function requestApproval(
     }
   } catch (err) {
     console.error("ulysses: could not build the pending big payment:", err);
+    ctx.dropApproval?.(id);
+    const message = userMessage(err, { payer: "agent", fallback: "No se pudo preparar el pago." });
+    return {
+      errorText: `No se pudo preparar el pago para la firma del dueño: ${message} No quedó nada pendiente ni se envió nada.`,
+    };
   }
   return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
 }

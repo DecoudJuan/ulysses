@@ -48,6 +48,9 @@ export async function pendingAgentKey(
   const words = brew();
   const { address, keyHash } = await identity(words);
   storage.setItem(pendingAgentKeyStorageKey(ownerKeyHash), JSON.stringify({ words, keyHash, address }));
+  // A browser that drops what it is given (storage full or blocked) would let
+  // the command name an agent whose phrase exists nowhere: no --agent then.
+  if (readPending(storage, ownerKeyHash)?.keyHash !== keyHash) throw new Error("The agent key could not be kept in this browser.");
   return { address, keyHash };
 }
 

@@ -168,3 +168,20 @@ describe("chained agent payments in the web app (#40)", () => {
     expect(builtOn).toEqual([null, null]);
   });
 });
+
+describe("a big payment that cannot be prepared (review 3)", () => {
+  it("is taken out of the approval queue and reported, not left pending for ever", async () => {
+    buildPay.mockRejectedValue(new Error("fetch failed"));
+    const ctx = makeCtx();
+    ctx.wallet = { ...makeWallet(), bigPaymentThreshold: 5_000_000n };
+    const dropApproval = vi.fn();
+    const result = await executeUlyssesTool(
+      { toolName: "pay", toolCallId: "big", input: { merchant: "clima-api", amountAda: 10 } },
+      { ...ctx, dropApproval },
+    );
+    expect(ctx.onApprovalNeeded).toHaveBeenCalled();
+    expect(dropApproval).toHaveBeenCalledWith("req-1");
+    expect(result.output).toBeUndefined();
+    expect(result.errorText).toMatch(/No se pudo preparar el pago para la firma del dueño/);
+  });
+});

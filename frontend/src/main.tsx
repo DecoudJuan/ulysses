@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { parseApprovalRoute } from './components/approvalRoute.ts'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 
 const App = lazy(() => import('./App.tsx'))
 const Landing = lazy(() => import('./Landing.tsx').then((m) => ({ default: m.Landing })))
@@ -38,6 +39,8 @@ const view =
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Suspense fallback={null}>{view}</Suspense>
+    <ErrorBoundary>
+      <Suspense fallback={null}>{view}</Suspense>
+    </ErrorBoundary>
   </StrictMode>,
 )
