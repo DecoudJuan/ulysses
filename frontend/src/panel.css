@@ -1581,3 +1581,16 @@ html[data-theme="oscuro"] .app.pn .settings-as-page .modal-body section { backgr
   /* 44px touch areas on phones, as the rest of the bar does. */
   .pn-nav-right .pn-lang button { height: 44px; min-width: 44px; }
 }
+
+/* ---------- Final pass (13/12) ---------- */
+/* Network and wallet address sit right after the brand, behind a rule. */
+.pn-nav { grid-template-columns: auto auto 1fr; }
+.pn-nav-mid { padding-left: 14px; margin-left: 2px; border-left: 1px solid rgb(255 255 255 / 0.25); }
+.pn-nav-right { grid-column: 3; justify-self: end; }
+/* The panel is one screen tall: nothing inside it may make the page scroll. */
+@media (min-width: 901px) {
+  .app.pn { overflow: clip; }
+}
+/* The agent-language row keeps its label on one line. */
+#pn-lang-label { white-space: nowrap; font-size: 13px; }
+.pn-menu-row .pn-seg.pn-seg-sm { flex: none; }

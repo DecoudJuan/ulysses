@@ -948,7 +948,7 @@ function App() {
         <div className="pn-sheet-inner">
           {notices}
 
-          {record && ulyssesCtx && !inSettings && !viewingOwn && (
+          {record && ulyssesCtx && !inSettings && !viewingOwn && !DEV_SHOT && (
             <DemoPath
               canPay={activeAgent.status === "ready"}
               busy={attackBusy}

@@ -187,7 +187,7 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
     }
   }
 
-  const shot = `/onboarding/${s.id}${theme === "oscuro" ? "-oscuro" : ""}.png`;
+  const shot = `/onboarding/${s.id}${lang === "en" ? "-en" : ""}${theme === "oscuro" ? "-oscuro" : ""}.png`;
 
   return (
     <div

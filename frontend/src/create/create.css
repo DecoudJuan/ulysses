@@ -186,3 +186,6 @@
     padding: 20px 18px;
   }
 }
+
+/* Centred on the page whatever the parent lays out as. */
+.app > .cw { align-self: center; justify-self: center; margin-inline: auto; }

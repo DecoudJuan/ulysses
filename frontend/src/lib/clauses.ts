@@ -86,11 +86,11 @@ export const CLAUSES: Clause[] = [
   make(13, "closed"),
 ];
 
-/** A UTC payment window as Argentina sees it (UTC-3): "9 a 18 h" / "9 to 18 h". */
+/** A UTC payment window, shown in UTC: "12 a 21 h" / "12 to 21 h". */
 export function hoursAr(w: { fromHour: number; toHour: number }, langArg?: Lang | number): string {
   // `.map(hoursAr)` passes the index as the second argument: only a language counts.
   const lang: Lang = langArg === "es" || langArg === "en" ? langArg : safeLang();
-  const ar = (h: number) => (h + 21) % 24;
+  const ar = (h: number) => h % 24;
   return `${ar(w.fromHour)} ${lang === "es" ? "a" : "to"} ${ar(w.toHour)} h`;
 }
 
