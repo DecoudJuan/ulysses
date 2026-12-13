@@ -29,7 +29,7 @@ import { waitForTxConfirmation } from "../ulysses/waitForTx";
 import { clauseLabel } from "../lib/clauses";
 import { appendHistory, loadHistory, updateHistory } from "../lib/history";
 import { getMerchantMeta } from "../lib/merchantMeta";
-import { userMessage, UserFacingError } from "../lib/userMessage";
+import { clauseText, safeLang, userMessage, UserFacingError } from "../lib/userMessage";
 import { txValidUntil } from "../lib/approvalExpiry";
 import { beginPay, checkPayGuard, endPay, forgetPayAttempt } from "./payGuard";
 
@@ -308,7 +308,7 @@ async function payWithGuardsNow(
     return withNotice(await requestApproval(to, lovelace, ctx, toolCallId));
   }
   if (reason !== null) {
-    return withNotice(reject(ctx, reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[reason]));
+    return withNotice(reject(ctx, reason, to, lovelace, precheckText(reason)));
   }
 
   if (!settled) notice = await settleChain(ctx, { chained: true });
@@ -521,7 +521,7 @@ async function payServiceViaX402Now(
       const extra = result.reason === "review" ? ` ${result.detail}` : "";
       return reject(ctx, "unknown", to, lovelace, `${X402_REFUSAL_MESSAGES[result.reason]}${extra}`);
     }
-    return reject(ctx, result.reason, to, lovelace, CLAUSE_PRECHECK_MESSAGES[result.reason]);
+    return reject(ctx, result.reason, to, lovelace, precheckText(result.reason));
   }
 
   // The service answered that the network refused the transaction (or never
@@ -757,7 +757,7 @@ async function runPaymentNow(
     console.error(err);
     forgetPayAttempt(to, lovelace);
     const clause = err instanceof UlyssesError ? err.reason : "unknown";
-    const message = userMessage(err, { payer: "agent", fallback: CLAUSE_PRECHECK_MESSAGES.unknown });
+    const message = userMessage(err, { payer: "agent", fallback: precheckText("unknown") });
     appendHistory({
       id: `rej-${Date.now().toString(16)}`,
       at: Date.now(),
@@ -825,3 +825,8 @@ export function trackConfirmation(
 }
 
 export { SERVICE_PRICE_ADA };
+
+/** The refusal text in the site language. */
+function precheckText(reason: UlyssesFailure): string {
+  return safeLang() === "en" ? clauseText(reason, "en") : CLAUSE_PRECHECK_MESSAGES[reason];
+}
