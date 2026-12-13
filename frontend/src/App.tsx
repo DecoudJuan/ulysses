@@ -46,6 +46,7 @@ import type { AttackKind } from "./components/DebugPanel";
 import { loadHistory, appendHistory, updateHistory, setHistoryScope } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
+import { walletGate } from "./lib/walletGate";
 import { clockTime, EXPIRY_MARGIN_MS, isApprovalExpired } from "./lib/approvalExpiry";
 import { useUlyssesChat } from "./agent/useUlyssesChat";
 import { approveQueuedPayment, rejectQueuedPayment } from "./agent/approvalActions";
@@ -85,6 +86,9 @@ function App() {
   const [demoRecord, setDemoRecord] = useState<DeploymentRecord | null>(null);
   const [requestedWallet, setRequestedWallet] = useState(() => walletFromPath(location.pathname));
   const [wallet, setWallet] = useState<WalletState | null>(null);
+  // Late chain reads of a wallet no longer on screen (or older than the last
+  // one shown) are dropped: see lib/walletGate.ts.
+  const [gate] = useState(() => walletGate<object, WalletState>(setWallet));
   const [walletError, setWalletError] = useState<string | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [, setHistoryVersion] = useState(0);
@@ -233,6 +237,9 @@ function App() {
     (record?.scripts.walletAddress as string | undefined) ?? null,
     (demoRecord?.scripts.walletAddress as string | undefined) ?? null,
   );
+  gate.show(ulyssesCtx);
+  // What tools, Ajustes and the chat call with a fresh wallet state.
+  const onWalletChange = useMemo(() => (ulyssesCtx ? gate.setterFor(ulyssesCtx) : () => {}), [gate, ulyssesCtx]);
 
   // When the period ends the budget renews: read the wallet again a moment
   // after, so "used" and the countdown restart instead of sitting at zero.
@@ -241,8 +248,9 @@ function App() {
     if (!ulyssesCtx || periodEnd === null) return;
     const wait = Math.max(1_000, periodEnd - Date.now() + 1_500);
     const id = window.setTimeout(() => {
+      const apply = gate.pollFor(ulyssesCtx);
       readWallet(ulyssesCtx)
-        .then(setWallet)
+        .then(apply)
         .catch(() => {});
     }, wait);
     return () => window.clearTimeout(id);
@@ -253,11 +261,12 @@ function App() {
   async function refreshWallet() {
     if (!ulyssesCtx) return;
     CachedFetcher.wrap(ulyssesCtx.provider).clearVolatile();
+    const ctx = ulyssesCtx;
     try {
-      setWallet(await readWallet(ulyssesCtx));
-      setWalletError(null);
+      gate.setterFor(ctx)(await readWallet(ctx));
+      if (gate.isCurrent(ctx)) setWalletError(null);
     } catch (err) {
-      setWalletError(walletReadError(err));
+      if (gate.isCurrent(ctx)) setWalletError(walletReadError(err));
     }
   }
 
@@ -274,10 +283,11 @@ function App() {
     const id = window.setInterval(() => {
       if (document.visibilityState !== "visible" || busyRef.current) return;
       CachedFetcher.wrap(ulyssesCtx.provider).clearVolatile();
+      const apply = gate.pollFor(ulyssesCtx);
       readWallet(ulyssesCtx)
         .then((w) => {
-          setWallet(w);
-          setWalletError(null);
+          apply(w);
+          if (gate.isCurrent(ulyssesCtx)) setWalletError(null);
         })
         .catch(() => {});
     }, WALLET_POLL_MS);
@@ -341,9 +351,11 @@ function App() {
     if (!ulyssesCtx) return;
     setWalletError(null);
     readWallet(ulyssesCtx)
-      .then(setWallet)
-      .catch((err) => setWalletError(walletReadError(err)));
-  }, [ulyssesCtx, agentAddress]);
+      .then(gate.setterFor(ulyssesCtx))
+      .catch((err) => {
+        if (gate.isCurrent(ulyssesCtx)) setWalletError(walletReadError(err));
+      });
+  }, [ulyssesCtx, agentAddress, gate]);
   function showRecord(next: DeploymentRecord) {
     setWallet(null);
     setWalletError(null);
@@ -402,10 +414,6 @@ function App() {
   useEffect(() => {
     if (location.pathname === "/ajustes" && isOwner && !settingsFocusRef.current) setSettingsFocusRaw("clauses");
   }, [isOwner]);
-
-  if (!online) {
-    return <FullScreenNotice title="Sin conexión">Reconectate a internet para usar Ulysses.</FullScreenNotice>;
-  }
 
   /**
    * Waits for an owner transaction to be in a block, then reads the wallet:
@@ -485,7 +493,7 @@ function App() {
       agentWallet: activeAgent.wallet,
       agentKeyHash: activeAgent.keyHash,
       agentAddress: activeAgent.address,
-      onWalletChange: setWallet,
+      onWalletChange,
       // Only used by runAttackerPayment below, which calls runPayment
       // directly and never goes through payWithGuards's approval gate.
       onApprovalNeeded: () => "",
@@ -693,6 +701,12 @@ function App() {
 
   const notices = (
     <div className="pn-notices">
+      {!online && (
+        <div className="notice notice-warn" role="status">
+          Sin conexión. Lo que ves puede estar desactualizado, y el agente no puede pagar ni vos firmar hasta que vuelva
+          internet. La conversación y los pedidos pendientes se mantienen.
+        </div>
+      )}
       <DeploymentBanner load={deploymentLoad} />
       <OwnWalletsBar
         laceConnected={laceState.status === "connected"}
@@ -796,7 +810,7 @@ function App() {
                   record={record}
                   wallet={wallet}
                   agentWalletState={activeAgent}
-                  onWalletChange={setWallet}
+                  onWalletChange={onWalletChange}
                   onHistoryChange={() => setHistoryVersion((v) => v + 1)}
                   onPaymentPhaseChange={setPaymentInFlight}
                   onPaymentSucceeded={triggerCelebrate}
@@ -861,7 +875,7 @@ function App() {
               ownerKeyHash={ownerKeyHash}
               laceWallet={laceState.status === "connected" ? laceState.wallet : null}
               focus={settingsFocus!}
-              onWalletChange={setWallet}
+              onWalletChange={onWalletChange}
               onCloseWallet={closeWallet}
               onClose={closeSettings}
               agentAddress={agentAddress}
@@ -1046,15 +1060,6 @@ function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {
 function walletReadError(err: unknown): string {
   console.error(err);
   return userMessage(err, { fallback: "No pudimos leer la red. Probá de nuevo." });
-}
-
-function FullScreenNotice({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="full-screen-notice">
-      <h2>{title}</h2>
-      <p>{children}</p>
-    </div>
-  );
 }
 
 export default App;
