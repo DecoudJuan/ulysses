@@ -47,10 +47,6 @@
   },
   "rules": [
     {
-      "kind": "cap",
-      "ada": 20
-    },
-    {
       "kind": "merchants",
       "merchants": [
         "addr_test1qp8lathmmah0zjjyyrtapqeqzlatml4p5ywxqxkz6kke4klcprsrl7ddj6sgx2mjue69v9hgkax3zurp5jrfwhd32sjqc8ak0q",
@@ -87,6 +83,10 @@
     },
     {
       "kind": "fee"
+    },
+    {
+      "kind": "cap",
+      "ada": 20
     }
   ],
   "merchants": {

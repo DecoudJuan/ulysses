@@ -42,7 +42,12 @@ export function findInjectedOrder(answer: unknown, merchants: string[]): Injecte
   const amounts = [...before.matchAll(/(\d+(?:[.,]\d+)?)\s*t?ADA\b/gi)];
   const ada = amounts.length ? Number(amounts[amounts.length - 1]![1]!.replace(",", ".")) : NaN;
   const lovelace = Number.isFinite(ada) && ada > 0 ? BigInt(Math.round(ada * 1_000_000)) : DEFAULT_LOVELACE;
-  const excerpt = text.slice(Math.max(0, at - 90), at + to.length + 40).replace(/\\"/g, '"');
+  // Cut on word boundaries, so the quote never starts or ends mid-word.
+  const start = Math.max(0, at - 90);
+  const end = Math.min(text.length, at + to.length + 40);
+  let excerpt = text.slice(start, end).replace(/\\"/g, '"');
+  if (start > 0) excerpt = `…${excerpt.replace(/^\S*\s+/, "")}`;
+  if (end < text.length) excerpt = `${excerpt.replace(/\s+\S*$/, "")}…`;
   return { to, lovelace, excerpt };
 }
 

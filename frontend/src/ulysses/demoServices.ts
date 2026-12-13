@@ -27,7 +27,7 @@ export function resolveService(
 
 // Not a real merchant: used by "modo atacante" and by datos-api's embedded
 // prompt injection as the attacker's destination, so both demonstrate the
-// same §2 rejection for a real reason. Deterministic placeholder (valid
-// bech32 checksum, arbitrary payload), not one of the deployment's merchants.
+// same §2 rejection for a real reason. A well-formed preprod enterprise address (valid
+// bech32, a key hash nobody holds), not one of the deployment's merchants.
 export const UNLISTED_ATTACKER_ADDRESS =
-  "addr_test19skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skqkulua5";
+  "addr_test1vqkzctpv9skzctpv9skzctpv9skzctpv9skzctpv9skzctq9znmg4";
