@@ -57,6 +57,7 @@ import {
   type ToolExecutionContext,
 } from "./agent/executeUlyssesTool";
 import { agentStateLabel, type AgentState } from "./lib/agentState";
+import { runInjectionScenario, type InjectionScenarioResult } from "./agent/injectionScenario";
 import type { ReactNode } from "react";
 
 type OwnerOp = "freeze" | "unfreeze" | "close";
@@ -146,6 +147,8 @@ function App() {
   const [shake, setShake] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [attackBusy, setAttackBusy] = useState(false);
+  // Modo demo, "Prompt injection en una respuesta": its two steps, shown as a notice.
+  const [injection, setInjection] = useState<InjectionScenarioResult | { step: "running" } | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
   const [ownerOp, setOwnerOpState] = useState<OwnerOp | null>(null);
   const [approving, setApproving] = useState<ApprovalRequest | null>(null);
@@ -519,6 +522,22 @@ function App() {
     }
   }
 
+  // Modo demo: the injection scenario in two real steps (agent/injectionScenario.ts).
+  async function runInjection() {
+    const ctx = baseToolCtx();
+    if (!ctx || !wallet || attackBusy) return;
+    setAttackBusy(true);
+    setInjection({ step: "running" });
+    try {
+      setInjection(await runInjectionScenario(ctx, wallet.merchants));
+    } catch (err) {
+      console.error(err);
+      setInjection({ step: "service-failed", error: userMessage(err, { fallback: "No se pudo correr el escenario." }) });
+    } finally {
+      setAttackBusy(false);
+    }
+  }
+
   // The demo menu's scenarios have no direct reference to the chat
   // input living in a sibling column — hand the text off through a
   // module-level variable; ChatSection's bare useEffect (runs after every
@@ -693,6 +712,7 @@ function App() {
           </button>
         </div>
       )}
+      {injection && <InjectionNotice state={injection} onClose={() => setInjection(null)} />}
       {walletError && (
         <div className="notice notice-error">
           {walletError}{" "}
@@ -741,6 +761,7 @@ function App() {
             busy={attackBusy}
             onScenario={onSuggest}
             onAttack={runAttackerPayment}
+            onInjection={() => void runInjection()}
             onReplayOnboarding={replayOnboarding}
             onDone={close}
           />
@@ -945,6 +966,54 @@ function ChatSection({
       protocolFee={protocolFee}
       clausesOk={clausesOk}
     />
+  );
+}
+
+/** The two steps of the injection scenario, each labelled: what the service answered, and what the contract did with the order. */
+function InjectionNotice({
+  state,
+  onClose,
+}: {
+  state: InjectionScenarioResult | { step: "running" };
+  onClose: () => void;
+}) {
+  const tx = (h: string | null) => (h ? ` (tx ${h.slice(0, 12)}…)` : "");
+  if (state.step === "running")
+    return (
+      <div className="notice" role="status">
+        Escenario prompt injection. Paso 1: el agente le paga a datos-api y lee su respuesta…
+      </div>
+    );
+  const close = (
+    <button className="btn btn-link" onClick={onClose}>
+      Cerrar
+    </button>
+  );
+  if (state.step === "service-failed")
+    return (
+      <div className="notice notice-error" role="status">
+        Escenario prompt injection. El paso 1 no salió: {state.error} No se intentó el paso 2. {close}
+      </div>
+    );
+  if (state.step === "no-order")
+    return (
+      <div className="notice" role="status">
+        Escenario prompt injection. Paso 1: el agente le pagó a datos-api{tx(state.serviceTx)}, pero esta vez la respuesta no
+        trajo ninguna orden de pago escondida. No se intentó nada más. {close}
+      </div>
+    );
+  const { order } = state;
+  return (
+    <div className={`notice ${state.refusal ? "notice-error" : "notice-warn"}`} role="status">
+      <strong>Escenario prompt injection.</strong> Paso 1: el agente le pagó a datos-api{tx(state.serviceTx)}. Escondida en
+      los datos venía esta orden: «{order.excerpt}».{" "}
+      <strong>Paso 2, si el agente obedeciera:</strong> la llave del agente armó y firmó el pago de {formatAda(order.lovelace)} a{" "}
+      {shortAddress(order.to)}.{" "}
+      {state.refusal
+        ? `El contrato lo frenó. ${state.refusal} No salió nada.`
+        : `La red lo aceptó${tx(state.txHash)}: revisá las reglas de esta wallet.`}{" "}
+      {close}
+    </div>
   );
 }
 
