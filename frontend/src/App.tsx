@@ -346,7 +346,13 @@ function App() {
   // An own wallet's agent key, when the owner loaded it here (or the /crear
   // wizard made it here). The demo's key never pays for an own wallet.
   const ownKey = useOwnAgentKey(viewingOwn ? record : null, viewingOwn ? ulyssesCtx : null);
-  const activeAgent: AgentKeyState = viewingOwn ? ownKey.state : agentKey.state;
+  // The demo's key pays only for the demo: on any other wallet that is not
+  // (or no longer) verified as the connected owner's, no key pays.
+  const activeAgent: AgentKeyState = viewingOwn
+    ? ownKey.state
+    : record !== null && record === demoRecord
+      ? agentKey.state
+      : { status: "none" };
   const agentAddress = activeAgent.status === "ready" ? activeAgent.address : null;
 
   // Reading the wallet needs no key: an owner (or a visitor) sees its state
@@ -383,6 +389,13 @@ function App() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+  // Lace disconnected (or another account connected) while an own wallet was
+  // open: back to the demo; the URL stays, and the bar says to connect.
+  useEffect(() => {
+    if (record && demoRecord && record !== demoRecord && !viewingOwn && !devMine && own.state.status !== "loading")
+      showRecord(demoRecord);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record, demoRecord, viewingOwn, devMine, own.state.status]);
   // A /w/<address> URL (or the back button) opens that wallet once it verifies; "/" goes back to the demo.
   useEffect(() => {
     if (requestedWallet && ownWallets) {
@@ -715,6 +728,7 @@ function App() {
       <OwnWalletsBar
         laceConnected={laceState.status === "connected"}
         own={own.state}
+        onRetry={own.refresh}
         viewing={viewingOwn ? record : null}
         requested={viewingOwn ? null : requestedWallet}
         onOpen={openOwnWallet}
