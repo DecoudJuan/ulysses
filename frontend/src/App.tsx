@@ -713,7 +713,7 @@ function App() {
       setAdminError(MSG.requestExpired);
       return;
     }
-    const what = `${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
+    const what = `${formatAda(req.lovelace)} ${lang === "en" ? "to" : "a"} ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
     // Out of the queue before signing: a second click (Lace opened behind the
     // browser) finds nothing to approve. It comes back if the owner cancels.
     approvals.resolve(req.id);
@@ -733,7 +733,11 @@ function App() {
       );
       trackConfirmation(ctx, txHash);
       triggerCelebrate();
-      approvals.notify(`Aviso: el dueño aprobó el pago de ${what}. Se envió a la red (tx ${txHash.slice(0, 12)}…).`);
+      approvals.notify(
+        lang === "en"
+          ? `Notice: the owner approved the payment of ${what}. It was sent to the network (tx ${txHash.slice(0, 12)}…).`
+          : `Aviso: el dueño aprobó el pago de ${what}. Se envió a la red (tx ${txHash.slice(0, 12)}…).`,
+      );
     } catch (err) {
       console.error(err);
       const message = userMessage(err, { payer: "agent", fallback: "No se pudo enviar el pago." });
@@ -745,7 +749,11 @@ function App() {
         const clause = err instanceof UlyssesError ? err.reason : "unknown";
         appendHistory({ id: `rej-${Date.now().toString(16)}`, at: Date.now(), kind: "rejected", to: req.to, lovelace: req.lovelace, clause, message });
         triggerClause(clause);
-        approvals.notify(`Aviso: el dueño aprobó el pago de ${what}, pero la red lo rechazó: ${message}`);
+        approvals.notify(
+          lang === "en"
+            ? `Notice: the owner approved the payment of ${what}, but the network refused it: ${message}`
+            : `Aviso: el dueño aprobó el pago de ${what}, pero la red lo rechazó: ${message}`,
+        );
       }
     } finally {
       guardOwnerOp(null);
@@ -757,7 +765,7 @@ function App() {
   async function rejectRequest(req: ApprovalRequest, expired = false) {
     if (approving) return;
     const walletAddress = record?.scripts.walletAddress as string | undefined;
-    const what = `${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
+    const what = `${formatAda(req.lovelace)} ${lang === "en" ? "to" : "a"} ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
     approvals.resolve(req.id, { expired });
     approvals.notify(
       expired ? t.noticeExpired(what) : t.noticeRejected(what, isOwner),

@@ -152,6 +152,7 @@ const T = {
     of: (a: number, b: number) => `Paso ${a} de ${b}`,
     back: "Anterior",
     next: "Siguiente",
+    finish: "Listo",
     close: "Cerrar el recorrido",
     open: "Recorrido guiado",
     noKey: "Falta la llave del agente en este navegador.",
@@ -165,6 +166,7 @@ const T = {
     of: (a: number, b: number) => `Step ${a} of ${b}`,
     back: "Back",
     next: "Next",
+    finish: "Done",
     close: "Close the path",
     open: "Guided path",
     noKey: "The agent key is missing in this browser.",
@@ -274,9 +276,15 @@ export function DemoPath(p: {
         <button type="button" className="dp-btn dp-btn-run" onClick={run} disabled={Boolean(blocked) || p.busy}>
           {p.busy ? t.running : copy.run}
         </button>
-        <button type="button" className="dp-btn" onClick={() => go(step + 1)} disabled={step === STEPS.length - 1}>
-          {t.next}
-        </button>
+        {step === STEPS.length - 1 ? (
+          <button type="button" className="dp-btn" onClick={() => setOpen(false)}>
+            {t.finish}
+          </button>
+        ) : (
+          <button type="button" className="dp-btn" onClick={() => go(step + 1)}>
+            {t.next}
+          </button>
+        )}
       </div>
     </section>
   );
