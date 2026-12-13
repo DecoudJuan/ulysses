@@ -40,7 +40,12 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
     readWallet(ulyssesCtx).then(setWallet).catch(() => {});
   }, [ulyssesCtx]);
 
-  const walletAddress = (record?.scripts.walletAddress as string | undefined) ?? null;
+  const demoAddress = (record?.scripts.walletAddress as string | undefined) ?? null;
+  // A CLI/MCP link names its wallet (#wallet=…&tx=…): it may be one of the
+  // owner's own, not the demo. Its outputs and the queue are that wallet's,
+  // and the demo's budget is not shown for it.
+  const walletAddress = route.kind === "fragment" ? route.wallet : demoAddress;
+  const isDemoWallet = walletAddress !== null && walletAddress === demoAddress;
 
   useEffect(() => {
     if (route.kind === "id" && !walletAddress) return; // the record hasn't loaded yet
@@ -79,8 +84,11 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
   // script address (its change/datum output) is a real destination.
   const payments = useMemo(() => {
     if (loaded.status !== "ready" || !walletAddress) return [];
-    return loaded.view.outputs.filter((o) => !o.hasDatum && o.address !== walletAddress);
-  }, [loaded, walletAddress]);
+    // Only the demo address (from our own deployment record) is trusted to
+    // hide an output: a wallet named in the link could be forged to hide one.
+    const hidden = isDemoWallet ? walletAddress : null;
+    return loaded.view.outputs.filter((o) => !o.hasDatum && o.address !== hidden);
+  }, [loaded, walletAddress, isDemoWallet]);
   const totalLovelace = payments.reduce((sum, o) => sum + o.lovelace, 0n);
 
   // Until when the prepared transaction holds, from its own TTL.
@@ -186,7 +194,7 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
                       </li>
                     ))}
                   </ul>
-                  {wallet?.cap && (
+                  {isDemoWallet && wallet?.cap && (
                     <p className="small muted">
                       Tope del período: {formatAda(wallet.cap.spentThisPeriod)} gastado de {formatAda(wallet.cap.lovelace)} — después
                       de esto quedarían {formatAda(wallet.cap.lovelace - wallet.cap.spentThisPeriod - totalLovelace)}.
