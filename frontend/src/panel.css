@@ -1515,6 +1515,7 @@ html[data-theme="oscuro"] .app.pn .settings-as-page .modal-body section { backgr
 :root .app.pn .modal.settings-modal .tab-pane[data-fade="top"] { mask-image: linear-gradient(transparent, #000 28px); }
 :root .app.pn .modal.settings-modal .tab-pane[data-fade="both"] { mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 /* The receipt line breaks between its parts, never inside one. */
+.app.pn .pn-pay-line { display: block; }
 .pn-pay-line > span { white-space: nowrap; }
 /* The Claude Desktop config fits the column without a sideways scroll. */
 .app.pn .pn-own-code { font-size: 12px; }
@@ -1522,3 +1523,24 @@ html[data-theme="oscuro"] .app.pn .settings-as-page .modal-body section { backgr
 .pn-own[data-fade="top"] { mask-image: linear-gradient(transparent, #000 28px); }
 .pn-own[data-fade="both"] { mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 @media (max-width: 900px) { .pn-own[data-fade] { mask-image: none; } }
+/* Phones: every small control gets a 44px touch area, without moving the layout. */
+@media (max-width: 620px) {
+  .pn-brand, .pn-freeze, .pn-pill, .pn-ib, .pn-more, .pn-copy, .pn-link,
+  .app.pn .suggestion-chip, .pn-chip, .pn-tabs button, .pn-seg button { position: relative; }
+  .pn-brand::after, .pn-freeze::after, .pn-pill::after, .pn-ib::after, .pn-more::after,
+  .pn-copy::after, .pn-link::after, .app.pn .suggestion-chip::after, .pn-chip::after,
+  .pn-tabs button::after, .pn-seg button::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  /* The Ajustes tabs scroll sideways here: fade the edge so the rest shows. */
+  .app.pn .settings-as-page > .settings-tabs { padding-right: 32px; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+/* Titles break in even lines: no single word left alone on a phone. */
+.pn-hero-big, .app.pn .pn-own-title, .app.pn .settings-as-page .modal-header h2 { text-wrap: balance; }
+.pn-own-lede, .pn-own-note, .pn-note, .pn-clause-detail, .pn-refusal-text { text-wrap: pretty; }
