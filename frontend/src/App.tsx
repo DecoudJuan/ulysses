@@ -836,7 +836,7 @@ function App() {
                       <p className="pn-empty pn-log-empty">
                         {agentKey.state.status === "loading"
                           ? "Cargando la llave del agente…"
-                          : "Este navegador no tiene la llave del agente. Las reglas se leen igual de la cadena."}
+                          : "Este navegador no tiene la llave del agente. Las reglas se leen de la cadena. El historial es el de este navegador."}
                       </p>
                     </div>
                   )}
