@@ -1,4 +1,5 @@
-import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 export type Lang = "es" | "en";
 const KEY = "ulysses.lang";
@@ -43,7 +44,17 @@ const LangCtx = createContext<LangValue | null>(null);
 
 /** The state and the effects, run only where no provider owns them. */
 function useOwnLang(enabled: boolean): LangValue {
-  const [lang, setLang] = useState<Lang>(initial);
+  const [lang, setLangRaw] = useState<Lang>(initial);
+  // A language change cross-fades the page (View Transitions), except with reduced motion.
+  const setLang = useCallback((l: Lang) => {
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof doc.startViewTransition === "function" && !still) {
+      doc.startViewTransition(() => flushSync(() => setLangRaw(l)));
+    } else {
+      setLangRaw(l);
+    }
+  }, []);
   useEffect(() => {
     if (!enabled) return;
     document.documentElement.lang = lang;
