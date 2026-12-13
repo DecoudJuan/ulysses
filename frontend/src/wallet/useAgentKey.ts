@@ -59,7 +59,12 @@ export function useAgentKey() {
   useEffect(() => {
     let cancelled = false;
     async function init() {
-      let stored = localStorage.getItem(STORAGE_KEY);
+      let stored: string | null = null;
+      try {
+        stored = localStorage.getItem(STORAGE_KEY);
+      } catch {
+        // Site data blocked: only the deployment's seed (below) can load.
+      }
       let seededFromEnv = false;
 
       // Dev/demo convenience only: a mnemonic placed in .env.local (never
@@ -70,7 +75,11 @@ export function useAgentKey() {
         const envSeed = import.meta.env.AGENT_MNEMONIC;
         if (envSeed && envSeed.trim().length > 0) {
           stored = envSeed;
-          localStorage.setItem(STORAGE_KEY, envSeed);
+          try {
+            localStorage.setItem(STORAGE_KEY, envSeed);
+          } catch {
+            // not kept: seeded again on the next load
+          }
           seededFromEnv = true;
         }
       }

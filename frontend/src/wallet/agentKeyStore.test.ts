@@ -41,6 +41,11 @@ describe("pendingAgentKey", () => {
     expect(brewed).toBe(0);
   });
 
+  it("fails, rather than name a key it could not keep, when storage drops writes (review 3)", async () => {
+    const dropping = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+    await expect(pendingAgentKey(dropping, OWNER, brew)).rejects.toThrow(/could not be kept/);
+  });
+
   it("replaces a damaged entry", async () => {
     storage.setItem(pendingAgentKeyStorageKey(OWNER), "{not json");
     const pub = await pendingAgentKey(storage, OWNER, brew);

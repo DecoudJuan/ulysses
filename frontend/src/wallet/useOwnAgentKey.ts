@@ -37,7 +37,12 @@ export function useOwnAgentKey(record: DeploymentRecord | null, ctx: UlyssesCont
       setState({ status: "none" });
       return;
     }
-    const words = storedAgentWords(localStorage, walletAddress);
+    let words: string[] | null = null;
+    try {
+      words = storedAgentWords(localStorage, walletAddress);
+    } catch {
+      // Site data blocked: no key kept here.
+    }
     if (!words) {
       setState({ status: "none" });
       return;
