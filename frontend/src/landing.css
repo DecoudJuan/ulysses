@@ -1333,3 +1333,9 @@ html:has(.lp) {
 /* Headings break in even lines: no lone word on the last one. */
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
+
+/* No dot (e.g. "Install Lace"): symmetric padding, label centred. */
+.lp-pill:not(:has(.lp-pill-dot)) {
+  padding: 0 18px;
+  justify-content: center;
+}
