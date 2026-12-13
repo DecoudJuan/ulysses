@@ -86,7 +86,7 @@ Built for the Cardano DevX Hackathon 2026 with
 | Aiken tests of our own | 156 (552 checks counting the libraries) |
 | Off-chain unit tests | 71 |
 | Services Worker tests | 20 |
-| Frontend tests | 110 |
+| Frontend tests | 151 |
 | End-to-end tests on a devnet | 2 |
 
 ## Judging criteria and what we did for each
