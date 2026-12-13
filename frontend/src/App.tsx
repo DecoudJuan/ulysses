@@ -650,7 +650,13 @@ function App() {
     try {
       switch (kind) {
         case "steal":
-          await runPayment(UNLISTED_ATTACKER_ADDRESS, wallet.lovelace, ctx);
+          // Leaves the minimum the wallet output needs: sending every lovelace
+          // fails while building the transaction, before any validator runs.
+          await runPayment(
+            UNLISTED_ATTACKER_ADDRESS,
+            wallet.lovelace > 5_000_000n ? wallet.lovelace - 5_000_000n : wallet.lovelace,
+            ctx,
+          );
           break;
         case "selfpay":
           await runPayment(ctx.agentAddress, 1_000_000n, ctx);
