@@ -64,7 +64,7 @@ function linesFor(
       clause: "merchant",
       text: `${wallet.merchants.length} comercio${wallet.merchants.length === 1 ? "" : "s"}`,
       detail: wallet.merchants.length
-        ? `Sólo puede pagarle a ${wallet.merchants.map(name).join(", ")}.`
+        ? `Solo puede pagarle a ${wallet.merchants.map(name).join(", ")}.`
         : "No le puede pagar a nadie.",
     },
     {
@@ -94,7 +94,7 @@ function linesFor(
       n: 6,
       clause: "admin",
       text: "Límites de fábrica",
-      detail: `Techo de ${ceilingAda} tADA ${p} y cierre sólo a la dirección de recuperación. No los cambia nadie.`,
+      detail: `Techo de ${ceilingAda} tADA ${p} y cierre solo a la dirección de recuperación. No los cambia nadie.`,
     },
     {
       n: 7,

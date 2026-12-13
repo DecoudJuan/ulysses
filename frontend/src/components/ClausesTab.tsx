@@ -35,7 +35,7 @@ const ROWS: Row[] = [
   {
     n: 2,
     title: "Solo comercios de la lista",
-    text: "El agente sólo le paga a las direcciones que agregaste.",
+    text: "El agente solo le paga a las direcciones que agregaste.",
     fixed: "Base del contrato",
     goTo: "comercios",
   },
@@ -87,7 +87,7 @@ const ROWS: Row[] = [
   {
     n: 10,
     title: "Horario permitido",
-    text: "El agente paga sólo dentro de una franja del día.",
+    text: "El agente paga solo dentro de una franja del día.",
     toggle: "hours",
     goTo: "tiempo",
   },
