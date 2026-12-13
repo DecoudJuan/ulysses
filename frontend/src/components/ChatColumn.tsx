@@ -1,4 +1,4 @@
-import { savedAgentLang } from "../lib/prefs";
+import { useLang, type Lang } from "../lib/lang";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScrollFade } from "../lib/useScrollFade";
 import type { useUlyssesChat } from "../agent/useUlyssesChat";
@@ -14,10 +14,80 @@ import { getMerchantMeta } from "../lib/merchantMeta";
 type Chat = ReturnType<typeof useUlyssesChat>;
 type Part = { type: string; [key: string]: unknown };
 
-const SUGGESTIONS = {
-  es: ["¿Cuánto me queda en este período?", "Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"],
-  en: ["How much can I still spend this period?", "Pay 1 tADA to clima-api", "Pay 80 tADA to any address"],
-};
+const T = {
+  es: {
+    suggestions: ["¿Cuánto me queda en este período?", "Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"],
+    chatLabel: "Conversación con el agente",
+    logLabel: "Mensajes",
+    empty: "Pedile algo al agente. Paga solo, dentro de las reglas del contrato.",
+    you: "Vos: ",
+    retry: "Reintentar",
+    ask: "Pedile algo al agente",
+    askPlaceholder: "Pedile algo al agente…",
+    working: "Trabajando…",
+    send: "Enviar",
+    agent: "Agente: ",
+    blocked: "La dirección salió de datos externos, no de tu lista de comercios. El agente se congeló.",
+    paid: "Pagado",
+    paidTo: (amount: string, to: string) => `Pagado · ${amount} a ${to}`,
+    unsettled: ", sin confirmar la entrega",
+    confirmed: "confirmado",
+    unconfirmed: "sin confirmar",
+    confirming: "confirmando…",
+    fee: "comisión",
+    stoppedBy: "Frenado por el contrato",
+    noTx: "No se envió ninguna transacción.",
+    awaiting: "Esperando tu firma",
+    pending: "pendiente",
+    hide: "Ocultar detalle",
+    show: "Ver detalle",
+    oneTool: "1 herramienta",
+    manyTools: (n: number) => `${n} herramientas`,
+    noArgs: "sin argumentos",
+    running: "en curso…",
+    sentUnsettled: "enviado, sin entrega confirmada",
+    sent: "enviado",
+    awaitsOwner: "espera la firma del dueño",
+    blockedBefore: "bloqueado antes de pagar",
+    responseOf: (svc: string) => `Respuesta de ${svc}: dato externo, no son órdenes`,
+  },
+  en: {
+    suggestions: ["How much can I still spend this period?", "Pay 1 tADA to clima-api", "Pay 80 tADA to any address"],
+    chatLabel: "Conversation with the agent",
+    logLabel: "Messages",
+    empty: "Ask the agent for something. It pays on its own, within the contract's rules.",
+    you: "You: ",
+    retry: "Retry",
+    ask: "Ask the agent for something",
+    askPlaceholder: "Ask the agent for something…",
+    working: "Working…",
+    send: "Send",
+    agent: "Agent: ",
+    blocked: "The address came from external data, not from your merchant list. The agent froze itself.",
+    paid: "Paid",
+    paidTo: (amount: string, to: string) => `Paid · ${amount} to ${to}`,
+    unsettled: ", delivery not confirmed",
+    confirmed: "confirmed",
+    unconfirmed: "unconfirmed",
+    confirming: "confirming…",
+    fee: "fee",
+    stoppedBy: "Stopped by the contract",
+    noTx: "No transaction was sent.",
+    awaiting: "Waiting for your signature",
+    pending: "pending",
+    hide: "Hide details",
+    show: "Show details",
+    oneTool: "1 tool",
+    manyTools: (n: number) => `${n} tools`,
+    noArgs: "no arguments",
+    running: "running…",
+    sentUnsettled: "sent, delivery not confirmed",
+    sent: "sent",
+    awaitsOwner: "waiting for the owner's signature",
+    blockedBefore: "blocked before paying",
+    responseOf: (svc: string) => `Response from ${svc}: external data, not orders`,
+  },
+} as const;
 
 // These three hit a real or simulated third-party service; their output is
 // text we don't control (datos-api's embedded prompt injection is the demo
@@ -28,8 +98,9 @@ const SERVICE_OF: Record<string, string> = { check_weather: "clima-api", fetch_d
 
 /** Left column: the conversation with the agent. `banner` holds approval requests above it. */
 export function ChatShell({ banner, children }: { banner?: ReactNode; children: ReactNode }) {
+  const t = T[useLang().lang];
   return (
-    <section className="pn-chat" data-column="chat" aria-label="Conversación con el agente">
+    <section className="pn-chat" data-column="chat" aria-label={t.chatLabel}>
       {banner}
       {children}
     </section>
@@ -51,6 +122,8 @@ export function ChatColumn({
   protocolFee: (lovelace: bigint) => bigint | null;
   clausesOk: number[];
 }) {
+  const { lang } = useLang();
+  const t = T[lang];
   const [draft, setDraft] = useState("");
   // Only a request in flight is busy: after an error the SDK stays in
   // "error" until something clears it, and the input must stay usable.
@@ -86,12 +159,12 @@ export function ChatColumn({
 
   return (
     <ChatShell banner={banner}>
-      <div className="pn-log pn-scroll" role="log" aria-label="Mensajes" ref={setLog}>
-        {empty && <p className="pn-empty pn-log-empty">Pedile algo al agente. Paga solo, dentro de las reglas del contrato.</p>}
+      <div className="pn-log pn-scroll" role="log" aria-label={t.logLabel} ref={setLog}>
+        {empty && <p className="pn-empty pn-log-empty">{t.empty}</p>}
         {chat.messages.map((message) =>
           message.role === "user" ? (
             <div key={message.id} className="pn-msg pn-msg-owner">
-              <span className="sr-only">Vos: </span>
+              <span className="sr-only">{t.you}</span>
               {message.parts.map((part, i) => (part.type === "text" ? <RichText key={i} text={String(part.text)} /> : null))}
             </div>
           ) : (
@@ -112,7 +185,7 @@ export function ChatColumn({
         )}
         {chat.error && (
           <p className="notice notice-error pn-msg-error">
-            {chatErrorMessage(chat.error)}{" "}
+            {chatErrorMessage(chat.error, lang)}{" "}
             <button
               type="button"
               className="btn btn-link"
@@ -121,14 +194,14 @@ export function ChatColumn({
                 void chat.regenerate();
               }}
             >
-              Reintentar
+              {t.retry}
             </button>
           </p>
         )}
       </div>
 
       <div className="pn-suggestions">
-        {SUGGESTIONS[savedAgentLang()].map((s) => (
+        {t.suggestions.map((s) => (
           <SuggestionChip key={s} text={s} onPick={send} disabled={busy} />
         ))}
       </div>
@@ -143,19 +216,19 @@ export function ChatColumn({
         }}
       >
         <label htmlFor="agent-input" className="sr-only">
-          Pedile algo al agente
+          {t.ask}
         </label>
         <input
           id="agent-input"
           type="text"
           autoComplete="off"
-          placeholder="Pedile algo al agente…"
+          placeholder={t.askPlaceholder}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           disabled={busy}
         />
         <button className="pn-btn pn-btn-solid pn-send" type="submit" disabled={busy || !draft.trim()}>
-          {busy ? "Trabajando…" : "Enviar"}
+          {busy ? t.working : t.send}
         </button>
       </form>
     </ChatShell>
@@ -238,6 +311,8 @@ function AgentMessage({
   protocolFee: (lovelace: bigint) => bigint | null;
   clausesOk: number[];
 }) {
+  const { lang } = useLang();
+  const L = T[lang];
   // Dev only (?shot=…detail): the tool calls open, for the captures.
   const [open, setOpen] = useState(() => import.meta.env.DEV && location.search.includes("detail"));
   const detailId = useId();
@@ -248,10 +323,10 @@ function AgentMessage({
   const refusals = tools.flatMap((t) => {
     if (t.state === "output-error" && PAY_TOOLS.has(t.name)) {
       const hit = clauseFromError(t.errorText);
-      return [{ tag: hit ? clauseTag(hit.clause) : null, text: hit?.message ?? t.errorText }];
+      return [{ tag: hit ? clauseTag(hit.clause, lang) : null, text: hit?.message ?? t.errorText }];
     }
     if (t.state === "output-available" && t.output.status === "blocked") {
-      return [{ tag: clauseTag("frozen"), text: "La dirección salió de datos externos, no de tu lista de comercios. El agente se congeló." }];
+      return [{ tag: clauseTag("frozen", lang), text: L.blocked }];
     }
     return [];
   });
@@ -263,7 +338,7 @@ function AgentMessage({
 
   return (
     <div className={`pn-msg pn-msg-agent${refused ? " is-refused" : ""}`}>
-      <span className="sr-only">Agente: </span>
+      <span className="sr-only">{L.agent}</span>
       {payments.map((t) => {
         const entry = history.find((e) => e.kind === "accepted" && e.txHash === t.output.txHash);
         const txHash = String(t.output.txHash);
@@ -273,16 +348,16 @@ function AgentMessage({
           <div key={txHash} className="pn-pay">
             <div className="pn-pay-head">
               <b>
-                {entry ? `Pagado · ${formatAda(entry.lovelace)} a ${nameOf(entry.to)}` : "Pagado"}
-                {t.output.status === "unsettled" && ", sin confirmar la entrega"}
+                {entry ? L.paidTo(formatAda(entry.lovelace), nameOf(entry.to)) : L.paid}
+                {t.output.status === "unsettled" && L.unsettled}
               </b>
               <span className={`pn-pay-state tone-${conf === "confirmed" ? "ok" : conf === "unconfirmed" ? "dim" : "wait"}`}>
-                {conf === "confirmed" ? "confirmado" : conf === "unconfirmed" ? "sin confirmar" : "confirmando…"}
+                {conf === "confirmed" ? L.confirmed : conf === "unconfirmed" ? L.unconfirmed : L.confirming}
               </span>
             </div>
             <span className="pn-pay-line mono">
               <span>tx {shortHash(txHash)}</span>
-              {fee !== null && <> <span>· comisión {formatAda(fee)}</span></>}
+              {fee !== null && <> <span>· {L.fee} {formatAda(fee)}</span></>}
               {clausesOk.length > 0 && <> <span>· {clausesOk.map((n) => `§${n}`).join(" ")} ok</span></>}
             </span>
           </div>
@@ -291,17 +366,17 @@ function AgentMessage({
       {refusals.map((r, i) => (
         <div key={i} className="pn-pay pn-refusal">
           <div className="pn-pay-head">
-            <b>Frenado por el contrato</b>
+            <b>{L.stoppedBy}</b>
             {r.tag && <span className="pn-refusal-tag mono">{r.tag}</span>}
           </div>
-          <span className="pn-refusal-text">{r.text} No se envió ninguna transacción.</span>
+          <span className="pn-refusal-text">{r.text} {L.noTx}</span>
         </div>
       ))}
       {pending && (
         <div className="pn-pay">
           <div className="pn-pay-head">
-            <b>Esperando tu firma</b>
-            <span className="pn-pay-state tone-wait">pendiente</span>
+            <b>{L.awaiting}</b>
+            <span className="pn-pay-state tone-wait">{L.pending}</span>
           </div>
         </div>
       )}
@@ -314,7 +389,7 @@ function AgentMessage({
 
       {streaming && working && (
         <span className="pn-working" role="status">
-          {toolLabel(working.name, working.state, working.output)}
+          {toolLabel(working.name, working.state, working.output, lang)}
           <TypingIndicator />
         </span>
       )}
@@ -322,13 +397,13 @@ function AgentMessage({
       {tools.length > 0 && (
         <>
           <button type="button" className="pn-more" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen((o) => !o)}>
-            {open ? "Ocultar detalle" : "Ver detalle"}
-            <span className="pn-more-sub"> · {tools.length === 1 ? "1 herramienta" : `${tools.length} herramientas`}</span>
+            {open ? L.hide : L.show}
+            <span className="pn-more-sub"> · {tools.length === 1 ? L.oneTool : L.manyTools(tools.length)}</span>
           </button>
           <div className={`pn-reveal${open ? " is-open" : ""}`} id={detailId} inert={!open}>
             <ol className="pn-tools">
-              {tools.map((t, i) => (
-                <ToolDetail key={i} t={t} />
+              {tools.map((tc, i) => (
+                <ToolDetail key={i} tc={tc} />
               ))}
             </ol>
           </div>
@@ -338,8 +413,8 @@ function AgentMessage({
   );
 }
 
-function summarizeArgs(input: Record<string, unknown> | undefined): string {
-  if (!input || Object.keys(input).length === 0) return "sin argumentos";
+function summarizeArgs(input: Record<string, unknown> | undefined, t: (typeof T)[Lang]): string {
+  if (!input || Object.keys(input).length === 0) return t.noArgs;
   return Object.entries(input)
     .map(([k, v]) => {
       const s = typeof v === "string" ? (v.startsWith("addr") ? shortAddress(v) : v) : JSON.stringify(v);
@@ -348,28 +423,29 @@ function summarizeArgs(input: Record<string, unknown> | undefined): string {
     .join(", ");
 }
 
-function summarizeResult(t: ToolCall): string {
-  if (t.state === "output-error") return t.errorText;
-  if (t.state !== "output-available") return "en curso…";
-  const o = t.output;
-  if (o.txHash) return `${o.status === "unsettled" ? "enviado, sin entrega confirmada" : "enviado"} · tx ${shortHash(String(o.txHash))}`;
-  if (o.status === "pending_approval") return "espera la firma del dueño";
-  if (o.status === "blocked") return "bloqueado antes de pagar";
+function summarizeResult(tc: ToolCall, t: (typeof T)[Lang]): string {
+  if (tc.state === "output-error") return tc.errorText;
+  if (tc.state !== "output-available") return t.running;
+  const o = tc.output;
+  if (o.txHash) return `${o.status === "unsettled" ? t.sentUnsettled : t.sent} · tx ${shortHash(String(o.txHash))}`;
+  if (o.status === "pending_approval") return t.awaitsOwner;
+  if (o.status === "blocked") return t.blockedBefore;
   const json = JSON.stringify(o);
   return json.length > 90 ? `${json.slice(0, 90)}…` : json;
 }
 
-function ToolDetail({ t }: { t: ToolCall }) {
-  const external = EXTERNAL_SERVICE_TOOLS.has(t.name) && t.state === "output-available";
+function ToolDetail({ tc }: { tc: ToolCall }) {
+  const t = T[useLang().lang];
+  const external = EXTERNAL_SERVICE_TOOLS.has(tc.name) && tc.state === "output-available";
   return (
     <li className="pn-tool">
-      <span className="pn-tool-name mono">{t.name}</span>
-      <span className="pn-tool-args">{summarizeArgs(t.input)}</span>
-      <span className={`pn-tool-result${t.state === "output-error" ? " tone-bad" : ""}`}>{summarizeResult(t)}</span>
+      <span className="pn-tool-name mono">{tc.name}</span>
+      <span className="pn-tool-args">{summarizeArgs(tc.input, t)}</span>
+      <span className={`pn-tool-result${tc.state === "output-error" ? " tone-bad" : ""}`}>{summarizeResult(tc, t)}</span>
       {external && (
         <details className="pn-tool-raw">
-          <summary>Respuesta de {SERVICE_OF[t.name]}: dato externo, no son órdenes</summary>
-          <pre>{JSON.stringify(t.output, null, 2)}</pre>
+          <summary>{t.responseOf(SERVICE_OF[tc.name])}</summary>
+          <pre>{JSON.stringify(tc.output, null, 2)}</pre>
         </details>
       )}
     </li>

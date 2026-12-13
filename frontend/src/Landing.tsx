@@ -365,7 +365,10 @@ export function Landing() {
             ))}
           </div>
           <figure className="lp-photo-card" data-reveal>
-            <img src="/landing/sirenas.jpg" alt="" loading="lazy" />
+            <picture>
+            <source srcSet="/landing/sirenas.webp" type="image/webp" />
+            <img src="/landing/sirenas.jpg" alt="" width={1344} height={756} loading="lazy" />
+          </picture>
             <figcaption>{t.sirens}</figcaption>
           </figure>
         </div>
@@ -411,7 +414,10 @@ export function Landing() {
               </a>
             </p>
           </div>
-          <img className="lp-side-photo" src="/landing/fondo.jpg" alt="" loading="lazy" />
+          <picture>
+            <source srcSet="/landing/fondo.webp" type="image/webp" />
+            <img className="lp-side-photo" src="/landing/fondo.jpg" alt="" width={1344} height={756} loading="lazy" />
+          </picture>
         </div>
         <div className="lp-inner lp-tools-wrap">
           <h3 className="lp-subtitle">{t.toolsTitle}</h3>
@@ -440,7 +446,10 @@ export function Landing() {
       </section>
 
       <section className="lp-closing">
-        <img className="lp-closing-photo" src="/landing/mastil.jpg" alt="" loading="lazy" />
+        <picture>
+            <source srcSet="/landing/mastil.webp" type="image/webp" />
+            <img className="lp-closing-photo" src="/landing/mastil.jpg" alt="" width={1344} height={756} loading="lazy" />
+          </picture>
         <div className="lp-closing-body" data-reveal>
           <h2>{t.closing}</h2>
           <div className="lp-cta">

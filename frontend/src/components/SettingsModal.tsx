@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLang, type Lang } from "../lib/lang";
 import { sameRules } from "../lib/sameRules";
 import type { BrowserWallet } from "@meshsdk/core";
 import {
@@ -98,8 +99,8 @@ function toLocalInput(ms: number): string {
   return d.toISOString().slice(0, 16);
 }
 
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString("es-AR", {
+function formatDate(ms: number, lang: Lang): string {
+  return new Date(ms).toLocaleString(T[lang].locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -111,8 +112,246 @@ function formatDate(ms: number): string {
 
 const toAda = (lovelace: bigint) => Number(lovelace / 1_000_000n);
 
-const LAST_MERCHANT =
-  "Tiene que quedar al menos un comercio. Para frenar todos los pagos, congelá la wallet.";
+const T = {
+  es: {
+    locale: "es-AR",
+    lastMerchant: "Tiene que quedar al menos un comercio. Para frenar todos los pagos, congelá la wallet.",
+    tabs: { clausulas: "Cláusulas", topes: "Topes", comercios: "Comercios", tiempo: "Horario y llave", wallet: "Wallet" },
+    rulesReadFail: "No se pudieron leer las reglas activas.",
+    unsigned: (n: number) => `Tenés ${n} cambio${n === 1 ? "" : "s"} sin firmar. ¿Salir igual?`,
+    docTitle: "Ajustes · Ulysses",
+    headingPage: "Ajustes",
+    headingModal: "Ajustes del contrato",
+    sub: "Cada cambio se firma con tu Lace y queda en la cadena.",
+    backPanel: "Volver al panel",
+    close: "Cerrar",
+    ariaModal: "Ajustes del contrato",
+    readingChain: "Leyendo la wallet de la cadena…",
+    noCapWord: "sin tope",
+    badDate: "§12 La fecha de vencimiento no es válida.",
+    tooSoon: "§12 El vencimiento tiene que ser al menos 10 minutos en el futuro. Para frenar al agente ya, congelá la wallet.",
+    approvalVsCap: (c: number) => `§5 tiene que ser menor que el tope por período (${c} tADA): bajalo o quitalo en Topes.`,
+    payCapVsCap: (c: number) => `§8 no puede pasar el tope por período (${c} tADA): bajalo o quitalo en Topes.`,
+    approvalVsPay: (c: number) => `§5 tiene que ser menor que el tope por pago (${c} tADA): si no, ningún pago llega a pedir tu firma.`,
+    merchantVsCap: (c: number) => `§9 Ningún comercio puede tener un tope mayor al del período (${c} tADA).`,
+    rulesChanged:
+      "Las reglas cambiaron mientras editabas (desde otra pestaña o dispositivo). Revisá tus cambios sobre las reglas de ahora y volvé a firmar.",
+    chCap: (from: string, to: number) => `§1 Tope: de ${from} a ${to} tADA por período`,
+    chApprovalOff: "§5 Quitar la aprobación de pagos grandes",
+    chApprovalOn: (n: number) => `§5 Aprobación: pagos de más de ${n} tADA esperan tu firma`,
+    chPayCapOff: "§8 Quitar el tope por pago",
+    chPayCapOn: (n: number) => `§8 Ningún pago de más de ${n} tADA`,
+    chMerchCapOn: (name: string, v: string) => `§9 ${name}: hasta ${v} tADA por período`,
+    chMerchCapOff: (name: string) => `§9 ${name}: sin tope propio`,
+    chHoursMany: (n: number, list: string) => `§10 Se quitan las ${n} franjas actuales (${list})`,
+    chExpiryMany: (n: number) => `§12 Se quitan los ${n} vencimientos actuales`,
+    chHoursOn: (w: string) => `§10 Pagos solo de ${w} (hora argentina)`,
+    chHoursOff: "§10 Quitar el horario permitido",
+    chCountOn: (n: number) => `§11 Hasta ${n} pagos por período`,
+    chCountOff: "§11 Quitar el límite de pagos por período",
+    chExpiryOn: (d: string) => `§12 La llave del agente vence el ${d}`,
+    chExpiryOff: "§12 Quitar el vencimiento de la llave",
+    chRemove: (name: string) => `§2 Quitar ${name}`,
+    chAdd: (name: string, addr: string) => `§2 Agregar ${name} (${addr})`,
+    chAddCap: (c: string) => `, con tope propio de ${c} tADA por período`,
+    sectionsAria: "Secciones del contrato",
+    h1: "§1 Tope por período (una hora)",
+    h1Help: "Lo máximo que el agente puede gastar por período. El techo de fábrica no se puede pasar.",
+    capLockedNote: (spent: number, at: string) =>
+      `El tope se puede cambiar cuando el agente no gastó nada en el período, para que un tope nuevo no reinicie la cuenta. En este ya gastó ${spent} tADA: se habilita a las ${at}. Si necesitás frenarlo ya, congelá la wallet.`,
+    tagCurrent: "actual",
+    tagLoosen: "afloja",
+    tagTighten: "endurece",
+    h8: "§8 Tope por pago",
+    h8Help: "Ningún pago solo puede mover más que esto, aunque quede tope en el período.",
+    h8Title: (c: number) => `No puede pasar el tope por período (${c} tADA)`,
+    none: "Sin",
+    noCap: "sin tope",
+    h5: "§5 Pagos grandes con tu firma",
+    h5Help: "Un pago de más de este monto espera que lo apruebes con Lace.",
+    h5Title: (c: number) => `Tiene que ser menor que el tope por período (${c} tADA)`,
+    noApproval: "sin aprobación",
+    merchantsAria: "Comercios",
+    subList: "Lista",
+    subCaps: "Tope por comercio",
+    h2: "§2 Comercios permitidos",
+    merchantDefault: "Comercio",
+    copyMerchant: "Copiar la dirección del comercio",
+    keep: "Dejar",
+    remove: "Quitar",
+    newMerchant: "Comercio nuevo",
+    capOf: (c: string) => `tope ${c} tADA`,
+    capGeneral: "tope general",
+    undo: "Deshacer",
+    phAddr: "Dirección addr_test1…",
+    ariaAddr: "Dirección del comercio",
+    phName: "Nombre",
+    ariaName: "Nombre del comercio",
+    phCap: (c: number) => `Tope ${c}`,
+    ariaCap: "Tope propio por período, en tADA",
+    titleCap: "Lo máximo que este comercio puede cobrar por período. Vacío: el tope general.",
+    add: "Agregar",
+    capInvalid: (c: number) => `El tope propio tiene que ser un número entero entre 1 y ${c} tADA (el tope por período). Vacío: rige el general.`,
+    capAtPeriod: (v: string, c: number) => `${v} tADA no es menor que el tope por período (${c}): el comercio queda con el tope general, sin tope propio.`,
+    capOptional: (c: number) => `Tope propio: opcional, entre 1 y ${c} tADA. Solo cuenta si es menor que el tope por período.`,
+    capIgnored: (names: string, c: number) => `${names}: el tope que escribiste no es menor que el tope por período (${c} tADA), así que queda con el tope general.`,
+    h9: "§9 Tope por comercio",
+    h9Pending: "Los comercios que estás agregando aparecen acá después de firmar; hasta entonces les rige el tope general.",
+    h9Help: (c: number) => `Lo máximo que cada comercio puede cobrar por período, en tADA enteros (hasta ${c}, el tope por período). Vacío: sin tope propio, solo el general.`,
+    h9Invalid: (c: number) => `Cada tope tiene que ser un número entero entre 1 y ${c} (el tope por período).`,
+    h10: "§10 Horario permitido",
+    h10Help: "El agente solo paga dentro de esta franja, todos los días (hora argentina). Un pago grande que apruebes también tiene que entrar en el horario.",
+    hoursTitle: (a: number, b: number) => `${a} a ${b} h UTC`,
+    noHours: "sin horario",
+    tagAR: "hora AR",
+    outsideWindow: "Ahora está fuera de esa franja: el agente no va a poder pagar hasta que abra.",
+    h11: "§11 Pagos por período",
+    h11Help: "Como mucho esta cantidad de pagos por período, aunque quede tope. Cambiar el número empieza la cuenta de nuevo.",
+    h11Count: (n: number) => ` En este período lleva ${n}.`,
+    noLimit: "sin límite",
+    payments: "pagos",
+    h12: "§12 Vencimiento de la llave del agente",
+    h12Help: "Desde esta fecha el agente ya no puede pagar. Para renovarlo, poné una fecha nueva y firmá. Vacío: la llave no vence.",
+    expired: (d: string) => `La llave venció el ${d}: el agente no puede pagar hasta que la renueves.`,
+    ariaExpiry: "Fecha de vencimiento de la llave del agente",
+    noExpiry: "Sin vencimiento",
+    hClose: "Cerrar la wallet",
+    hCloseHelp: "Manda todo el saldo a la dirección de recuperación que se fijó al crear la wallet. No se puede deshacer.",
+    closeNeedsLace: "Conectá Lace como dueño para poder cerrarla.",
+    unsignedFoot: (n: number) => `${n} cambio${n === 1 ? "" : "s"} sin firmar`,
+    noChanges: "Sin cambios",
+    review: "Revisar y firmar",
+    sentTitle: "Enviado, esperando la red",
+    sentNote: (tx: string) =>
+      `El cambio ya está firmado y enviado (tx ${tx}…), pero la red todavía no lo confirmó. Puede tardar unos minutos: no hace falta firmarlo de nuevo. Cuando se confirme, lo vas a ver en la pestaña Contrato del panel.`,
+    backContract: "Volver al contrato",
+    reviewTitle: "Revisá antes de firmar",
+    needLace: "Conectá Lace como dueño para poder firmar este cambio.",
+    laceWindow: "Lace abrió una ventana para firmar. Si no la ves, tocá el ícono de Lace en la barra del navegador.",
+    back: "Volver",
+    phases: { build: "Armando el cambio…", sign: "Firmá en Lace…", submit: "Enviando…", confirm: "Esperando la red…" },
+    signLace: "Firmar con Lace",
+  },
+  en: {
+    locale: "en-US",
+    lastMerchant: "At least one merchant has to stay. To stop all payments, freeze the wallet.",
+    tabs: { clausulas: "Clauses", topes: "Caps", comercios: "Merchants", tiempo: "Hours and key", wallet: "Wallet" },
+    rulesReadFail: "Could not read the active rules.",
+    unsigned: (n: number) => `You have ${n} unsigned change${n === 1 ? "" : "s"}. Leave anyway?`,
+    docTitle: "Settings · Ulysses",
+    headingPage: "Settings",
+    headingModal: "Contract settings",
+    sub: "Every change is signed with your Lace and goes on the chain.",
+    backPanel: "Back to the panel",
+    close: "Close",
+    ariaModal: "Contract settings",
+    readingChain: "Reading the wallet from the chain…",
+    noCapWord: "no cap",
+    badDate: "§12 The expiry date is not valid.",
+    tooSoon: "§12 The expiry has to be at least 10 minutes in the future. To stop the agent now, freeze the wallet.",
+    approvalVsCap: (c: number) => `§5 has to be lower than the cap per period (${c} tADA): lower it or remove it in Caps.`,
+    payCapVsCap: (c: number) => `§8 cannot exceed the cap per period (${c} tADA): lower it or remove it in Caps.`,
+    approvalVsPay: (c: number) => `§5 has to be lower than the cap per payment (${c} tADA): otherwise no payment ever asks for your signature.`,
+    merchantVsCap: (c: number) => `§9 No merchant can have a cap above the period cap (${c} tADA).`,
+    rulesChanged:
+      "The rules changed while you were editing (from another tab or device). Check your changes against the current rules and sign again.",
+    chCap: (from: string, to: number) => `§1 Cap: from ${from} to ${to} tADA per period`,
+    chApprovalOff: "§5 Remove approval for large payments",
+    chApprovalOn: (n: number) => `§5 Approval: payments over ${n} tADA wait for your signature`,
+    chPayCapOff: "§8 Remove the cap per payment",
+    chPayCapOn: (n: number) => `§8 No payment over ${n} tADA`,
+    chMerchCapOn: (name: string, v: string) => `§9 ${name}: up to ${v} tADA per period`,
+    chMerchCapOff: (name: string) => `§9 ${name}: no cap of its own`,
+    chHoursMany: (n: number, list: string) => `§10 The ${n} current windows are removed (${list})`,
+    chExpiryMany: (n: number) => `§12 The ${n} current expiries are removed`,
+    chHoursOn: (w: string) => `§10 Payments only ${w} (Argentina time)`,
+    chHoursOff: "§10 Remove the allowed hours",
+    chCountOn: (n: number) => `§11 Up to ${n} payments per period`,
+    chCountOff: "§11 Remove the limit on payments per period",
+    chExpiryOn: (d: string) => `§12 The agent key expires on ${d}`,
+    chExpiryOff: "§12 Remove the key expiry",
+    chRemove: (name: string) => `§2 Remove ${name}`,
+    chAdd: (name: string, addr: string) => `§2 Add ${name} (${addr})`,
+    chAddCap: (c: string) => `, with its own cap of ${c} tADA per period`,
+    sectionsAria: "Contract sections",
+    h1: "§1 Cap per period (one hour)",
+    h1Help: "The most the agent can spend per period. The factory ceiling cannot be exceeded.",
+    capLockedNote: (spent: number, at: string) =>
+      `The cap can be changed when the agent has spent nothing in the period, so a new cap does not restart the count. In this one it has already spent ${spent} tADA: it opens at ${at}. If you need to stop it now, freeze the wallet.`,
+    tagCurrent: "current",
+    tagLoosen: "looser",
+    tagTighten: "tighter",
+    h8: "§8 Cap per payment",
+    h8Help: "No single payment can move more than this, even if there is cap left in the period.",
+    h8Title: (c: number) => `Cannot exceed the cap per period (${c} tADA)`,
+    none: "None",
+    noCap: "no cap",
+    h5: "§5 Large payments with your signature",
+    h5Help: "A payment over this amount waits for you to approve it with Lace.",
+    h5Title: (c: number) => `Has to be lower than the cap per period (${c} tADA)`,
+    noApproval: "no approval",
+    merchantsAria: "Merchants",
+    subList: "List",
+    subCaps: "Cap per merchant",
+    h2: "§2 Allowed merchants",
+    merchantDefault: "Merchant",
+    copyMerchant: "Copy the merchant address",
+    keep: "Keep",
+    remove: "Remove",
+    newMerchant: "New merchant",
+    capOf: (c: string) => `cap ${c} tADA`,
+    capGeneral: "general cap",
+    undo: "Undo",
+    phAddr: "Address addr_test1…",
+    ariaAddr: "Merchant address",
+    phName: "Name",
+    ariaName: "Merchant name",
+    phCap: (c: number) => `Cap ${c}`,
+    ariaCap: "Own cap per period, in tADA",
+    titleCap: "The most this merchant can charge per period. Empty: the general cap.",
+    add: "Add",
+    capInvalid: (c: number) => `The own cap has to be a whole number between 1 and ${c} tADA (the cap per period). Empty: the general cap applies.`,
+    capAtPeriod: (v: string, c: number) => `${v} tADA is not lower than the cap per period (${c}): the merchant keeps the general cap, with no cap of its own.`,
+    capOptional: (c: number) => `Own cap: optional, between 1 and ${c} tADA. It only counts if it is lower than the cap per period.`,
+    capIgnored: (names: string, c: number) => `${names}: the cap you typed is not lower than the cap per period (${c} tADA), so it keeps the general cap.`,
+    h9: "§9 Cap per merchant",
+    h9Pending: "The merchants you are adding show up here after you sign; until then the general cap applies to them.",
+    h9Help: (c: number) => `The most each merchant can charge per period, in whole tADA (up to ${c}, the cap per period). Empty: no cap of its own, only the general one.`,
+    h9Invalid: (c: number) => `Each cap has to be a whole number between 1 and ${c} (the cap per period).`,
+    h10: "§10 Allowed hours",
+    h10Help: "The agent only pays inside this window, every day (Argentina time). A large payment you approve also has to fall inside the hours.",
+    hoursTitle: (a: number, b: number) => `${a} to ${b} h UTC`,
+    noHours: "no hours",
+    tagAR: "AR time",
+    outsideWindow: "It is outside that window right now: the agent will not be able to pay until it opens.",
+    h11: "§11 Payments per period",
+    h11Help: "At most this many payments per period, even if there is cap left. Changing the number restarts the count.",
+    h11Count: (n: number) => ` This period it is at ${n}.`,
+    noLimit: "no limit",
+    payments: "payments",
+    h12: "§12 Agent key expiry",
+    h12Help: "From this date the agent can no longer pay. To renew it, set a new date and sign. Empty: the key does not expire.",
+    expired: (d: string) => `The key expired on ${d}: the agent cannot pay until you renew it.`,
+    ariaExpiry: "Agent key expiry date",
+    noExpiry: "No expiry",
+    hClose: "Close the wallet",
+    hCloseHelp: "Sends the whole balance to the recovery address set when the wallet was created. This cannot be undone.",
+    closeNeedsLace: "Connect Lace as the owner to be able to close it.",
+    unsignedFoot: (n: number) => `${n} unsigned change${n === 1 ? "" : "s"}`,
+    noChanges: "No changes",
+    review: "Review and sign",
+    sentTitle: "Sent, waiting for the network",
+    sentNote: (tx: string) =>
+      `The change is already signed and sent (tx ${tx}…), but the network has not confirmed it yet. It can take a few minutes: there is no need to sign it again. Once it confirms, you will see it in the Contract tab of the panel.`,
+    backContract: "Back to the contract",
+    reviewTitle: "Review before signing",
+    needLace: "Connect Lace as the owner to be able to sign this change.",
+    laceWindow: "Lace opened a window to sign. If you do not see it, click the Lace icon in the browser bar.",
+    back: "Back",
+    phases: { build: "Building the change…", sign: "Sign in Lace…", submit: "Sending…", confirm: "Waiting for the network…" },
+    signLace: "Sign with Lace",
+  },
+} as const;
 
 type SettingsTab =
   "clausulas" | "topes" | "comercios" | "porComercio" | "tiempo" | "wallet";
@@ -127,12 +366,12 @@ const TAB_OF: Record<EditSection, SettingsTab> = {
   payCount: "tiempo",
   expiry: "tiempo",
 };
-const TABS: { id: SettingsTab; label: string }[] = [
-  { id: "clausulas", label: "Cláusulas" },
-  { id: "topes", label: "Topes" },
-  { id: "comercios", label: "Comercios" },
-  { id: "tiempo", label: "Horario y llave" },
-  { id: "wallet", label: "Wallet" },
+const TABS: { id: Exclude<SettingsTab, "porComercio"> }[] = [
+  { id: "clausulas" },
+  { id: "topes" },
+  { id: "comercios" },
+  { id: "tiempo" },
+  { id: "wallet" },
 ];
 
 export function SettingsModal({
@@ -167,6 +406,8 @@ export function SettingsModal({
   /** The wallet could not be read: said here, with the way back still on screen. */
   walletError?: string | null;
 }) {
+  const { lang } = useLang();
+  const t = T[lang];
   const [currentRules, setCurrentRules] = useState<Rule[] | null>(null);
   const [pendingCapAda, setPendingCapAda] = useState<number | null>(null);
   // undefined = unchanged; null = drop the clause; a number = new threshold.
@@ -239,10 +480,11 @@ export function SettingsModal({
       .catch((err) =>
         setLoadError(
           userMessage(err, {
-            fallback: "No se pudieron leer las reglas activas.",
+            fallback: t.rulesReadFail,
           }),
         ),
       );
+
   }, [ulyssesCtx]);
 
   useEffect(() => setTabRaw(shotTab ?? TAB_OF[focus]), [focus, shotTab]);
@@ -258,9 +500,7 @@ export function SettingsModal({
     const n = pendingCount.current;
     if (
       n > 0 &&
-      !window.confirm(
-        `Tenés ${n} cambio${n === 1 ? "" : "s"} sin firmar. ¿Salir igual?`,
-      )
+      !window.confirm(t.unsigned(n))
     )
       return;
     setPendingCount(0);
@@ -295,26 +535,26 @@ export function SettingsModal({
     if (!asPage) return;
     headingRef.current?.focus();
     const previous = document.title;
-    document.title = "Ajustes · Ulysses";
+    document.title = t.docTitle;
     return () => {
       document.title = previous;
     };
-  }, [asPage]);
+  }, [asPage, t.docTitle]);
 
   const header = (
     <header className="modal-header">
       <div>
         <h2 ref={headingRef} tabIndex={-1}>
-          {asPage ? "Ajustes" : "Ajustes del contrato"}
+          {asPage ? t.headingPage : t.headingModal}
         </h2>
         {!asPage && (
           <span className="modal-sub">
-            Cada cambio se firma con tu Lace y queda en la cadena.
+            {t.sub}
           </span>
         )}
       </div>
       <button className="btn btn-small" onClick={requestClose} disabled={signing}>
-        {asPage ? "Volver al panel" : "Cerrar"}
+        {asPage ? t.backPanel : t.close}
       </button>
     </header>
   );
@@ -329,7 +569,7 @@ export function SettingsModal({
         className={`modal settings-modal glass in${asPage ? " settings-as-page" : ""}`}
         role={asPage ? "region" : "dialog"}
         aria-modal={asPage ? undefined : true}
-        aria-label="Ajustes del contrato"
+        aria-label={t.ariaModal}
       >
         {header}
         {body}
@@ -349,7 +589,7 @@ export function SettingsModal({
         ) : (
           <div className="modal-body" aria-busy="true">
             <p className="setting-help" role="status">
-              Leyendo la wallet de la cadena…
+              {t.readingChain}
             </p>
             <div className="skeleton-row" />
             <div className="skeleton-row" />
@@ -383,7 +623,7 @@ export function SettingsModal({
   // the period renews.
   const capLocked = !!wallet.cap && wallet.cap.spentThisPeriod > 0n;
   const capOpensAt = wallet.cap
-    ? new Date(wallet.cap.periodEnd).toLocaleTimeString("es-AR", {
+    ? new Date(wallet.cap.periodEnd).toLocaleTimeString(t.locale, {
         hour: "2-digit",
         minute: "2-digit",
         hourCycle: "h23",
@@ -427,37 +667,27 @@ export function SettingsModal({
   const expiryChanged = expiryDraft !== null && draftExpiry !== currentExpiry;
   const conflicts: string[] = [];
   if (expiryChanged && draftExpiry !== null && Number.isNaN(draftExpiry))
-    conflicts.push("§12 La fecha de vencimiento no es válida.");
+    conflicts.push(t.badDate);
   else if (
     expiryChanged &&
     draftExpiry !== null &&
     draftExpiry <= now + 600_000
   )
-    conflicts.push(
-      "§12 El vencimiento tiene que ser al menos 10 minutos en el futuro. Para frenar al agente ya, congelá la wallet.",
-    );
+    conflicts.push(t.tooSoon);
   if (effApproval !== null && effApproval >= effCap)
-    conflicts.push(
-      `§5 tiene que ser menor que el tope por período (${effCap} tADA): bajalo o quitalo en Topes.`,
-    );
+    conflicts.push(t.approvalVsCap(effCap));
   if (effPaymentCap !== null && effPaymentCap > effCap)
-    conflicts.push(
-      `§8 no puede pasar el tope por período (${effCap} tADA): bajalo o quitalo en Topes.`,
-    );
+    conflicts.push(t.payCapVsCap(effCap));
   if (
     effApproval !== null &&
     effPaymentCap !== null &&
     effApproval >= effPaymentCap
   )
-    conflicts.push(
-      `§5 tiene que ser menor que el tope por pago (${effPaymentCap} tADA): si no, ningún pago llega a pedir tu firma.`,
-    );
+    conflicts.push(t.approvalVsPay(effPaymentCap));
   if (
     Object.values(merchantCapsDraft).some((v) => v !== "" && Number(v) > effCap)
   )
-    conflicts.push(
-      `§9 Ningún comercio puede tener un tope mayor al del período (${effCap} tADA).`,
-    );
+    conflicts.push(t.merchantVsCap(effCap));
   const hoursChanged =
     pendingHours !== undefined && !sameWindow(pendingHours, currentHours);
   const payCountChanged =
@@ -596,7 +826,7 @@ export function SettingsModal({
         (m) => m !== address && !removedMerchants.includes(m),
       ).length + pendingMerchants.length;
     if (removing && left === 0) {
-      setAddrError(LAST_MERCHANT);
+      setAddrError(t.lastMerchant);
       return;
     }
     setAddrError(null);
@@ -610,7 +840,7 @@ export function SettingsModal({
   async function confirmAndSign() {
     if (!laceWallet || !ownerKeyHash || !currentRules) return;
     setSigning(true);
-    setOwnerOp("cambiando las reglas de");
+    setOwnerOp({ es: "cambiando las reglas de", en: "changing the rules of" });
     setSignError(null);
     try {
       // Ajustes may have been open a while: re-read the rules on chain right
@@ -622,9 +852,7 @@ export function SettingsModal({
         setCurrentRules(fresh);
         onWalletChange(await readWallet(ulyssesCtx, fresh));
         setReviewing(false);
-        throw new UserFacingError(
-          "Las reglas cambiaron mientras editabas (desde otra pestaña o dispositivo). Revisá tus cambios sobre las reglas de ahora y volvé a firmar.",
-        );
+        throw new UserFacingError(t.rulesChanged);
       }
       const removed = (m: string) => removedMerchants.includes(m);
       let to = currentRules;
@@ -664,7 +892,7 @@ export function SettingsModal({
       if (expiryChanged) to = withExpiry(to, draftExpiry);
       for (const m of removedMerchants) to = withoutMerchant(to, m);
       for (const m of pendingMerchants) to = withAddedMerchant(to, m.address);
-      if (!hasMerchantList(to)) throw new UserFacingError(LAST_MERCHANT);
+      if (!hasMerchantList(to)) throw new UserFacingError(t.lastMerchant);
 
       // Retries once with a re-registration if a rule credential was registered beforehand.
       let txHash = "";
@@ -719,64 +947,62 @@ export function SettingsModal({
 
   const changes: string[] = [];
   if (pendingCapAda !== null)
-    changes.push(
-      `§1 Tope: de ${currentCapAda ?? "sin tope"} a ${pendingCapAda} tADA por período`,
-    );
+    changes.push(t.chCap(String(currentCapAda ?? t.noCapWord), pendingCapAda));
   if (pendingApproval !== undefined)
     changes.push(
       pendingApproval === null
-        ? "§5 Quitar la aprobación de pagos grandes"
-        : `§5 Aprobación: pagos de más de ${pendingApproval} tADA esperan tu firma`,
+        ? t.chApprovalOff
+        : t.chApprovalOn(pendingApproval),
     );
   if (pendingPaymentCap !== undefined)
     changes.push(
       pendingPaymentCap === null
-        ? "§8 Quitar el tope por pago"
-        : `§8 Ningún pago de más de ${pendingPaymentCap} tADA`,
+        ? t.chPayCapOff
+        : t.chPayCapOn(pendingPaymentCap),
     );
   if (merchantCapsChanged && pendingMerchantCaps)
     for (const m of wallet.merchants)
       if ((pendingMerchantCaps[m] ?? "") !== currentMerchantCaps[m])
         changes.push(
-          `§9 ${getMerchantMeta(m)?.name ?? shortAddress(m)}: ${pendingMerchantCaps[m] ? `hasta ${pendingMerchantCaps[m]} tADA por período` : "sin tope propio"}`,
+          pendingMerchantCaps[m]
+            ? t.chMerchCapOn(getMerchantMeta(m)?.name ?? shortAddress(m), pendingMerchantCaps[m]!)
+            : t.chMerchCapOff(getMerchantMeta(m)?.name ?? shortAddress(m)),
         );
   // A wallet set up from the CLI or MCP may carry several windows or expiries:
   // an edit here replaces all of them, so say so before signing.
   if (hoursChanged && wallet.hours.length > 1)
     changes.push(
-      `§10 Se quitan las ${wallet.hours.length} franjas actuales (${wallet.hours.map(hoursAr).join(", ")})`,
+      t.chHoursMany(wallet.hours.length, wallet.hours.map((h) => hoursAr(h, lang)).join(", ")),
     );
   const expiryCount = wallet.rules.filter(
     (r) => r.rule?.kind === "expiry",
   ).length;
   if (expiryChanged && expiryCount > 1)
-    changes.push(`§12 Se quitan los ${expiryCount} vencimientos actuales`);
+    changes.push(t.chExpiryMany(expiryCount));
   if (hoursChanged)
     changes.push(
       pendingHours
-        ? `§10 Pagos solo de ${hoursAr(pendingHours)} (hora argentina)`
-        : "§10 Quitar el horario permitido",
+        ? t.chHoursOn(hoursAr(pendingHours, lang))
+        : t.chHoursOff,
     );
   if (payCountChanged)
     changes.push(
       pendingPayCount !== null && pendingPayCount !== undefined
-        ? `§11 Hasta ${pendingPayCount} pagos por período`
-        : "§11 Quitar el límite de pagos por período",
+        ? t.chCountOn(pendingPayCount)
+        : t.chCountOff,
     );
   if (expiryChanged)
     changes.push(
       draftExpiry !== null && !Number.isNaN(draftExpiry)
-        ? `§12 La llave del agente vence el ${formatDate(draftExpiry)}`
-        : "§12 Quitar el vencimiento de la llave",
+        ? t.chExpiryOn(formatDate(draftExpiry, lang))
+        : t.chExpiryOff,
     );
   for (const m of removedMerchants)
-    changes.push(`§2 Quitar ${getMerchantMeta(m)?.name ?? shortAddress(m)}`);
+    changes.push(t.chRemove(getMerchantMeta(m)?.name ?? shortAddress(m)));
   for (const m of pendingMerchants)
     changes.push(
-      `§2 Agregar ${escapeForDisplay(m.name)} (${shortAddress(m.address)})` +
-        (m.cap && Number(m.cap) < effCap
-          ? `, con tope propio de ${m.cap} tADA por período`
-          : ""),
+      t.chAdd(escapeForDisplay(m.name), shortAddress(m.address)) +
+        (m.cap && Number(m.cap) < effCap ? t.chAddCap(m.cap) : ""),
     );
 
   setPendingCount(hasPending && !sentTx ? changes.length : 0);
@@ -788,18 +1014,18 @@ export function SettingsModal({
           <div
             className="settings-tabs"
             role="tablist"
-            aria-label="Secciones del contrato"
+            aria-label={t.sectionsAria}
           >
-            {TABS.filter((t) => t.id !== "tiempo" || newClausesDeployed).map(
-              (t) => (
+            {TABS.filter((x) => x.id !== "tiempo" || newClausesDeployed).map(
+              (x) => (
                 <button
-                  key={t.id}
+                  key={x.id}
                   role="tab"
-                  aria-selected={tab === t.id}
-                  className={`settings-tab${tab === t.id ? " is-on" : ""}${t.id === "wallet" ? " is-danger" : ""}`}
-                  onClick={() => setTab(t.id)}
+                  aria-selected={tab === x.id}
+                  className={`settings-tab${tab === x.id ? " is-on" : ""}${x.id === "wallet" ? " is-danger" : ""}`}
+                  onClick={() => setTab(x.id)}
                 >
-                  {t.label}
+                  {t.tabs[x.id]}
                 </button>
               ),
             )}
@@ -826,19 +1052,13 @@ export function SettingsModal({
                     id="settings-cap"
                     className={focus === "cap" ? "is-focus" : undefined}
                   >
-                    <h3>§1 Tope por período (una hora)</h3>
+                    <h3>{t.h1}</h3>
                     <p className="setting-help">
-                      Lo máximo que el agente puede gastar por período. El techo
-                      de fábrica no se puede pasar.
+                      {t.h1Help}
                     </p>
                     {capLocked && (
                       <p className="notice notice-warn small">
-                        El tope se puede cambiar cuando el agente no gastó nada
-                        en el período, para que un tope nuevo no reinicie la
-                        cuenta. En este ya gastó{" "}
-                        {toAda(wallet.cap!.spentThisPeriod)} tADA: se habilita a
-                        las {capOpensAt}. Si necesitás frenarlo ya, congelá la
-                        wallet.
+                        {t.capLockedNote(toAda(wallet.cap!.spentThisPeriod), capOpensAt)}
                       </p>
                     )}
                     <div className="choice-grid">
@@ -851,6 +1071,8 @@ export function SettingsModal({
                             : ada > currentCapAda
                               ? "afloja"
                               : "endurece";
+                        const tagText =
+                          tag === "actual" ? t.tagCurrent : tag === "afloja" ? t.tagLoosen : t.tagTighten;
                         return (
                           <button
                             key={ada}
@@ -866,7 +1088,7 @@ export function SettingsModal({
                           >
                             <span className="choice-value num">{ada}</span>
                             <span className={`choice-tag tag-${tag}`}>
-                              {tag}
+                              {tagText}
                             </span>
                           </button>
                         );
@@ -878,10 +1100,9 @@ export function SettingsModal({
                     id="settings-paymentCap"
                     className={focus === "paymentCap" ? "is-focus" : undefined}
                   >
-                    <h3>§8 Tope por pago</h3>
+                    <h3>{t.h8}</h3>
                     <p className="setting-help">
-                      Ningún pago solo puede mover más que esto, aunque quede
-                      tope en el período.
+                      {t.h8Help}
                     </p>
                     <div className="choice-grid">
                       {[
@@ -904,7 +1125,7 @@ export function SettingsModal({
                             disabled={ada !== null && !selected && ada > effCap}
                             title={
                               ada !== null && ada > effCap
-                                ? `No puede pasar el tope por período (${effCap} tADA)`
+                                ? t.h8Title(effCap)
                                 : undefined
                             }
                             onClick={() =>
@@ -914,13 +1135,13 @@ export function SettingsModal({
                             }
                           >
                             <span className="choice-value num">
-                              {ada === null ? "Sin" : ada}
+                              {ada === null ? t.none : ada}
                             </span>
                             <span className="choice-tag">
                               {ada === currentPaymentCap
-                                ? "actual"
+                                ? t.tagCurrent
                                 : ada === null
-                                  ? "sin tope"
+                                  ? t.noCap
                                   : "tADA"}
                             </span>
                           </button>
@@ -933,10 +1154,9 @@ export function SettingsModal({
                     id="settings-approval"
                     className={focus === "approval" ? "is-focus" : undefined}
                   >
-                    <h3>§5 Pagos grandes con tu firma</h3>
+                    <h3>{t.h5}</h3>
                     <p className="setting-help">
-                      Un pago de más de este monto espera que lo apruebes con
-                      Lace.
+                      {t.h5Help}
                     </p>
                     <div className="choice-grid">
                       {[
@@ -963,7 +1183,7 @@ export function SettingsModal({
                             }
                             title={
                               ada !== null && ada >= effCap
-                                ? `Tiene que ser menor que el tope por período (${effCap} tADA)`
+                                ? t.h5Title(effCap)
                                 : undefined
                             }
                             onClick={() =>
@@ -973,13 +1193,13 @@ export function SettingsModal({
                             }
                           >
                             <span className="choice-value num">
-                              {ada === null ? "Sin" : `> ${ada}`}
+                              {ada === null ? t.none : `> ${ada}`}
                             </span>
                             <span className="choice-tag">
                               {ada === currentApproval
-                                ? "actual"
+                                ? t.tagCurrent
                                 : ada === null
-                                  ? "sin aprobación"
+                                  ? t.noApproval
                                   : "tADA"}
                             </span>
                           </button>
@@ -993,7 +1213,7 @@ export function SettingsModal({
                 <div
                   className={`merchant-sub is-${merchantSub}`}
                   role="tablist"
-                  aria-label="Comercios"
+                  aria-label={t.merchantsAria}
                 >
                   <span className="merchant-sub-thumb" aria-hidden="true" />
                   <button
@@ -1002,7 +1222,7 @@ export function SettingsModal({
                     className={merchantSub === "lista" ? "is-on" : ""}
                     onClick={() => setMerchantSub("lista")}
                   >
-                    Lista
+                    {t.subList}
                   </button>
                   <button
                     role="tab"
@@ -1010,7 +1230,7 @@ export function SettingsModal({
                     className={merchantSub === "topes" ? "is-on" : ""}
                     onClick={() => setMerchantSub("topes")}
                   >
-                    Tope por comercio
+                    {t.subCaps}
                   </button>
                 </div>
               )}
@@ -1019,7 +1239,7 @@ export function SettingsModal({
                   id="settings-merchants"
                   className={focus === "merchants" ? "is-focus" : undefined}
                 >
-                  <h3>§2 Comercios permitidos</h3>
+                  <h3>{t.h2}</h3>
                   <ul className="merchant-list">
                     {wallet.merchants.map((m) => {
                       const removing = removedMerchants.includes(m);
@@ -1029,17 +1249,17 @@ export function SettingsModal({
                           className={`merchant-item${removing ? " is-removing" : ""}`}
                         >
                           <span className="merchant-name">
-                            {getMerchantMeta(m)?.name ?? "Comercio"}
+                            {getMerchantMeta(m)?.name ?? t.merchantDefault}
                           </span>
                           <span className="merchant-addr" title={m}>
                             {shortAddress(m)}
-                            <CopyButton value={m} label="Copiar la dirección del comercio" />
+                            <CopyButton value={m} label={t.copyMerchant} />
                           </span>
                           <button
                             className="btn-ghost"
                             onClick={() => toggleRemove(m)}
                           >
-                            {removing ? "Dejar" : "Quitar"}
+                            {removing ? t.keep : t.remove}
                           </button>
                         </li>
                       );
@@ -1050,15 +1270,15 @@ export function SettingsModal({
                         className="merchant-item merchant-pending"
                       >
                         <span className="merchant-name">
-                          {escapeForDisplay(m.name) || "Comercio nuevo"}
+                          {escapeForDisplay(m.name) || t.newMerchant}
                         </span>
                         <span className="merchant-addr" title={m.address}>
                           {shortAddress(m.address)}
-                          <CopyButton value={m.address} label="Copiar la dirección del comercio" />
+                          <CopyButton value={m.address} label={t.copyMerchant} />
                           {" · "}
                           {m.cap && Number(m.cap) < effCap
-                            ? `tope ${m.cap} tADA`
-                            : "tope general"}
+                            ? t.capOf(m.cap)
+                            : t.capGeneral}
                         </span>
                         <button
                           className="btn-ghost"
@@ -1068,7 +1288,7 @@ export function SettingsModal({
                             )
                           }
                         >
-                          Deshacer
+                          {t.undo}
                         </button>
                       </li>
                     ))}
@@ -1076,15 +1296,15 @@ export function SettingsModal({
                   <div className="add-merchant-form">
                     <input
                       type="text"
-                      placeholder="Dirección addr_test1…"
-                      aria-label="Dirección del comercio"
+                      placeholder={t.phAddr}
+                      aria-label={t.ariaAddr}
                       value={addrDraft}
                       onChange={(e) => setAddrDraft(e.target.value)}
                     />
                     <input
                       type="text"
-                      placeholder="Nombre"
-                      aria-label="Nombre del comercio"
+                      placeholder={t.phName}
+                      aria-label={t.ariaName}
                       value={nameDraft}
                       onChange={(e) => setNameDraft(e.target.value)}
                     />
@@ -1094,10 +1314,10 @@ export function SettingsModal({
                       min={1}
                       max={effCap}
                       step={1}
-                      placeholder={`Tope ${effCap}`}
-                      aria-label="Tope propio por período, en tADA"
+                      placeholder={t.phCap(effCap)}
+                      aria-label={t.ariaCap}
                       aria-describedby="new-merchant-cap-help"
-                      title="Lo máximo que este comercio puede cobrar por período. Vacío: el tope general."
+                      title={t.titleCap}
                       value={capDraft}
                       onChange={(e) => setCapDraft(e.target.value)}
                       className="add-merchant-cap"
@@ -1107,7 +1327,7 @@ export function SettingsModal({
                       onClick={addMerchant}
                       disabled={!addrDraft.trim() || newCapInvalid}
                     >
-                      Agregar
+                      {t.add}
                     </button>
                   </div>
                   <p
@@ -1119,21 +1339,22 @@ export function SettingsModal({
                     }
                   >
                     {newCapInvalid
-                      ? `El tope propio tiene que ser un número entero entre 1 y ${effCap} tADA (el tope por período). Vacío: rige el general.`
+                      ? t.capInvalid(effCap)
                       : newCapAtPeriod
-                        ? `${capDraft.trim()} tADA no es menor que el tope por período (${effCap}): el comercio queda con el tope general, sin tope propio.`
-                        : `Tope propio: opcional, entre 1 y ${effCap} tADA. Solo cuenta si es menor que el tope por período.`}
+                        ? t.capAtPeriod(capDraft.trim(), effCap)
+                        : t.capOptional(effCap)}
                   </p>
                   {pendingMerchants.some(
                     (m) => m.cap && Number(m.cap) >= effCap,
                   ) && (
                     <p className="setting-help">
-                      {pendingMerchants
-                        .filter((m) => m.cap && Number(m.cap) >= effCap)
-                        .map((m) => escapeForDisplay(m.name) || "Comercio nuevo")
-                        .join(", ")}
-                      : el tope que escribiste no es menor que el tope por
-                      período ({effCap} tADA), así que queda con el tope general.
+                      {t.capIgnored(
+                        pendingMerchants
+                          .filter((m) => m.cap && Number(m.cap) >= effCap)
+                          .map((m) => escapeForDisplay(m.name) || t.newMerchant)
+                          .join(", "),
+                        effCap,
+                      )}
                     </p>
                   )}
                   {addrError && (
@@ -1146,17 +1367,14 @@ export function SettingsModal({
                   id="settings-merchantCaps"
                   className={focus === "merchantCaps" ? "is-focus" : undefined}
                 >
-                  <h3>§9 Tope por comercio</h3>
+                  <h3>{t.h9}</h3>
                   {pendingMerchants.length > 0 && (
                     <p className="setting-help">
-                      Los comercios que estás agregando aparecen acá después de
-                      firmar; hasta entonces les rige el tope general.
+                      {t.h9Pending}
                     </p>
                   )}
                   <p className="setting-help">
-                    Lo máximo que cada comercio puede cobrar por período, en
-                    tADA enteros (hasta {effCap}, el tope por período). Vacío:
-                    sin tope propio, solo el general.
+                    {t.h9Help(effCap)}
                   </p>
                   <ul className="merchant-list">
                     {wallet.merchants.map((m) => (
@@ -1172,7 +1390,7 @@ export function SettingsModal({
                           min={1}
                           max={effCap}
                           step={1}
-                          placeholder="sin tope"
+                          placeholder={t.noCap}
                           value={merchantCapsDraft[m] ?? ""}
                           onChange={(e) =>
                             setPendingMerchantCaps({
@@ -1187,8 +1405,7 @@ export function SettingsModal({
                   </ul>
                   {merchantCapsInvalid && (
                     <p className="notice notice-error small">
-                      Cada tope tiene que ser un número entero entre 1 y{" "}
-                      {effCap} (el tope por período).
+                      {t.h9Invalid(effCap)}
                     </p>
                   )}
                 </section>
@@ -1199,11 +1416,9 @@ export function SettingsModal({
                     id="settings-hours"
                     className={focus === "hours" ? "is-focus" : undefined}
                   >
-                    <h3>§10 Horario permitido</h3>
+                    <h3>{t.h10}</h3>
                     <p className="setting-help">
-                      El agente solo paga dentro de esta franja, todos los días
-                      (hora argentina). Un pago grande que apruebes también
-                      tiene que entrar en el horario.
+                      {t.h10Help}
                     </p>
                     <div className="choice-grid">
                       {[
@@ -1221,7 +1436,7 @@ export function SettingsModal({
                             className={`choice${selected ? " is-selected" : ""}`}
                             title={
                               w
-                                ? `${w.fromHour} a ${w.toHour} h UTC`
+                                ? t.hoursTitle(w.fromHour, w.toHour)
                                 : undefined
                             }
                             onClick={() =>
@@ -1231,14 +1446,14 @@ export function SettingsModal({
                             }
                           >
                             <span className="choice-value num">
-                              {w ? hoursAr(w) : "Sin"}
+                              {w ? hoursAr(w, lang) : t.none}
                             </span>
                             <span className="choice-tag">
                               {sameWindow(w, currentHours)
-                                ? "actual"
+                                ? t.tagCurrent
                                 : w === null
-                                  ? "sin horario"
-                                  : "hora AR"}
+                                  ? t.noHours
+                                  : t.tagAR}
                             </span>
                           </button>
                         );
@@ -1248,8 +1463,7 @@ export function SettingsModal({
                       effHours &&
                       !insideWindow(effHours, now) && (
                         <p className="notice notice-warn small">
-                          Ahora está fuera de esa franja: el agente no va a
-                          poder pagar hasta que abra.
+                          {t.outsideWindow}
                         </p>
                       )}
                   </section>
@@ -1258,12 +1472,11 @@ export function SettingsModal({
                     id="settings-payCount"
                     className={focus === "payCount" ? "is-focus" : undefined}
                   >
-                    <h3>§11 Pagos por período</h3>
+                    <h3>{t.h11}</h3>
                     <p className="setting-help">
-                      Como mucho esta cantidad de pagos por período, aunque
-                      quede tope. Cambiar el número empieza la cuenta de nuevo.
+                      {t.h11Help}
                       {wallet.payCount
-                        ? ` En este período lleva ${wallet.payCount.countThisPeriod}.`
+                        ? t.h11Count(wallet.payCount.countThisPeriod)
                         : ""}
                     </p>
                     <div className="choice-grid">
@@ -1287,14 +1500,14 @@ export function SettingsModal({
                             }
                           >
                             <span className="choice-value num">
-                              {n === null ? "Sin" : n}
+                              {n === null ? t.none : n}
                             </span>
                             <span className="choice-tag">
                               {n === currentPayCount
-                                ? "actual"
+                                ? t.tagCurrent
                                 : n === null
-                                  ? "sin límite"
-                                  : "pagos"}
+                                  ? t.noLimit
+                                  : t.payments}
                             </span>
                           </button>
                         );
@@ -1306,22 +1519,19 @@ export function SettingsModal({
                     id="settings-expiry"
                     className={focus === "expiry" ? "is-focus" : undefined}
                   >
-                    <h3>§12 Vencimiento de la llave del agente</h3>
+                    <h3>{t.h12}</h3>
                     <p className="setting-help">
-                      Desde esta fecha el agente ya no puede pagar. Para
-                      renovarlo, poné una fecha nueva y firmá. Vacío: la llave
-                      no vence.
+                      {t.h12Help}
                     </p>
                     {currentExpiry !== null && currentExpiry <= now && (
                       <p className="notice notice-warn small">
-                        La llave venció el {formatDate(currentExpiry)}: el
-                        agente no puede pagar hasta que la renueves.
+                        {t.expired(formatDate(currentExpiry, lang))}
                       </p>
                     )}
                     <div className="add-merchant-form">
                       <input
                         type="datetime-local"
-                        aria-label="Fecha de vencimiento de la llave del agente"
+                        aria-label={t.ariaExpiry}
                         value={expiryText}
                         min={toLocalInput(now + 600_000)}
                         onChange={(e) => setExpiryDraft(e.target.value)}
@@ -1331,7 +1541,7 @@ export function SettingsModal({
                         onClick={() => setExpiryDraft("")}
                         disabled={expiryText === ""}
                       >
-                        Sin vencimiento
+                        {t.noExpiry}
                       </button>
                     </div>
                   </section>
@@ -1339,16 +1549,15 @@ export function SettingsModal({
               )}
               {tab === "wallet" && (
                 <section className="danger-zone">
-                  <h3>Cerrar la wallet</h3>
+                  <h3>{t.hClose}</h3>
                   <p className="setting-help">
-                    Manda todo el saldo a la dirección de recuperación que se
-                    fijó al crear la wallet. No se puede deshacer.
+                    {t.hCloseHelp}
                   </p>
                   {laceWallet ? (
                     <CloseWalletControl onClose={onCloseWallet} />
                   ) : (
                     <p className="setting-help">
-                      Conectá Lace como dueño para poder cerrarla.
+                      {t.closeNeedsLace}
                     </p>
                   )}
                 </section>
@@ -1370,8 +1579,8 @@ export function SettingsModal({
             <div className="modal-foot">
               <span className="setting-help">
                 {hasPending
-                  ? `${changes.length} cambio${changes.length === 1 ? "" : "s"} sin firmar`
-                  : "Sin cambios"}
+                  ? t.unsignedFoot(changes.length)
+                  : t.noChanges}
               </span>
               <button
                 className="btn btn-primary"
@@ -1383,7 +1592,7 @@ export function SettingsModal({
                   setReviewing(true);
                 }}
               >
-                Revisar y firmar
+                {t.review}
               </button>
             </div>
           </div>
@@ -1391,22 +1600,19 @@ export function SettingsModal({
 
         {reviewing && sentTx && (
           <div className="modal-body">
-            <h3>Enviado, esperando la red</h3>
+            <h3>{t.sentTitle}</h3>
             <ul className="review-list">
               {changes.map((c) => (
                 <li key={c}>{c}</li>
               ))}
             </ul>
             <p className="notice" role="status">
-              El cambio ya está firmado y enviado (tx {sentTx.slice(0, 12)}…),
-              pero la red todavía no lo confirmó. Puede tardar unos minutos: no
-              hace falta firmarlo de nuevo. Cuando se confirme, lo vas a ver en
-              la pestaña Contrato del panel.
+              {t.sentNote(sentTx.slice(0, 12))}
             </p>
             <div className="modal-foot">
               <span />
               <button className="btn btn-primary" onClick={closeNow}>
-                Volver al contrato
+                {t.backContract}
               </button>
             </div>
           </div>
@@ -1414,7 +1620,7 @@ export function SettingsModal({
 
         {reviewing && !sentTx && (
           <div className="modal-body">
-            <h3>Revisá antes de firmar</h3>
+            <h3>{t.reviewTitle}</h3>
             <ul className="review-list">
               {changes.map((c) => (
                 <li key={c}>{c}</li>
@@ -1422,13 +1628,12 @@ export function SettingsModal({
             </ul>
             {!laceWallet && (
               <p className="notice notice-warn">
-                Conectá Lace como dueño para poder firmar este cambio.
+                {t.needLace}
               </p>
             )}
             {signing && phase === "sign" && (
               <p className="setting-help">
-                Lace abrió una ventana para firmar. Si no la ves, tocá el ícono
-                de Lace en la barra del navegador.
+                {t.laceWindow}
               </p>
             )}
             {signError && <p className="notice notice-error">{signError}</p>}
@@ -1441,7 +1646,7 @@ export function SettingsModal({
                 }}
                 disabled={signing}
               >
-                Volver
+                {t.back}
               </button>
               <button
                 className="btn btn-primary"
@@ -1449,13 +1654,8 @@ export function SettingsModal({
                 disabled={!laceWallet || signing}
               >
                 {signing
-                  ? {
-                      build: "Armando el cambio…",
-                      sign: "Firmá en Lace…",
-                      submit: "Enviando…",
-                      confirm: "Esperando la red…",
-                    }[phase]
-                  : "Firmar con Lace"}
+                  ? t.phases[phase]
+                  : t.signLace}
               </button>
             </div>
           </div>

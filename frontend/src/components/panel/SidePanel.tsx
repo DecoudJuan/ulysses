@@ -1,4 +1,10 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLang } from "../../lib/lang";
+
+const T = {
+  es: { aside: "Historial y contrato", panel: "Panel", history: "Historial", contract: "Contrato" },
+  en: { aside: "History and contract", panel: "Panel", history: "History", contract: "Contract" },
+} as const;
 
 type Tab = "historial" | "contrato";
 // Dev only (?shot=…tab-contrato): the captures of the contract.
@@ -10,6 +16,7 @@ const DEV_TAB: Tab | null = import.meta.env.DEV && location.search.includes("tab
  * by its tab); the content slides in from the side of the tab chosen.
  */
 export function SidePanel({ count, history, contract }: { count: number | null; history: ReactNode; contract: ReactNode }) {
+  const t = T[useLang().lang];
   const [tab, setTab] = useState<Tab>(DEV_TAB ?? "historial");
   const [dir, setDir] = useState<"left" | "right">("right");
   const refs = { historial: useRef<HTMLButtonElement>(null), contrato: useRef<HTMLButtonElement>(null) };
@@ -29,8 +36,8 @@ export function SidePanel({ count, history, contract }: { count: number | null; 
   };
 
   return (
-    <aside className="pn-side" aria-label="Historial y contrato">
-      <div className={`pn-tabs at-${tab}`} role="tablist" aria-label="Panel" onKeyDown={onKey}>
+    <aside className="pn-side" aria-label={t.aside}>
+      <div className={`pn-tabs at-${tab}`} role="tablist" aria-label={t.panel} onKeyDown={onKey}>
         <span className="pn-tabs-thumb" aria-hidden="true" />
         <button
           ref={refs.historial}
@@ -42,7 +49,7 @@ export function SidePanel({ count, history, contract }: { count: number | null; 
           tabIndex={tab === "historial" ? 0 : -1}
           onClick={() => choose("historial")}
         >
-          Historial
+          {t.history}
         </button>
         <button
           ref={refs.contrato}
@@ -54,7 +61,7 @@ export function SidePanel({ count, history, contract }: { count: number | null; 
           tabIndex={tab === "contrato" ? 0 : -1}
           onClick={() => choose("contrato")}
         >
-          Contrato{count !== null && <span className="num"> · {count}</span>}
+          {t.contract}{count !== null && <span className="num"> · {count}</span>}
         </button>
       </div>
       {/* Both stay mounted (the search and filters survive a switch); the animation replays when one shows. */}

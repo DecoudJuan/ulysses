@@ -1,0 +1,225 @@
+/* The guided path through the demo (components/DemoPath.tsx). Sits inside the
+   sheet, above the columns, and uses the panel's token set so it inherits the
+   light and dark themes without its own colours. */
+
+.dp {
+  border: 1px solid var(--pn-card-line);
+  background: var(--pn-card);
+  border-radius: 18px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  display: grid;
+  gap: 10px;
+  color: var(--pn-ink);
+}
+
+.dp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dp-kicker {
+  font: 600 11px var(--font-ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pn-dim);
+  flex: none;
+}
+
+.dp-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+}
+
+.dp-dots button {
+  width: 100%;
+  min-width: 18px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pn-line);
+  cursor: pointer;
+  transition: background-color 180ms ease-out, transform 180ms ease-out;
+}
+.dp-dots li {
+  flex: 1;
+  display: flex;
+}
+.dp-dots button:hover {
+  transform: scaleY(1.6);
+}
+.dp-dots button.is-past {
+  background: var(--pn-dim);
+}
+.dp-dots button.is-on {
+  background: var(--pn-focus);
+  transform: scaleY(1.6);
+}
+
+.dp-x {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pn-dim);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.dp-x:hover {
+  background: var(--pn-line);
+  color: var(--pn-ink);
+}
+
+.dp-of {
+  margin: 0;
+  font-size: 11px;
+  color: var(--pn-dim);
+}
+
+.dp-title {
+  margin: 2px 0 0;
+  font: 600 16px var(--font-ui);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.dp-watch {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--pn-ink-2);
+  max-width: 78ch;
+}
+
+.dp-blocked,
+.dp-done {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.dp-blocked {
+  color: var(--pn-ink);
+  background: rgb(201 138 30 / 0.12);
+  border: 1px solid rgb(201 138 30 / 0.3);
+}
+.dp-done {
+  color: var(--pn-ink-2);
+  background: var(--pn-line);
+}
+
+.dp-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dp-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--pn-card-line);
+  background: transparent;
+  color: var(--pn-ink);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 120ms ease-out;
+}
+.dp-btn:hover:not(:disabled) {
+  background: var(--pn-line);
+}
+.dp-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.dp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dp-btn-run {
+  margin-inline: auto;
+  background: var(--pn-focus);
+  border-color: var(--pn-focus);
+  color: #fff;
+  padding-inline: 20px;
+}
+.dp-btn-run:hover:not(:disabled) {
+  background: var(--pn-focus);
+  filter: brightness(1.08);
+}
+
+/* Collapsed: a single pill that remembers where the path was left. */
+.dp-closed {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-bottom: 10px;
+}
+.dp-reopen {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px dashed var(--pn-card-line);
+  background: transparent;
+  color: var(--pn-dim);
+  font: 600 12px var(--font-ui);
+  cursor: pointer;
+  transition: color 150ms ease-out, border-color 150ms ease-out;
+}
+.dp-reopen:hover {
+  color: var(--pn-ink);
+  border-color: var(--pn-dim);
+}
+.dp-count {
+  opacity: 0.75;
+}
+
+@media (max-width: 767px) {
+  .dp {
+    padding: 12px 13px;
+  }
+  /* 44px touch areas on phones, as the rest of the panel does. */
+  .dp-btn {
+    height: 44px;
+    flex: 1;
+  }
+  .dp-btn-run {
+    margin-inline: 0;
+  }
+  .dp-dots button {
+    height: 6px;
+  }
+  .dp-x {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-dots button,
+  .dp-btn,
+  .dp-x,
+  .dp-reopen {
+    transition: none;
+  }
+  .dp-dots button:hover,
+  .dp-dots button.is-on,
+  .dp-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

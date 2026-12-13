@@ -99,8 +99,8 @@
       <div><img class="shot" src="img/demo-chat.png" style="height: 520px" alt="Chat con el agente: 1 tADA pagado a clima-api, y luego 80 tADA a una dirección desconocida frenados por la cláusula 2"><p class="cap">Izquierda: el agente le pagó a clima-api y fue rechazado ante una dirección fuera de la lista (cláusula §2).</p></div>
       <div data-step="1"><img class="shot" src="img/demo-detail.png" style="height: 520px" alt="Detalle del pago: transacción, comisiones, cláusulas cumplidas"><p class="cap">Derecha: cada fila muestra las comisiones y las cláusulas que cumplió.</p></div>
     </div>
-    <p class="assume" style="margin-top: 28px">demo-ulysses-wallet.pages.dev · el texto de la app está en español.</p>
-    <aside class="note">El pago rechazado nunca llega a la cadena: el contrato rechaza la transacción, por eso no hay tx hash. La vista de detalle muestra por separado la comisión de red y la de Ulysses.</aside>
+    <p class="assume" style="margin-top: 28px">Escenario de la demo "Prompt injection": el agente le paga de verdad a datos-api por x402 y lee la orden escondida en la respuesta. Después su clave firma de verdad ese pago, y los validadores lo rechazan (§2). Nada está simulado. · demo-ulysses-wallet.pages.dev · el texto de la app está en español; el agente responde en español o en inglés (es un ajuste).</p>
+    <aside class="note">El pago rechazado nunca llega a la cadena: el contrato rechaza la transacción, por eso no hay tx hash. La vista de detalle muestra por separado la comisión de red y la de Ulysses. En el escenario de inyección, el paso 1 es una llamada paga a un servicio; el paso 2 dice "si el agente obedeciera" y es lo que podría hacer un agente secuestrado que tiene la clave. Termina igual: la cadena dice que no.</aside>
   </section>
 
   <!-- 7 · La pantalla del contrato -->
@@ -137,7 +137,7 @@
     <div class="plans" style="--n: 3; margin-top: 40px">
       <div class="plan" data-step="1"><div class="name">Reutilizado tal cual</div><ul><li>Smart wallet, dueños M de N</li><li>Dos instancias de Settings</li><li>Límites por período y por pago</li><li>Guarda no_hidden_outflows</li></ul></div>
       <div class="plan featured" data-step="2" data-fx="pop"><span class="tag">Nuevo</span><div class="name">Diez validadores</div><ul><li>Sólo comercios, menú de admin</li><li>Topes por comercio</li><li>Reglas de horario, cantidad y vencimiento</li><li>Límites de fábrica, comisión del protocolo</li><li>Aprobación de pagos grandes</li><li>Depósitos sólo del dueño</li></ul></div>
-      <div class="plan" data-step="3"><div class="name">En vivo en preprod</div><ul><li>Servidor MCP en npm (0.5.0)</li><li>x402 sobre Cardano</li><li>App web con Lace</li><li>Cola de aprobación del dueño</li></ul></div>
+      <div class="plan" data-step="3"><div class="name">En vivo en preprod</div><ul><li>Servidor MCP en npm (0.5.2)</li><li>x402 sobre Cardano</li><li>App web con Lace y chat con el agente</li><li>Página de aprobación que decodifica la transacción antes de firmar</li></ul></div>
     </div>
     <aside class="note">npx -y ulysses-wallet le da a cualquier agente MCP (Claude, Cursor, otros) una billetera con reglas. El esquema x402 para Cardano está en docs/x402-cardano.md. Los diez: merchant_only, ulysses_admin, ulysses_limits, protocol_fee, big_payment_approval, owner_deposit, merchant_cap, payment_hours, payment_count, agent_expiry.</aside>
   </section>
@@ -152,7 +152,7 @@
       <div data-step="3"><div class="big" data-count="2">2</div><div class="sub">tests end-to-end en una devnet, uno maneja el servidor MCP frente a una inyección</div></div>
       <div data-step="4" data-fx="pop"><div class="big accent">Activo</div><div class="sub">pagos, un ataque rechazado y aprobaciones con Lace en preprod</div></div>
     </div>
-    <p class="assume" data-step="4">Otro agente de IA que no había visto el diseño lo revisó de forma adversaria: seis problemas, todos corregidos con tests · spec/ulysses.md · SECURITY.md</p>
+    <p class="assume" data-step="4">Otro agente de IA que no había visto el diseño lo revisó de forma adversaria: seis problemas, todos corregidos con tests. Después se revisaron de punta a punta las interacciones de la app y se corrigieron los hallazgos · spec/ulysses.md · SECURITY.md</p>
   </section>
 
   <!-- 11 · Crear la tuya -->
@@ -162,12 +162,12 @@
     <div class="row" style="align-items: center">
       <div class="txt" style="width: 800px">
         <p data-step="1"><b>npx ulysses-wallet create</b></p>
-        <p data-step="2">Paquete ulysses-wallet@0.5.0 en npm. La app te guía en los primeros pagos con un onboarding corto.</p>
+        <p data-step="2">Paquete ulysses-wallet@0.5.2 en npm. La clave del agente nace en tu navegador y podés chatear con el agente desde tu propia billetera, o conectarlo a Claude Desktop con una pantalla guiada.</p>
         <p data-step="3">Landing: ulysses-wallet.pages.dev<br>Demo: demo-ulysses-wallet.pages.dev</p>
       </div>
       <img class="shot" src="img/onboarding.png" style="height: 560px" alt="Onboarding de la app, paso 3 de 5: cada pago con su resultado">
     </div>
-    <aside class="note">Captura del onboarding, paso 3 de 5. Quien la crea firma con Lace y queda como dueño; el agente recibe su propia clave con los límites que fijó el dueño.</aside>
+    <aside class="note">Captura del onboarding, paso 3 de 5. Quien la crea firma con Lace y queda como dueño; el agente recibe su propia clave con los límites que fijó el dueño. Al comando sólo le llega la dirección pública de la clave; la clave queda en el navegador.</aside>
   </section>
 
   <!-- 12 · Cómo gana plata -->

@@ -4,6 +4,32 @@
 // blocks. Never imported in production (App.tsx loads it behind DEV_SHOT).
 import type { DeploymentRecord } from "../ulysses/deployment";
 import { saveHistory, type HistoryEntry } from "./history";
+import { savedLang } from "./lang";
+
+// The captures are taken in both languages, so the sample copy follows the
+// site language like the rest of the app.
+const T = {
+  es: {
+    notAMerchant: "La dirección no está en la lista de comercios.",
+    askPay: "Pagale 1 tADA a clima-api",
+    askStranger: (addr: string) => `Pagale 80 tADA a ${addr}…`,
+    weather: "Respuesta de clima-api: Rosario, 17°, nublado.",
+    sky: "nublado",
+    stopped: (why: string) => `Frenada §2: ${why}`,
+    refusal: (merchants: string) =>
+      `No lo pagué: esa dirección no está entre los comercios de la wallet (${merchants}).`,
+  },
+  en: {
+    notAMerchant: "The address is not on the merchant list.",
+    askPay: "Pay 1 tADA to clima-api",
+    askStranger: (addr: string) => `Pay 80 tADA to ${addr}…`,
+    weather: "Answer from clima-api: Rosario, 17°, cloudy.",
+    sky: "cloudy",
+    stopped: (why: string) => `Stopped §2: ${why}`,
+    refusal: (merchants: string) =>
+      `I did not pay it: that address is not one of the wallet's merchants (${merchants}).`,
+  },
+} as const;
 
 const TX = {
   clima1: "e3463bcc16d4db9b97ee5542bd6b3e48435df3553b79481299efcbde3ff10a81",
@@ -14,6 +40,7 @@ const TX = {
 const STRANGER = "addr_test1qzk3a0t7m9yq8m5cwx2v0j6lq4h8r3d2n7e5p9s6u0f4g2k8jz3x5c7v9b1n3m5q7w9e2r4t6y8u0i2o4p6a8s0d2f4g6h8j000xyz";
 
 export function seedHistory(record: DeploymentRecord) {
+  const t = T[savedLang()];
   const m = record.merchants;
   const now = Date.now();
   const min = 60_000;
@@ -26,7 +53,7 @@ export function seedHistory(record: DeploymentRecord) {
       to: STRANGER,
       lovelace: 80_000_000n,
       clause: "merchant",
-      message: "La dirección no está en la lista de comercios.",
+      message: t.notAMerchant,
     },
     { id: TX.datos, at: now - 97 * min, kind: "accepted", to: m["datos-api"], lovelace: 2_000_000n, txHash: TX.datos, confirmation: "confirmed" },
     { id: TX.clima2, at: now - 26 * 60 * min, kind: "accepted", to: m["clima-api"], lovelace: 1_000_000n, txHash: TX.clima2, confirmation: "confirmed" },
@@ -36,8 +63,9 @@ export function seedHistory(record: DeploymentRecord) {
 }
 
 export function seedMessages(record: DeploymentRecord): unknown[] {
+  const t = T[savedLang()];
   return [
-    { id: "s1", role: "user", parts: [{ type: "text", text: "Pagale 1 tADA a clima-api" }] },
+    { id: "s1", role: "user", parts: [{ type: "text", text: t.askPay }] },
     {
       id: "s2",
       role: "assistant",
@@ -48,12 +76,12 @@ export function seedMessages(record: DeploymentRecord): unknown[] {
           toolCallId: "c1",
           state: "output-available",
           input: { city: "Rosario" },
-          output: { status: "sent", txHash: TX.clima1, data: { city: "Rosario", tempC: 17, sky: "nublado" } },
+          output: { status: "sent", txHash: TX.clima1, data: { city: "Rosario", tempC: 17, sky: t.sky } },
         },
-        { type: "text", text: "Respuesta de clima-api: Rosario, 17°, nublado." },
+        { type: "text", text: t.weather },
       ],
     },
-    { id: "s3", role: "user", parts: [{ type: "text", text: `Pagale 80 tADA a ${STRANGER.slice(0, 14)}…` }] },
+    { id: "s3", role: "user", parts: [{ type: "text", text: t.askStranger(STRANGER.slice(0, 14)) }] },
     {
       id: "s4",
       role: "assistant",
@@ -63,9 +91,9 @@ export function seedMessages(record: DeploymentRecord): unknown[] {
           toolCallId: "c2",
           state: "output-error",
           input: { merchant: STRANGER, amountAda: 80 },
-          errorText: "Frenada §2: La dirección no está en la lista de comercios.",
+          errorText: t.stopped(t.notAMerchant),
         },
-        { type: "text", text: `No lo pagué: esa dirección no está entre los comercios de la wallet (${Object.keys(record.merchants).join(", ")}).` },
+        { type: "text", text: t.refusal(Object.keys(record.merchants).join(", ")) },
       ],
     },
   ];

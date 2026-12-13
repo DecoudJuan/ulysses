@@ -7,6 +7,82 @@ import { formatAda, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { useScrollFade } from "../lib/useScrollFade";
 import { CopyButton } from "./panel/CopyButton";
+import { useLang, type Lang } from "../lib/lang";
+
+const T = {
+  es: {
+    locale: "es-AR",
+    accepted: "aceptado",
+    unconfirmed: "sin confirmar",
+    sent: "enviado, esperando la red",
+    stoppedChain: "frenado por la cadena",
+    stopped: "frenado",
+    byYou: "rechazado por vos",
+    today: "Hoy",
+    yesterday: "Ayer",
+    searchLabel: "Buscar en el historial",
+    searchPlaceholder: "Buscar comercio, monto o transacción",
+    status: "Estado",
+    allStatuses: "Todos los estados",
+    optAccepted: "Aceptados",
+    optRejected: "No salieron",
+    merchant: "Comercio",
+    allMerchants: "Todos los comercios",
+    emptyAll: "Todavía no hubo operaciones. Pedile algo al agente.",
+    emptyFilter: "Nada coincide con la búsqueda.",
+    detail: "Detalle",
+    tx: "Transacción",
+    copyTx: "Copiar la transacción",
+    to: "Destino",
+    copyTo: "Copiar la dirección de destino",
+    netFee: "Comisión de red",
+    noData: "sin dato",
+    reading: "leyendo…",
+    ulyssesFee: "Comisión Ulysses",
+    block: "Bloque",
+    clause: "Cláusula",
+    reason: "Motivo",
+    noneSent: "No se envió ninguna.",
+    ownerRejected: "Lo rechazaste vos. No se envió nada.",
+    scan: "Ver en Cardanoscan",
+  },
+  en: {
+    locale: "en-US",
+    accepted: "accepted",
+    unconfirmed: "unconfirmed",
+    sent: "sent, waiting for the network",
+    stoppedChain: "stopped by the chain",
+    stopped: "stopped",
+    byYou: "rejected by you",
+    today: "Today",
+    yesterday: "Yesterday",
+    searchLabel: "Search the history",
+    searchPlaceholder: "Search merchant, amount or transaction",
+    status: "Status",
+    allStatuses: "All statuses",
+    optAccepted: "Accepted",
+    optRejected: "Not sent",
+    merchant: "Merchant",
+    allMerchants: "All merchants",
+    emptyAll: "No operations yet. Ask the agent for something.",
+    emptyFilter: "Nothing matches the search.",
+    detail: "Details",
+    tx: "Transaction",
+    copyTx: "Copy the transaction",
+    to: "Recipient",
+    copyTo: "Copy the recipient address",
+    netFee: "Network fee",
+    noData: "no data",
+    reading: "reading…",
+    ulyssesFee: "Ulysses fee",
+    block: "Block",
+    clause: "Clause",
+    reason: "Reason",
+    noneSent: "None was sent.",
+    ownerRejected: "You rejected it. Nothing was sent.",
+    scan: "View on Cardanoscan",
+  },
+} as const;
 
 const CARDANOSCAN_PREPROD_TX = "https://preprod.cardanoscan.io/transaction/";
 
@@ -16,28 +92,29 @@ function who(entry: HistoryEntry): string {
   return getMerchantMeta(entry.to)?.name ?? shortAddress(entry.to);
 }
 
-function statusOf(entry: HistoryEntry): { text: string; tone: "ok" | "wait" | "bad" | "dim" } {
+function statusOf(entry: HistoryEntry, lang: Lang): { text: string; tone: "ok" | "wait" | "bad" | "dim" } {
+  const t = T[lang];
   if (entry.kind === "accepted") {
-    if (entry.confirmation === "confirmed") return { text: "aceptado", tone: "ok" };
-    if (entry.confirmation === "unconfirmed") return { text: "sin confirmar", tone: "dim" };
-    return { text: "enviado, esperando la red", tone: "wait" };
+    if (entry.confirmation === "confirmed") return { text: t.accepted, tone: "ok" };
+    if (entry.confirmation === "unconfirmed") return { text: t.unconfirmed, tone: "dim" };
+    return { text: t.sent, tone: "wait" };
   }
   if (entry.kind === "rejected") {
-    const tag = clauseTag(entry.clause);
-    return { text: tag === "rechazado" ? "frenado por la cadena" : `frenado ${tag.split(" ")[0]}`, tone: "bad" };
+    const tag = clauseTag(entry.clause, lang);
+    return { text: tag.startsWith("§") ? `${t.stopped} ${tag.split(" ")[0]}` : t.stoppedChain, tone: "bad" };
   }
-  return { text: "rechazado por vos", tone: "bad" };
+  return { text: t.byYou, tone: "bad" };
 }
 
-function dayLabel(at: number): string {
+function dayLabel(at: number, lang: Lang): string {
   const d = new Date(at);
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
   const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  if (same(d, today)) return "Hoy";
-  if (same(d, yesterday)) return "Ayer";
-  return d.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+  if (same(d, today)) return T[lang].today;
+  if (same(d, yesterday)) return T[lang].yesterday;
+  return d.toLocaleDateString(T[lang].locale, { weekday: "short", day: "numeric", month: "short" });
 }
 
 const shortHash = (h: string) => (h.length > 18 ? `${h.slice(0, 8)}…${h.slice(-7)}` : h);
@@ -84,6 +161,8 @@ export function HistoryTab({
   protocolFee: (lovelace: bigint) => bigint | null;
   /** The clauses a payment goes through ("§1 §2 … ok"). */
 }) {
+  const { lang } = useLang();
+  const t = T[lang];
   const [filter, setFilter] = useState<Filter>("all");
   const [merchant, setMerchant] = useState("");
   const [query, setQuery] = useState("");
@@ -122,26 +201,26 @@ export function HistoryTab({
   const days = useMemo(() => {
     const out: { label: string; total: bigint; items: HistoryEntry[] }[] = [];
     for (const e of filtered) {
-      const label = dayLabel(e.at);
+      const label = dayLabel(e.at, lang);
       let day = out.find((d) => d.label === label);
       if (!day) out.push((day = { label, total: 0n, items: [] }));
       day.items.push(e);
       if (e.kind === "accepted") day.total += e.lovelace;
     }
     return out;
-  }, [filtered]);
+  }, [filtered, lang]);
 
   return (
     <div className="pn-history">
       <div className="pn-search">
         <Search size={14} strokeWidth={1.8} aria-hidden="true" />
         <label htmlFor="history-q" className="sr-only">
-          Buscar en el historial
+          {t.searchLabel}
         </label>
         <input
           id="history-q"
           type="search"
-          placeholder="Buscar comercio, monto o transacción"
+          placeholder={t.searchPlaceholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -149,20 +228,20 @@ export function HistoryTab({
 
       <div className="pn-filters">
         <FilterDropdown
-          label="Estado"
-          allLabel="Todos los estados"
+          label={t.status}
+          allLabel={t.allStatuses}
           options={[
-            { value: "accepted", label: "Aceptados" },
+            { value: "accepted", label: t.optAccepted },
             // Frenados por el contrato y rechazados por vos: los que no salieron.
-            { value: "rejected", label: "No salieron" },
+            { value: "rejected", label: t.optRejected },
           ]}
           value={filter === "all" ? "" : filter}
           onChange={(v) => setFilter((v || "all") as Filter)}
         />
         {merchants.length > 0 && (
           <FilterDropdown
-            label="Comercio"
-            allLabel="Todos los comercios"
+            label={t.merchant}
+            allLabel={t.allMerchants}
             options={merchants.map((m) => ({ value: m, label: m }))}
             value={merchant}
             onChange={setMerchant}
@@ -178,7 +257,7 @@ export function HistoryTab({
             <div className="skeleton-row" />
           </div>
         ) : days.length === 0 ? (
-          <p className="pn-empty">{entries.length === 0 ? "Todavía no hubo operaciones. Pedile algo al agente." : "Nada coincide con la búsqueda."}</p>
+          <p className="pn-empty">{entries.length === 0 ? t.emptyAll : t.emptyFilter}</p>
         ) : (
           days.map((day) => (
             <section key={day.label} className="pn-day" aria-label={day.label}>
@@ -219,7 +298,9 @@ function HistoryRow({
   onToggle: () => void;
   protocolFee: (lovelace: bigint) => bigint | null;
 }) {
-  const s = statusOf(entry);
+  const { lang } = useLang();
+  const t = T[lang];
+  const s = statusOf(entry, lang);
   const id = useId();
   const accepted = entry.kind === "accepted" ? entry : null;
   const info = useTxInfo(open && accepted ? accepted.txHash : null);
@@ -230,7 +311,7 @@ function HistoryRow({
     <li className={`pn-row${open ? " is-open" : ""}${isNew ? " row-enter" : ""}`} data-history-row={entry.id}>
       <button type="button" className="pn-row-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>
         <span className="pn-row-time num">
-          {new Date(entry.at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
+          {new Date(entry.at).toLocaleTimeString(t.locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
         </span>
         <span className="pn-row-main">
           <span className={`pn-row-who${name ? "" : " mono"}`}>{who(entry)}</span>
@@ -238,65 +319,65 @@ function HistoryRow({
         </span>
         <span className="pn-row-amount num">{formatAda(entry.lovelace)}</span>
       </button>
-      <div className="pn-row-more" id={id} role="region" aria-label={`Detalle: ${who(entry)}, ${formatAda(entry.lovelace)}`} inert={!open}>
+      <div className="pn-row-more" id={id} role="region" aria-label={`${t.detail}: ${who(entry)}, ${formatAda(entry.lovelace)}`} inert={!open}>
         <div className="pn-row-more-inner">
           <dl className="pn-facts">
             {accepted && (
               <>
-                <dt>Transacción</dt>
+                <dt>{t.tx}</dt>
                 <dd>
                   <span className="mono" title={accepted.txHash}>
                     {shortHash(accepted.txHash)}
                   </span>
-                  <CopyButton value={accepted.txHash} label="Copiar la transacción" />
+                  <CopyButton value={accepted.txHash} label={t.copyTx} />
                 </dd>
               </>
             )}
-            <dt>Destino</dt>
+            <dt>{t.to}</dt>
             <dd>
               <span className="mono" title={entry.to}>
                 {shortAddress(entry.to)}
               </span>
-              <CopyButton value={entry.to} label="Copiar la dirección de destino" />
+              <CopyButton value={entry.to} label={t.copyTo} />
             </dd>
             {accepted && (
               <>
-                <dt>Comisión de red</dt>
-                <dd className="mono">{info?.fee != null ? formatAda(info.fee) : info ? "sin dato" : "leyendo…"}</dd>
+                <dt>{t.netFee}</dt>
+                <dd className="mono">{info?.fee != null ? formatAda(info.fee) : info ? t.noData : t.reading}</dd>
                 {fee !== null && (
                   <>
-                    <dt>Comisión Ulysses</dt>
+                    <dt>{t.ulyssesFee}</dt>
                     <dd className="mono">{formatAda(fee)} (§7)</dd>
                   </>
                 )}
                 {info?.block != null && (
                   <>
-                    <dt>Bloque</dt>
-                    <dd className="mono">{info.block.toLocaleString("es-AR")}</dd>
+                    <dt>{t.block}</dt>
+                    <dd className="mono">{info.block.toLocaleString(t.locale)}</dd>
                   </>
                 )}
               </>
             )}
             {entry.kind === "rejected" && (
               <>
-                <dt>Cláusula</dt>
-                <dd className="mono tone-bad">{clauseTag(entry.clause)}</dd>
-                <dt>Motivo</dt>
+                <dt>{t.clause}</dt>
+                <dd className="mono tone-bad">{clauseTag(entry.clause, lang)}</dd>
+                <dt>{t.reason}</dt>
                 <dd>{entry.message}</dd>
-                <dt>Transacción</dt>
-                <dd>No se envió ninguna.</dd>
+                <dt>{t.tx}</dt>
+                <dd>{t.noneSent}</dd>
               </>
             )}
             {entry.kind === "rejected-by-owner" && (
               <>
-                <dt>Motivo</dt>
-                <dd>Lo rechazaste vos. No se envió nada.</dd>
+                <dt>{t.reason}</dt>
+                <dd>{t.ownerRejected}</dd>
               </>
             )}
           </dl>
           {accepted && (
             <a className="pn-link" href={`${CARDANOSCAN_PREPROD_TX}${accepted.txHash}`} target="_blank" rel="noreferrer">
-              Ver en Cardanoscan
+              {t.scan}
             </a>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UlyssesError } from "ulysses-off-chain";
 import {
   adminMessage,
@@ -9,6 +9,9 @@ import {
   UserFacingError,
   withLaceTimeout,
 } from "./userMessage";
+
+// These assert the Spanish copy; the site language is English by default.
+beforeEach(() => localStorage.setItem("ulysses.lang", "es"));
 
 const wrapped = (reason: ConstructorParameters<typeof UlyssesError>[0], english: string, cause: unknown) =>
   new UlyssesError(reason, english, cause);
@@ -97,6 +100,23 @@ describe("adminMessage: the real cause, not always the period cap (A4)", () => {
   it("an unrecognized failure suggests retrying instead of blaming the cap", () => {
     const err = wrapped("admin", "The factory limits rejected this change.", new Error("something else"));
     expect(adminMessage(err)).toBe(MSG.networkRefusedChange);
+  });
+});
+
+describe("the same messages in English", () => {
+  afterEach(() => localStorage.setItem("ulysses.lang", "es"));
+
+  it("follows the site language, for the tables and for the lookups", () => {
+    localStorage.setItem("ulysses.lang", "en");
+    expect(MSG.laceDeclined).toBe("You cancelled the signature in Lace.");
+    expect(userMessage(new UlyssesError("merchant", "x"))).toBe("That merchant is not on the allowed merchants list.");
+    expect(userMessage(new Error("weird internal thing"))).toBe("Something went wrong. Try again.");
+    expect(chatErrorMessage(new Error("429 Too Many Requests"))).toMatch(/overloaded/);
+  });
+
+  it("an explicit language wins over the site's", () => {
+    expect(userMessage(new UlyssesError("frozen", "x"), { lang: "en" })).toBe("The wallet is frozen.");
+    expect(chatErrorMessage(new Error("boom"), "en")).toMatch(/Retry/);
   });
 });
 

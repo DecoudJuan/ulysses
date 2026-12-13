@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Theme } from "../lib/prefs";
 import { setOnboardingSeen } from "../lib/onboarding";
+import { useLang } from "../lib/lang";
 
 interface Step {
   id: string;
@@ -11,7 +12,7 @@ interface Step {
   shotAlt: string;
 }
 
-const STEPS: Step[] = [
+const STEPS_ES: Step[] = [
   {
     id: "agente",
     name: "El agente",
@@ -54,6 +55,69 @@ const STEPS: Step[] = [
   },
 ];
 
+// The ids stay the same in both languages: they name the screenshot files.
+const STEPS_EN: Step[] = [
+  {
+    id: "agente",
+    name: "The agent",
+    title: "The agent pays on its own, with its own key",
+    text: "It signs with an ed25519 key that lives in this browser, separate from yours, and pays merchants and x402 services from the contract's wallet. The band at the top shows what it has left in the period: “Can spend 19 tADA this hour”.",
+    photo: "/landing/hero.jpg",
+    shotAlt: "The band at the top: the agent's status, what it can spend this hour, when it renews, the wallet balance and the fee balance.",
+  },
+  {
+    id: "contrato",
+    name: "The contract",
+    title: "The chain checks the clauses",
+    text: "Each clause is a Plutus V3 validator that runs as a withdraw-zero on every payment: if one fails, the transaction does not get into a block. The fixed ones come with the wallet; you add or remove the optional ones. You see them in the Contract tab of the panel.",
+    photo: "/landing/mastil.jpg",
+    shotAlt: "The Contract tab of the panel with the numbered clauses: hourly cap, merchants, never to itself, freeze and the rest.",
+  },
+  {
+    id: "actividad",
+    name: "Activity",
+    title: "Every payment, with its result",
+    text: "Each row of the History opens: the transaction on preprod, the recipient, the network fee and Ulysses's, the clauses it passed and the Cardanoscan link. Payments the contract stopped show the clause: “stopped §2” is an address that was not on the list.",
+    photo: "/landing/horizonte.jpg",
+    shotAlt: "The History with one payment open: transaction, recipient, fees, clauses and block, and below it a payment stopped by §2.",
+  },
+  {
+    id: "ajustes",
+    name: "Settings",
+    title: "You change the contract and sign it with Lace",
+    text: "Hourly cap, merchants, hours and optional clauses are edited in “Change the contract”, from the Contract tab or the Settings wheel. Each change is a transaction you sign as the owner, and none can go over the ceilings of the limits contract.",
+    photo: "/landing/sirenas.jpg",
+    shotAlt: "The page to change the contract with the list of clauses, which are fixed and which can be removed.",
+  },
+  {
+    id: "congelar",
+    name: "Freeze and approve",
+    title: "You stop everything, or approve one payment at a time",
+    text: "The “Active” switch in the bar freezes the wallet: no payment goes out until you unfreeze it with Lace. Payments over the threshold you set wait for your signature in a notice above the chat.",
+    photo: "/landing/fondo.jpg",
+    shotAlt: "The bar with the “Active” switch and, above the chat, the notice of a 15 tADA payment waiting for the owner's approval.",
+  },
+];
+
+const T = {
+  es: {
+    skip: "Saltar",
+    step: (n: number, total: number) => `Paso ${n} de ${total}.`,
+    back: "Atrás",
+    start: "Empezar",
+    next: "Siguiente",
+  },
+  en: {
+    skip: "Skip",
+    step: (n: number, total: number) => `Step ${n} of ${total}.`,
+    back: "Back",
+    start: "Start",
+    next: "Next",
+  },
+} as const;
+
+const STEPS_BY_LANG = { es: STEPS_ES, en: STEPS_EN } as const;
+
 const FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 /**
@@ -62,6 +126,9 @@ const FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1
  * closes, focus stays inside while it is open.
  */
 export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; startAt?: number; onClose: () => void }) {
+  const { lang } = useLang();
+  const t = T[lang];
+  const STEPS = STEPS_BY_LANG[lang];
   const [step, setStep] = useState(() => Math.min(Math.max(startAt, 0), STEPS.length - 1));
   const [dir, setDir] = useState<"next" | "back">("next");
   const root = useRef<HTMLDivElement>(null);
@@ -147,14 +214,14 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
             <span className="onb-name">{s.name}</span>
           </span>
           <button type="button" className="btn-ghost onb-skip" onClick={close}>
-            Saltar
+            {t.skip}
           </button>
         </div>
 
         <div className={`onb-body onb-${dir}`} key={s.id}>
           <div className="onb-text" aria-live="polite">
             <span className="sr-only">
-              Paso {step + 1} de {STEPS.length}.{" "}
+              {t.step(step + 1, STEPS.length)}{" "}
             </span>
             <h2 id="onb-title">{s.title}</h2>
             <p id="onb-text">{s.text}</p>
@@ -172,10 +239,10 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
           </div>
           <div className="onb-actions">
             <button type="button" className="btn" onClick={() => go(step - 1)} disabled={step === 0}>
-              Atrás
+              {t.back}
             </button>
             <button type="button" className="btn btn-primary" ref={nextBtn} onClick={() => (last ? close() : go(step + 1))}>
-              {last ? "Empezar" : "Siguiente"}
+              {last ? t.start : t.next}
             </button>
           </div>
         </div>
