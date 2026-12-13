@@ -106,6 +106,11 @@ const T = {
     back: "Atrás",
     start: "Empezar",
     next: "Siguiente",
+    welcomeTitle: "Bienvenido a Ulysses",
+    welcomeText:
+      "La wallet que ata a tu agente de IA a un contrato: paga solo, y la cadena hace cumplir las reglas que vos pusiste. Este recorrido muestra las cinco partes de la app en un minuto.",
+    welcomeStart: "Empezar el recorrido",
+    welcomeLanding: "Ir a la landing",
   },
   en: {
     skip: "Skip",
@@ -113,6 +118,11 @@ const T = {
     back: "Back",
     start: "Start",
     next: "Next",
+    welcomeTitle: "Welcome to Ulysses",
+    welcomeText:
+      "The wallet that ties your AI agent to a contract: it pays on its own, and the chain enforces the rules you set. This tour shows the five parts of the app in a minute.",
+    welcomeStart: "Start the tour",
+    welcomeLanding: "Go to the landing page",
   },
 } as const;
 
@@ -131,6 +141,8 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
   const STEPS = STEPS_BY_LANG[lang];
   const [step, setStep] = useState(() => Math.min(Math.max(startAt, 0), STEPS.length - 1));
   const [dir, setDir] = useState<"next" | "back">("next");
+  // A first screen before step 1, only when the tour opens from the start.
+  const [welcome, setWelcome] = useState(startAt === 0);
   const root = useRef<HTMLDivElement>(null);
   const nextBtn = useRef<HTMLButtonElement>(null);
   const last = step === STEPS.length - 1;
@@ -167,7 +179,8 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
       close();
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      if (last) close();
+      if (welcome) setWelcome(false);
+      else if (last) close();
       else go(step + 1);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
@@ -188,6 +201,40 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
   }
 
   const shot = `/onboarding/${s.id}${lang === "en" ? "-en" : ""}${theme === "oscuro" ? "-oscuro" : ""}.png`;
+
+  if (welcome) {
+    return (
+      <div className="onb" ref={root} role="dialog" aria-modal="true" aria-labelledby="onb-title" aria-describedby="onb-text" onKeyDown={onKeyDown}>
+        <div className="onb-photo" aria-hidden="true">
+          <img src={STEPS[0].photo} alt="" className="is-on" decoding="async" />
+        </div>
+        <div className="onb-main">
+          <div className="onb-top">
+            <span className="onb-count">
+              <span className="onb-name">Ulysses</span>
+            </span>
+            <button type="button" className="btn-ghost onb-skip" onClick={close}>
+              {t.skip}
+            </button>
+          </div>
+          <div className="onb-body onb-welcome">
+            <div className="onb-text">
+              <h2 id="onb-title">{t.welcomeTitle}</h2>
+              <p id="onb-text">{t.welcomeText}</p>
+            </div>
+            <div className="onb-actions onb-welcome-actions">
+              <button type="button" className="btn btn-primary" ref={nextBtn} onClick={() => setWelcome(false)}>
+                {t.welcomeStart}
+              </button>
+              <a className="btn" href="https://ulysses-wallet.pages.dev/">
+                {t.welcomeLanding}
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

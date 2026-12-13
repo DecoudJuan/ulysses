@@ -270,3 +270,9 @@ html[data-theme="oscuro"] .app .onb {
     display: none;
   }
 }
+
+/* Welcome screen before step 1: the text and two actions, centred in the column. */
+.app .onb-welcome { display: flex; flex-direction: column; justify-content: center; gap: 28px; flex: 1; }
+.app .onb-welcome .onb-text h2 { font-size: clamp(34px, 4vw, 54px); }
+.app .onb-welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; }
+.app .onb-welcome-actions a.btn { text-decoration: none; display: inline-flex; align-items: center; }
