@@ -136,7 +136,7 @@ const FOCUSABLE = 'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1
  * closes, focus stays inside while it is open.
  */
 export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; startAt?: number; onClose: () => void }) {
-  const { lang } = useLang();
+  const { lang, setLang } = useLang();
   const t = T[lang];
   const STEPS = STEPS_BY_LANG[lang];
   const [step, setStep] = useState(() => Math.min(Math.max(startAt, 0), STEPS.length - 1));
@@ -148,9 +148,13 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
   const last = step === STEPS.length - 1;
   const s = STEPS[step];
 
+  // Leaving fades the walkthrough out over the demo instead of cutting to it.
+  const [leaving, setLeaving] = useState(false);
   const close = () => {
+    if (leaving) return;
     setOnboardingSeen(true);
-    onClose();
+    setLeaving(true);
+    window.setTimeout(onClose, 360);
   };
   const go = (to: number) => {
     if (to < 0 || to >= STEPS.length || to === step) return;
@@ -204,7 +208,7 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
 
   if (welcome) {
     return (
-      <div className="onb" ref={root} role="dialog" aria-modal="true" aria-labelledby="onb-title" aria-describedby="onb-text" onKeyDown={onKeyDown}>
+      <div className={leaving ? "onb is-leaving" : "onb"} ref={root} role="dialog" aria-modal="true" aria-labelledby="onb-title" aria-describedby="onb-text" onKeyDown={onKeyDown}>
         <div className="onb-photo" aria-hidden="true">
           <img src={STEPS[0].photo} alt="" className="is-on" decoding="async" />
         </div>
@@ -213,9 +217,18 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
             <span className="onb-count">
               <span className="onb-name">Ulysses</span>
             </span>
-            <button type="button" className="btn-ghost onb-skip" onClick={close}>
-              {t.skip}
-            </button>
+            <span className="onb-welcome-top">
+              <span className="onb-lang" role="group" aria-label="Language">
+                {(["en", "es"] as const).map((l) => (
+                  <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}>
+                    {l === "en" ? "English" : "Español"}
+                  </button>
+                ))}
+              </span>
+              <button type="button" className="btn-ghost onb-skip" onClick={close}>
+                {t.skip}
+              </button>
+            </span>
           </div>
           <div className="onb-body onb-welcome">
             <div className="onb-text">
@@ -238,7 +251,7 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
 
   return (
     <div
-      className="onb"
+      className={leaving ? "onb is-leaving" : "onb"}
       ref={root}
       role="dialog"
       aria-modal="true"

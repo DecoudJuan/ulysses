@@ -276,3 +276,15 @@ html[data-theme="oscuro"] .app .onb {
 .app .onb-welcome .onb-text h2 { font-size: clamp(34px, 4vw, 54px); }
 .app .onb-welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; }
 .app .onb-welcome-actions a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Language choice on the welcome screen. */
+.app .onb-welcome-top { display: inline-flex; align-items: center; gap: 14px; }
+.app .onb-lang { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: rgb(127 127 127 / 0.14); }
+.app .onb-lang button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: 600 13px var(--font-ui); cursor: pointer; opacity: 0.7; }
+.app .onb-lang button[aria-pressed="true"] { background: #0d0f12; color: #fff; opacity: 1; }
+html[data-theme="oscuro"] .app .onb-lang button[aria-pressed="true"] { background: #f2f3f5; color: #0d0f12; }
+
+/* Leaving: the walkthrough fades and lifts away, and the demo is behind it. */
+.app .onb { transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 360ms cubic-bezier(0.22, 1, 0.36, 1); }
+.app .onb.is-leaving { opacity: 0; transform: scale(1.03); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .app .onb { transition: none; } }
