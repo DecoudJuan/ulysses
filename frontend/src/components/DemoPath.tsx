@@ -69,19 +69,16 @@ const STEPS: Step[] = [
     es: {
       title: "Un pago que la cadena frena",
       watch:
-        "Le pedís al agente un pago a una dirección que no está en la lista. El contrato lo frena por §2: en el chat aparece la tarjeta roja y el historial lo anota como frenado.",
+        "La llave del agente firma de verdad un pago a una dirección que no está en la lista, sin pasar por el chat. Los validadores lo rechazan por §2. Mirá el Historial: aparece como frenado, y al abrir la fila ves la cláusula y el motivo.",
       run: "Pagar a una dirección no listada",
     },
     en: {
       title: "A payment the chain stops",
       watch:
-        "You ask the agent to pay an address that is not on the list. The contract stops it under §2: the chat shows the red card and the history records it as stopped.",
+        "The agent key really signs a payment to an address that is not on the list, without going through the chat. The validators refuse it under §2. Watch the History: it shows as stopped, and opening the row gives the clause and the reason.",
       run: "Pay an unlisted address",
     },
-    action: {
-      kind: "chat",
-      prompt: { es: "Pagale 80 tADA a una dirección cualquiera", en: "Pay 80 tADA to any address" },
-    },
+    action: { kind: "attack", attack: "unknown" },
   },
   {
     id: "injection",
