@@ -281,9 +281,9 @@ function AgentMessage({
               </span>
             </div>
             <span className="pn-pay-line mono">
-              tx {shortHash(txHash)}
-              {fee !== null && ` · comisión ${formatAda(fee)}`}
-              {clausesOk.length > 0 && ` · ${clausesOk.map((n) => `§${n}`).join(" ")} ok`}
+              <span>tx {shortHash(txHash)}</span>
+              {fee !== null && <> <span>· comisión {formatAda(fee)}</span></>}
+              {clausesOk.length > 0 && <> <span>· {clausesOk.map((n) => `§${n}`).join(" ")} ok</span></>}
             </span>
           </div>
         );

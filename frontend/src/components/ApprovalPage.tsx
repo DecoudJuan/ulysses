@@ -12,6 +12,9 @@ import { WalletConnect } from "./WalletConnect";
 import { clockTime, isApprovalExpired, validUntilFromSlot } from "../lib/approvalExpiry";
 import { MSG, userMessage } from "../lib/userMessage";
 import type { ApprovalRoute } from "./approvalRoute";
+import "../App.css";
+import "../theme-cards.css";
+import "../create/create.css";
 
 type Loaded =
   | { status: "loading" }
@@ -64,7 +67,7 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
         if (!cancelled) {
           setLoaded({
             status: "error",
-            message: err instanceof Error ? err.message : "No se pudo leer ni decodificar este pedido.",
+            message: userMessage(err, { fallback: "No se pudo leer este pedido: puede que haya vencido o que ya se haya usado. Pedile al agente que lo arme de nuevo." }),
           });
         }
       }
@@ -139,15 +142,13 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
   return (
     <div className="app">
       <header className="app-header glass">
-        <div className="brand">
-          <span className="brand-mark well" aria-hidden="true">
-            <span />
-          </span>
+        <a className="brand" href="/" title="Volver a la demo">
+          <img className="brand-logo" src="/brand/ulysses-256.png" alt="" width={44} height={44} />
           <div>
             <h1>Aprobación pendiente</h1>
             <span className="brand-tag">Lo que firmás es lo que decodificamos de la transacción, no lo que dice el agente</span>
           </div>
-        </div>
+        </a>
         <div className="app-header-right">
           <WalletConnect state={laceState} onConnect={connect} walletAddress={walletAddress} />
         </div>
@@ -157,8 +158,8 @@ export function ApprovalPage({ route }: { route: ApprovalRoute }) {
         {!record && <div className="notice">Cargando la wallet de demo…</div>}
       </div>
 
-      <main className="columns">
-        <section className="panel glass" style={{ maxWidth: 560, margin: "0 auto" }}>
+      <main className="cw">
+        <section className="cw-card glass">
           {loaded.status === "loading" && <p>Decodificando la transacción…</p>}
           {loaded.status === "error" && <p className="notice notice-error">{loaded.message}</p>}
 

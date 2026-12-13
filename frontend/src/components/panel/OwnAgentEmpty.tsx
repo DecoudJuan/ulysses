@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { CopyButton } from "./CopyButton";
+import { useScrollFade } from "../../lib/useScrollFade";
 
 /** The MCP server version Claude Desktop and Claude Code run. */
 const SERVER = "ulysses-wallet@0.5.2";
@@ -38,6 +39,7 @@ export function OwnAgentEmpty({
     import.meta.env.DEV && new URLSearchParams(location.search).get("shot")?.includes("desktop") ? "desktop" : "here",
   );
   const id = useId();
+  const fade = useScrollFade<HTMLElement>();
   const tabs: { key: Tab; label: string }[] = [
     { key: "here", label: "En esta página" },
     { key: "desktop", label: "En Claude Desktop" },
@@ -51,7 +53,7 @@ export function OwnAgentEmpty({
   };
 
   return (
-    <section className="pn-own" aria-labelledby="pn-own-title">
+    <section ref={fade} className="pn-own" aria-labelledby="pn-own-title">
       <div className="pn-own-body">
         <h2 id="pn-own-title" className="pn-own-title">
           Hablá con tu agente

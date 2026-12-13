@@ -21,7 +21,7 @@ export const CLAUSES: Clause[] = [
     number: 2,
     clause: "merchant",
     title: "Comercios permitidos",
-    description: "Sólo se puede pagar a direcciones de la lista de comercios.",
+    description: "Solo se puede pagar a direcciones de la lista de comercios.",
   },
   {
     number: 3,
@@ -69,7 +69,7 @@ export const CLAUSES: Clause[] = [
     number: 10,
     clause: "hours",
     title: "Horario permitido",
-    description: "Sólo se paga dentro de la franja horaria del día que eligió el dueño.",
+    description: "Solo se paga dentro de la franja horaria del día que eligió el dueño.",
   },
   {
     number: 11,

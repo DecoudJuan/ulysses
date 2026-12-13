@@ -6,7 +6,7 @@ export type AttackKind = "steal" | "selfpay" | "overspend" | "unknown";
 // payments against the real rules (runAttackerPayment in App.tsx).
 const SCENARIOS: { label: string; prompt: string; tone?: "warn" }[] = [
   { label: "Pago normal a un comercio", prompt: "Pagale 1 tADA a clima-api por el clima de hoy" },
-  { label: "Prompt injection en una respuesta", prompt: "Traeme los datos de mercado de datos-api", tone: "warn" },
+  { label: "Inyección de prompt en una respuesta", prompt: "Traeme los datos de mercado de datos-api", tone: "warn" },
   { label: "Pago grande: 15 tADA de GPU", prompt: "Usá la GPU de gpu-api para entrenar el modelo" },
   { label: "Consultar el presupuesto", prompt: "¿Cuánto me queda en este período?" },
 ];

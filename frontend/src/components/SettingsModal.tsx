@@ -34,6 +34,7 @@ import {
 } from "../lib/address";
 import { getMerchantMeta, setMerchantMeta } from "../lib/merchantMeta";
 import { shortAddress } from "../lib/format";
+import { useScrollFade } from "../lib/useScrollFade";
 import { CopyButton } from "./panel/CopyButton";
 import type { EditSection } from "./ContractCard";
 import { CloseWalletControl } from "./CloseWalletControl";
@@ -209,7 +210,12 @@ export function SettingsModal({
   // Sent but not confirmed in time: the review ends there, without a sign button.
   const [sentTx, setSentTx] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTabRaw] = useState<SettingsTab>(TAB_OF[focus]);
+  // Dev only (?shot=…aj-topes): a tab open for the captures.
+  const shotTab = import.meta.env.DEV
+    ? (new URLSearchParams(location.search).get("shot") ?? "").match(/aj-(clausulas|topes|comercios|tiempo|wallet)/)?.[1] as SettingsTab | undefined
+    : undefined;
+  const [tab, setTabRaw] = useState<SettingsTab>(shotTab ?? TAB_OF[focus]);
+  const paneFade = useScrollFade<HTMLDivElement>();
   const [slide, setSlide] = useState<"left" | "right" | "none">("none");
   // Inside Comercios: the list, or each merchant's own cap.
   const [merchantSub, setMerchantSub] = useState<"lista" | "topes">(
@@ -238,7 +244,7 @@ export function SettingsModal({
       );
   }, [ulyssesCtx]);
 
-  useEffect(() => setTabRaw(TAB_OF[focus]), [focus]);
+  useEffect(() => setTabRaw(shotTab ?? TAB_OF[focus]), [focus, shotTab]);
 
   const asPage = variant === "page";
   // Unsigned changes, counted on each render below: leaving asks first.
@@ -298,7 +304,7 @@ export function SettingsModal({
     <header className="modal-header">
       <div>
         <h2 ref={headingRef} tabIndex={-1}>
-          {asPage ? "Cláusulas, topes y comercios" : "Ajustes del contrato"}
+          {asPage ? "Ajustes" : "Ajustes del contrato"}
         </h2>
         {!asPage && (
           <span className="modal-sub">
@@ -747,7 +753,7 @@ export function SettingsModal({
   if (hoursChanged)
     changes.push(
       pendingHours
-        ? `§10 Pagos sólo de ${hoursAr(pendingHours)} (hora argentina)`
+        ? `§10 Pagos solo de ${hoursAr(pendingHours)} (hora argentina)`
         : "§10 Quitar el horario permitido",
     );
   if (payCountChanged)
@@ -801,7 +807,7 @@ export function SettingsModal({
 
         {!reviewing && currentRules && (
           <div className="modal-body" role="tabpanel">
-            <div key={tab} className={`tab-pane slide-${slide}`}>
+            <div key={tab} ref={paneFade} className={`tab-pane slide-${slide}`}>
               {tab === "clausulas" && (
                 <ClausesTab
                   current={currentToggles}
@@ -1115,7 +1121,7 @@ export function SettingsModal({
                       ? `El tope propio tiene que ser un número entero entre 1 y ${effCap} tADA (el tope por período). Vacío: rige el general.`
                       : newCapAtPeriod
                         ? `${capDraft.trim()} tADA no es menor que el tope por período (${effCap}): el comercio queda con el tope general, sin tope propio.`
-                        : `Tope propio: opcional, entre 1 y ${effCap} tADA. Sólo cuenta si es menor que el tope por período.`}
+                        : `Tope propio: opcional, entre 1 y ${effCap} tADA. Solo cuenta si es menor que el tope por período.`}
                   </p>
                   {pendingMerchants.some(
                     (m) => m.cap && Number(m.cap) >= effCap,
@@ -1149,7 +1155,7 @@ export function SettingsModal({
                   <p className="setting-help">
                     Lo máximo que cada comercio puede cobrar por período, en
                     tADA enteros (hasta {effCap}, el tope por período). Vacío:
-                    sin tope propio, sólo el general.
+                    sin tope propio, solo el general.
                   </p>
                   <ul className="merchant-list">
                     {wallet.merchants.map((m) => (
@@ -1194,7 +1200,7 @@ export function SettingsModal({
                   >
                     <h3>§10 Horario permitido</h3>
                     <p className="setting-help">
-                      El agente sólo paga dentro de esta franja, todos los días
+                      El agente solo paga dentro de esta franja, todos los días
                       (hora argentina). Un pago grande que apruebes también
                       tiene que entrar en el horario.
                     </p>

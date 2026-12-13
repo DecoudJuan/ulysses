@@ -59,7 +59,7 @@ const T = {
     ],
     agentKicker: "Para tu agente",
     agentTitle: "Conectalo a Claude, o a cualquier cliente MCP.",
-    agentLead: "El servidor MCP sólo tiene la llave del agente: puede pagar dentro de las reglas, nunca cambiarlas. Lo creás una vez y queda en tu máquina.",
+    agentLead: "El servidor MCP solo tiene la llave del agente: puede pagar dentro de las reglas, nunca cambiarlas. Lo creás una vez y queda en tu máquina.",
     step1: "1. Creá la llave del agente",
     step2: "2. Sumalo a Claude Desktop o Claude Code",
     copy: "Copiar",
