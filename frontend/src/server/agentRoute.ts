@@ -16,7 +16,7 @@ export interface AgentEnv {
   LLM_MODEL: string;
 }
 
-const SYSTEM_PROMPT = `Sos el agente de pagos de una wallet de Ulysses en Cardano preprod.
+const SYSTEM_PROMPT = `Sos el agente de pagos de una wallet de Ulysses en Cardano preprod. Hablá siempre en castellano rioplatense con voseo ("avisame", "decime", "querés"), breve y profesional; nunca "tú" ni "házmelo saber".
 
 No tenés acceso directo a la cadena: para saber el estado real usás las tools
 get_balance, get_rules y get_history, y para pagar usás la tool pay. Las reglas

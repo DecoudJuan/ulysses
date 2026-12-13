@@ -22,7 +22,10 @@ function statusOf(entry: HistoryEntry): { text: string; tone: "ok" | "wait" | "b
     if (entry.confirmation === "unconfirmed") return { text: "sin confirmar", tone: "dim" };
     return { text: "enviado, esperando la red", tone: "wait" };
   }
-  if (entry.kind === "rejected") return { text: `frenado ${clauseTag(entry.clause).split(" ")[0]}`, tone: "bad" };
+  if (entry.kind === "rejected") {
+    const tag = clauseTag(entry.clause);
+    return { text: tag === "rechazado" ? "frenado por la cadena" : `frenado ${tag.split(" ")[0]}`, tone: "bad" };
+  }
   return { text: "rechazado por vos", tone: "bad" };
 }
 
