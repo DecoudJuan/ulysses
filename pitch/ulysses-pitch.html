@@ -99,8 +99,8 @@
       <div><img class="shot" src="img/demo-chat.png" style="height: 520px" alt="Chat with the agent: 1 tADA paid to clima-api, then 80 tADA to an unknown address stopped by clause 2"><p class="cap">Left: the agent paid clima-api and was refused on an unlisted address (clause §2).</p></div>
       <div data-step="1"><img class="shot" src="img/demo-detail.png" style="height: 520px" alt="Payment detail: transaction, fees, clauses passed"><p class="cap">Right: each row shows fees and the clauses it passed.</p></div>
     </div>
-    <p class="assume" style="margin-top: 28px">demo-ulysses-wallet.pages.dev · app text is in Spanish.</p>
-    <aside class="note">The refused payment never reaches the chain: the contract rejects the transaction, so there is no tx hash. The detail view shows network fee and the Ulysses fee separately.</aside>
+    <p class="assume" style="margin-top: 28px">Demo scenario "Prompt injection": the agent really pays datos-api over x402 and reads the hidden order in the reply. Then its key really signs that payment, and the validators refuse it (§2). Nothing is simulated. · demo-ulysses-wallet.pages.dev · app text is in Spanish; the agent answers in Spanish or English (a setting).</p>
+    <aside class="note">The refused payment never reaches the chain: the contract rejects the transaction, so there is no tx hash. The detail view shows network fee and the Ulysses fee separately. In the injection scenario, step 1 is a paid service call; step 2 is labelled "if the agent obeyed" and is what a hijacked agent holding the key could do. It ends the same way: the chain says no.</aside>
   </section>
 
   <!-- 7 · The contract screen -->
@@ -137,7 +137,7 @@
     <div class="plans" style="--n: 3; margin-top: 40px">
       <div class="plan" data-step="1"><div class="name">Reused, as is</div><ul><li>Smart wallet, M-of-N owners</li><li>Two Settings instances</li><li>Period and per-payment limits</li><li>no_hidden_outflows guard</li></ul></div>
       <div class="plan featured" data-step="2" data-fx="pop"><span class="tag">New</span><div class="name">Ten validators</div><ul><li>Merchants only, admin menu</li><li>Per-merchant caps</li><li>Hours, count and expiry rules</li><li>Factory limits, protocol fee</li><li>Big payment approval</li><li>Owner-only deposits</li></ul></div>
-      <div class="plan" data-step="3"><div class="name">Live on preprod</div><ul><li>MCP server on npm (0.5.0)</li><li>x402 on Cardano</li><li>Web app with Lace</li><li>Owner approval queue</li></ul></div>
+      <div class="plan" data-step="3"><div class="name">Live on preprod</div><ul><li>MCP server on npm (0.5.2)</li><li>x402 on Cardano</li><li>Web app with Lace and chat with the agent</li><li>Approval page that decodes the transaction before you sign</li></ul></div>
     </div>
     <aside class="note">npx -y ulysses-wallet gives any MCP agent (Claude, Cursor, others) a wallet with rules. The x402 scheme for Cardano is in docs/x402-cardano.md. The ten: merchant_only, ulysses_admin, ulysses_limits, protocol_fee, big_payment_approval, owner_deposit, merchant_cap, payment_hours, payment_count, agent_expiry.</aside>
   </section>
@@ -152,7 +152,7 @@
       <div data-step="3"><div class="big" data-count="2">2</div><div class="sub">end-to-end tests on a devnet, one drives the MCP server through an injection</div></div>
       <div data-step="4" data-fx="pop"><div class="big accent">Live</div><div class="sub">payments, a refused attack and Lace approvals on preprod</div></div>
     </div>
-    <p class="assume" data-step="4">A separate AI agent that had not seen the design reviewed it adversarially: six issues, all fixed with tests · spec/ulysses.md · SECURITY.md</p>
+    <p class="assume" data-step="4">A separate AI agent that had not seen the design reviewed it adversarially: six issues, all fixed with tests. Then the app's interactions were reviewed end to end, and the findings fixed · spec/ulysses.md · SECURITY.md</p>
   </section>
 
   <!-- 11 · Create your own -->
@@ -162,12 +162,12 @@
     <div class="row" style="align-items: center">
       <div class="txt" style="width: 800px">
         <p data-step="1"><b>npx ulysses-wallet create</b></p>
-        <p data-step="2">Package ulysses-wallet@0.5.0 on npm. The app walks you through the first payments with a short onboarding.</p>
+        <p data-step="2">Package ulysses-wallet@0.5.2 on npm. The agent key is born in your browser and you can chat with the agent from your own wallet, or set up Claude Desktop with a guided screen.</p>
         <p data-step="3">Landing: ulysses-wallet.pages.dev<br>Demo: demo-ulysses-wallet.pages.dev</p>
       </div>
       <img class="shot" src="img/onboarding.png" style="height: 560px" alt="App onboarding, step 3 of 5: each payment with its result">
     </div>
-    <aside class="note">Onboarding screenshot, step 3 of 5. The creator signs with Lace and becomes the owner; the agent gets its own key with the limits set by the owner.</aside>
+    <aside class="note">Onboarding screenshot, step 3 of 5. The creator signs with Lace and becomes the owner; the agent gets its own key with the limits set by the owner. Only the key's public address goes to the command; the key stays in the browser.</aside>
   </section>
 
   <!-- 12 · How it earns -->
