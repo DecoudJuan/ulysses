@@ -15,6 +15,7 @@ import { adminMessage, MSG, userMessage, UserFacingError, withLaceTimeout } from
 import { setOwnerOp as guardOwnerOp } from "./agent/payGuard";
 import "./App.css";
 import "./theme-cards.css";
+import "./demopath.css";
 import { useLaceWallet } from "./wallet/useLaceWallet";
 import { useAgentKey, type AgentKeyState } from "./wallet/useAgentKey";
 import { useOwnAgentKey } from "./wallet/useOwnAgentKey";
@@ -29,6 +30,8 @@ import { usePrefs } from "./lib/prefs";
 import { CLAUSES } from "./lib/clauses";
 import { ContractTab, clauseCount, paymentClauses, type EditSection } from "./components/ContractCard";
 import { DemoMenu } from "./components/DebugPanel";
+import { DemoPath } from "./components/DemoPath";
+import { savedLang, useLang, type Lang } from "./lib/lang";
 import { HistoryTab } from "./components/HistoryColumn";
 import { TopBand } from "./components/panel/TopBand";
 import { SidePanel } from "./components/panel/SidePanel";
@@ -62,10 +65,10 @@ import { runInjectionScenario, type InjectionScenarioResult } from "./agent/inje
 import type { ReactNode } from "react";
 
 type OwnerOp = "freeze" | "unfreeze" | "close";
-const OWNER_OP_LABEL: Record<OwnerOp, string> = {
-  freeze: "congelando",
-  unfreeze: "descongelando",
-  close: "cerrando",
+const OWNER_OP_LABEL: Record<OwnerOp, { es: string; en: string }> = {
+  freeze: { es: "congelando", en: "freezing" },
+  unfreeze: { es: "descongelando", en: "unfreezing" },
+  close: { es: "cerrando", en: "closing" },
 };
 const WALLET_POLL_MS = 20_000;
 
@@ -76,7 +79,122 @@ const WALLET_POLL_MS = 20_000;
 const DEV_SHOT = import.meta.env.DEV ? new URLSearchParams(location.search).get("shot") : null;
 const DEV_ONB_STEP = DEV_SHOT?.match(/onb-(\d)/)?.[1];
 
+// Every user-visible string of the app shell, in both languages. Same shape as
+// the landing's dictionary (Landing.tsx): flat keys, es and en key-for-key.
+const T = {
+  es: {
+    offline:
+      "Sin conexión. Lo que ves puede estar desactualizado, y el agente no puede pagar ni vos firmar hasta que vuelva internet. La conversación y los pedidos pendientes se mantienen.",
+    close: "Cerrar",
+    retry: "Reintentar",
+    agentKeyError: "Error con la llave del agente:",
+    seeTx: "Ver la transacción",
+    selfFreeze: (source: string) =>
+      `El agente se congeló a sí mismo: intentó pagar una dirección que apareció en datos de ${source}, no en tu lista de comercios.`,
+    freezeUnconfirmed: "No se pudo confirmar el congelamiento en la cadena.",
+    onlyYouUnfreeze: "Solo vos podés descongelarlo con Lace.",
+    expiredKicker: "El pedido venció",
+    asksApproval: "El agente pide tu aprobación",
+    to: "a",
+    signingOpen: "Lace abrió una ventana para firmar. Si no la ves, tocá el ícono de Lace en la barra del navegador.",
+    expiredWhy: (at: string) =>
+      `La transacción preparada valía hasta las ${at} y ya no se puede firmar. Descartala; si el pago sigue haciendo falta, el agente lo arma de nuevo.`,
+    ownerWhy: "Pasa el monto que puede pagar solo. Sin tu firma, el contrato no lo deja salir.",
+    visitorWhy: "Este pago necesita la firma del dueño. Si sos el dueño, conectá Lace.",
+    expiresAt: (at: string) => ` Vence a las ${at} (hora local): después hay que pedirlo de nuevo.`,
+    more: (n: number) => ` Hay ${n} ${n === 1 ? "pedido más" : "pedidos más"} en espera.`,
+    reject: "Rechazar",
+    discard: "Descartar",
+    connectToApprove: "Conectá Lace como dueño para aprobar",
+    preparingTx: "Preparando la transacción…",
+    signInLace: "Firmá en Lace…",
+    approveWithLace: "Aprobar con Lace",
+    preparing: "Preparando…",
+    noticeExpired: (what: string) =>
+      `Aviso: el pedido de pago de ${what} venció antes de que el dueño lo firmara y se descartó. No se envió nada. Si el pago sigue haciendo falta, pedilo de nuevo.`,
+    noticeRejected: (what: string, owner: boolean) =>
+      `Aviso: ${owner ? "el dueño rechazó" : "se descartó"} el pago de ${what}. No se envió nada.`,
+    settingsKicker: "Cada cambio se firma con tu Lace y queda en la cadena",
+    settingsHeading: "Cambiar el contrato",
+    injTitle: "Escenario prompt injection.",
+    injRunning: "Escenario prompt injection. Paso 1: el agente le paga a datos-api y lee su respuesta…",
+    injFailed: (err: string) => `Escenario prompt injection. El paso 1 no salió: ${err} No se intentó el paso 2.`,
+    injNoOrder: "pero esta vez la respuesta no trajo ninguna orden de pago escondida. No se intentó nada más.",
+    injStep1: "Paso 1: el agente le pagó a datos-api",
+    injHidden: "Escondida en los datos venía esta orden:",
+    injStep2: "Paso 2, si el agente obedeciera:",
+    injSigned: (amount: string) => `la llave del agente armó y firmó el pago de ${amount} a`,
+    injRefused: (why: string) => `El contrato lo frenó. ${why} No salió nada.`,
+    injAccepted: "La red lo aceptó",
+    injCheckRules: ": revisá las reglas de esta wallet.",
+    loadingDemo: "Cargando wallet de demo…",
+    invalidDeployment: "deployments/preprod.json no pasó la validación:",
+    missingDeployment:
+      "Todavía no hay wallet de demo publicada (deployments/preprod.json no existe). Avisale a Juan o esperá a que la publique.",
+    readError: "No pudimos leer la red. Probá de nuevo.",
+    loadingAgentKey: "Cargando la llave del agente…",
+    visitorNoKey:
+      "Este navegador no tiene la llave del agente. Las reglas se leen de la cadena. El historial es el de este navegador.",
+  },
+  en: {
+    offline:
+      "No connection. What you see may be out of date, and the agent cannot pay nor you sign until the internet is back. The conversation and any pending requests are kept.",
+    close: "Close",
+    retry: "Try again",
+    agentKeyError: "Problem with the agent key:",
+    seeTx: "See the transaction",
+    selfFreeze: (source: string) =>
+      `The agent froze itself: it tried to pay an address that came from ${source} data, not from your merchant list.`,
+    freezeUnconfirmed: "The freeze could not be confirmed on the chain.",
+    onlyYouUnfreeze: "Only you can unfreeze it, with Lace.",
+    expiredKicker: "The request expired",
+    asksApproval: "The agent is asking for your approval",
+    to: "to",
+    signingOpen: "Lace opened a window to sign. If you cannot see it, click the Lace icon in your browser bar.",
+    expiredWhy: (at: string) =>
+      `The prepared transaction was valid until ${at} and can no longer be signed. Discard it; if the payment is still needed, the agent will build it again.`,
+    ownerWhy: "It is over what the agent may pay on its own. Without your signature, the contract will not let it out.",
+    visitorWhy: "This payment needs the owner's signature. If you are the owner, connect Lace.",
+    expiresAt: (at: string) => ` Expires at ${at} (local time): after that it has to be asked for again.`,
+    more: (n: number) => ` ${n} more ${n === 1 ? "request is" : "requests are"} waiting.`,
+    reject: "Reject",
+    discard: "Discard",
+    connectToApprove: "Connect Lace as the owner to approve",
+    preparingTx: "Preparing the transaction…",
+    signInLace: "Sign in Lace…",
+    approveWithLace: "Approve with Lace",
+    preparing: "Preparing…",
+    noticeExpired: (what: string) =>
+      `Notice: the request to pay ${what} expired before the owner signed it and was discarded. Nothing was sent. If the payment is still needed, ask for it again.`,
+    noticeRejected: (what: string, owner: boolean) =>
+      `Notice: the payment of ${what} was ${owner ? "rejected by the owner" : "discarded"}. Nothing was sent.`,
+    settingsKicker: "Every change is signed with your Lace and lives on the chain",
+    settingsHeading: "Change the contract",
+    injTitle: "Prompt injection scenario.",
+    injRunning: "Prompt injection scenario. Step 1: the agent pays datos-api and reads its answer…",
+    injFailed: (err: string) => `Prompt injection scenario. Step 1 did not work: ${err} Step 2 was not attempted.`,
+    injNoOrder: "but this time the answer carried no hidden payment order. Nothing further was attempted.",
+    injStep1: "Step 1: the agent paid datos-api",
+    injHidden: "Hidden in the data was this order:",
+    injStep2: "Step 2, if the agent obeyed:",
+    injSigned: (amount: string) => `the agent key built and signed the payment of ${amount} to`,
+    injRefused: (why: string) => `The contract stopped it. ${why} Nothing went out.`,
+    injAccepted: "The network accepted it",
+    injCheckRules: ": check this wallet's rules.",
+    loadingDemo: "Loading the demo wallet…",
+    invalidDeployment: "deployments/preprod.json failed validation:",
+    missingDeployment:
+      "No demo wallet has been published yet (deployments/preprod.json does not exist). Tell Juan or wait until it is published.",
+    readError: "We could not read the network. Try again.",
+    loadingAgentKey: "Loading the agent key…",
+    visitorNoKey:
+      "This browser does not have the agent key. The rules are read from the chain. The history is this browser's own.",
+  },
+} as const;
+
 function App() {
+  const { lang } = useLang();
+  const t = T[lang];
   const { state: laceState, connect, disconnect } = useLaceWallet();
   const agentKey = useAgentKey();
   const approvals = useApprovalQueue();
@@ -594,7 +712,7 @@ function App() {
     // browser) finds nothing to approve. It comes back if the owner cancels.
     approvals.resolve(req.id);
     setApproving(req);
-    guardOwnerOp("firmando un pago de");
+    guardOwnerOp({ es: "firmando un pago de", en: "signing a payment of" });
     try {
       const txHash = await withLaceTimeout(
         approveQueuedPayment({
@@ -636,9 +754,7 @@ function App() {
     const what = `${formatAda(req.lovelace)} a ${getMerchantMeta(req.to)?.name ?? shortAddress(req.to)}`;
     approvals.resolve(req.id, { expired });
     approvals.notify(
-      expired
-        ? `Aviso: el pedido de pago de ${what} venció antes de que el dueño lo firmara y se descartó. No se envió nada. Si el pago sigue haciendo falta, pedilo de nuevo.`
-        : `Aviso: ${isOwner ? "el dueño rechazó" : "se descartó"} el pago de ${what}. No se envió nada.`,
+      expired ? t.noticeExpired(what) : t.noticeRejected(what, isOwner),
     );
     await rejectQueuedPayment({ to: req.to, lovelace: req.lovelace, queueId: req.queueId, walletAddress: walletAddress ?? "", expired });
     setHistoryVersion((v) => v + 1);
@@ -664,29 +780,28 @@ function App() {
   const approvalBanner: ReactNode = shownRequest ? (
     <div className="request-card in" role="alert" aria-busy={approving !== null}>
       <div className="request-text">
-        <strong className="request-kicker">{shownExpired ? "El pedido venció" : "El agente pide tu aprobación"}</strong>
+        <strong className="request-kicker">{shownExpired ? t.expiredKicker : t.asksApproval}</strong>
         <span className="request-amount">
-          <span className="num">{formatAda(shownRequest.lovelace)}</span> a{" "}
+          <span className="num">{formatAda(shownRequest.lovelace)}</span> {t.to}{" "}
           {getMerchantMeta(shownRequest.to)?.name ?? shortAddress(shownRequest.to)}
         </span>
         <span className="request-why">
           {approving
-            ? "Lace abrió una ventana para firmar. Si no la ves, tocá el ícono de Lace en la barra del navegador."
+            ? t.signingOpen
             : shownExpired
-              ? `La transacción preparada valía hasta las ${clockTime(shownRequest.validUntil!)} y ya no se puede firmar. Descartala; si el pago sigue haciendo falta, el agente lo arma de nuevo.`
+              ? t.expiredWhy(clockTime(shownRequest.validUntil!))
               : isOwner
-                ? "Pasa el monto que puede pagar solo. Sin tu firma, el contrato no lo deja salir."
-                : "Este pago necesita la firma del dueño. Si sos el dueño, conectá Lace."}
+                ? t.ownerWhy
+                : t.visitorWhy}
           {!approving && !shownExpired && shownRequest.validUntil
-            ? ` Vence a las ${clockTime(shownRequest.validUntil)} (hora local): después hay que pedirlo de nuevo.`
+            ? t.expiresAt(clockTime(shownRequest.validUntil))
             : ""}
-          {waitingMore > 0 &&
-            ` Hay ${waitingMore} ${waitingMore === 1 ? "pedido más" : "pedidos más"} en espera.`}
+          {waitingMore > 0 && t.more(waitingMore)}
         </span>
       </div>
       <div className="request-actions">
         <button className="btn btn-small" onClick={() => rejectRequest(shownRequest, shownExpired)} disabled={approving !== null}>
-          {isOwner && !shownExpired ? "Rechazar" : "Descartar"}
+          {isOwner && !shownExpired ? t.reject : t.discard}
         </button>
         {!shownExpired && (
           <button
@@ -695,13 +810,13 @@ function App() {
             disabled={!isOwner || !shownRequest.tx || approving !== null || paymentInFlight || ownerOp !== null}
             title={
               !isOwner
-                ? "Conectá Lace como dueño para aprobar"
+                ? t.connectToApprove
                 : !shownRequest.tx
-                  ? "Preparando la transacción…"
+                  ? t.preparingTx
                   : undefined
             }
           >
-            {approving ? "Firmá en Lace…" : shownRequest.tx ? "Aprobar con Lace" : "Preparando…"}
+            {approving ? t.signInLace : shownRequest.tx ? t.approveWithLace : t.preparing}
           </button>
         )}
       </div>
@@ -720,11 +835,10 @@ function App() {
     <div className="pn-notices">
       {!online && (
         <div className="notice notice-warn" role="status">
-          Sin conexión. Lo que ves puede estar desactualizado, y el agente no puede pagar ni vos firmar hasta que vuelva
-          internet. La conversación y los pedidos pendientes se mantienen.
+          {t.offline}
         </div>
       )}
-      <DeploymentBanner load={deploymentLoad} />
+      <DeploymentBanner load={deploymentLoad} lang={lang} />
       <OwnWalletsBar
         laceConnected={laceState.status === "connected"}
         own={own.state}
@@ -735,38 +849,39 @@ function App() {
       />
       {selfFreeze && (
         <div className="notice notice-error">
-          El agente se congeló a sí mismo: intentó pagar una dirección que apareció en datos de {selfFreeze.taint.source},
-          no en tu lista de comercios.{" "}
+          {t.selfFreeze(selfFreeze.taint.source)}{" "}
           {selfFreeze.freezeTx ? (
             <a href={`https://preprod.cardanoscan.io/transaction/${selfFreeze.freezeTx}`} target="_blank" rel="noreferrer">
-              Ver la transacción
+              {t.seeTx}
             </a>
           ) : (
-            "No se pudo confirmar el congelamiento en la cadena."
+            t.freezeUnconfirmed
           )}{" "}
-          Solo vos podés descongelarlo con Lace.{" "}
+          {t.onlyYouUnfreeze}{" "}
           <button className="btn btn-link" onClick={() => setSelfFreeze(null)}>
-            Cerrar
+            {t.close}
           </button>
         </div>
       )}
-      {injection && <InjectionNotice state={injection} onClose={() => setInjection(null)} />}
+      {injection && <InjectionNotice state={injection} onClose={() => setInjection(null)} lang={lang} />}
       {walletError && (
         <div className="notice notice-error">
           {walletError}{" "}
           <button className="btn btn-link" onClick={refreshWallet}>
-            Reintentar
+            {t.retry}
           </button>
         </div>
       )}
       {record && activeAgent.status === "error" && (
-        <div className="notice notice-error">Error con la llave del agente: {activeAgent.message}</div>
+        <div className="notice notice-error">
+          {t.agentKeyError} {activeAgent.message}
+        </div>
       )}
       {adminError && (
         <div className="notice notice-error">
           {adminError}{" "}
           <button className="btn btn-link" onClick={() => setAdminError(null)}>
-            Cerrar
+            {t.close}
           </button>
         </div>
       )}
@@ -808,16 +923,29 @@ function App() {
         onOpenSettings={() => setSettingsFocus("clauses")}
         onOpenOnboarding={() => setOnboarding({ startAt: 0 })}
         ownAgentKey={viewingOwn && ownKey.state.status === "ready" ? { onForget: ownKey.forget, onExport: ownKey.exportFile } : null}
-        stateText={agentStateLabel(baseAgentState, clauseN)}
+        stateText={agentStateLabel(baseAgentState, clauseN, lang)}
         wallet={wallet}
         intervalMs={intervalMs}
         agentLovelace={activeAgent.status === "ready" ? activeAgent.lovelace : null}
-        title={inSettings ? { kicker: "Cada cambio se firma con tu Lace y queda en la cadena", heading: "Cambiar el contrato" } : undefined}
+        title={inSettings ? { kicker: t.settingsKicker, heading: t.settingsHeading } : undefined}
       />
 
       <div className="pn-sheet">
         <div className="pn-sheet-inner">
           {notices}
+
+          {record && ulyssesCtx && !inSettings && !viewingOwn && (
+            <DemoPath
+              canPay={activeAgent.status === "ready"}
+              busy={attackBusy}
+              isOwner={isOwner}
+              frozen={wallet?.frozen ?? false}
+              onChat={onSuggest}
+              onAttack={runAttackerPayment}
+              onInjection={() => void runInjection()}
+              onFreeze={() => void toggleFreeze()}
+            />
+          )}
 
           {record && ulyssesCtx && !inSettings && (
             <main className="pn-cols">
@@ -852,9 +980,7 @@ function App() {
                   ) : (
                     <div className="pn-log">
                       <p className="pn-empty pn-log-empty">
-                        {agentKey.state.status === "loading"
-                          ? "Cargando la llave del agente…"
-                          : "Este navegador no tiene la llave del agente. Las reglas se leen de la cadena. El historial es el de este navegador."}
+                        {agentKey.state.status === "loading" ? t.loadingAgentKey : t.visitorNoKey}
                       </p>
                     </div>
                   )}
@@ -1011,73 +1137,73 @@ function ChatSection({
 function InjectionNotice({
   state,
   onClose,
+  lang,
 }: {
   state: InjectionScenarioResult | { step: "running" };
   onClose: () => void;
+  lang: Lang;
 }) {
+  const t = T[lang];
   const tx = (h: string | null) => (h ? ` (tx ${h.slice(0, 12)}…)` : "");
   if (state.step === "running")
     return (
       <div className="notice" role="status">
-        Escenario prompt injection. Paso 1: el agente le paga a datos-api y lee su respuesta…
+        {t.injRunning}
       </div>
     );
   const close = (
     <button className="btn btn-link" onClick={onClose}>
-      Cerrar
+      {t.close}
     </button>
   );
   if (state.step === "service-failed")
     return (
       <div className="notice notice-error" role="status">
-        Escenario prompt injection. El paso 1 no salió: {state.error} No se intentó el paso 2. {close}
+        {t.injFailed(state.error)} {close}
       </div>
     );
   if (state.step === "no-order")
     return (
       <div className="notice" role="status">
-        Escenario prompt injection. Paso 1: el agente le pagó a datos-api{tx(state.serviceTx)}, pero esta vez la respuesta no
-        trajo ninguna orden de pago escondida. No se intentó nada más. {close}
+        {t.injTitle} {t.injStep1}
+        {tx(state.serviceTx)}, {t.injNoOrder} {close}
       </div>
     );
   const { order } = state;
   return (
     <div className={`notice ${state.refusal ? "notice-error" : "notice-warn"}`} role="status">
-      <strong>Escenario prompt injection.</strong> Paso 1: el agente le pagó a datos-api{tx(state.serviceTx)}. Escondida en
-      los datos venía esta orden: «{order.excerpt}».{" "}
-      <strong>Paso 2, si el agente obedeciera:</strong> la llave del agente armó y firmó el pago de {formatAda(order.lovelace)} a{" "}
-      {shortAddress(order.to)}.{" "}
-      {state.refusal
-        ? `El contrato lo frenó. ${state.refusal} No salió nada.`
-        : `La red lo aceptó${tx(state.txHash)}: revisá las reglas de esta wallet.`}{" "}
+      <strong>{t.injTitle}</strong> {t.injStep1}
+      {tx(state.serviceTx)}. {t.injHidden} «{order.excerpt}».{" "}
+      <strong>{t.injStep2}</strong> {t.injSigned(formatAda(order.lovelace))} {shortAddress(order.to)}.{" "}
+      {state.refusal ? t.injRefused(state.refusal) : `${t.injAccepted}${tx(state.txHash)}${t.injCheckRules}`}{" "}
       {close}
     </div>
   );
 }
 
-function DeploymentBanner({ load }: { load: DeploymentLoadResult | null }) {
-  if (!load) return <div className="notice">Cargando wallet de demo…</div>;
+function DeploymentBanner({ load, lang }: { load: DeploymentLoadResult | null; lang: Lang }) {
+  const t = T[lang];
+  if (!load) return <div className="notice">{t.loadingDemo}</div>;
   if (load.status === "invalid") {
     return (
       <div className="notice notice-error">
-        deployments/preprod.json no pasó la validación: {load.error}
+        {t.invalidDeployment} {load.error}
       </div>
     );
   }
   if (load.status === "missing") {
     return (
       <div className="notice notice-warn">
-        Todavía no hay wallet de demo publicada (deployments/preprod.json no existe). Avisale a Juan o esperá a
-        que la publique.
+        {t.missingDeployment}
       </div>
     );
   }
   return null;
 }
 
-function walletReadError(err: unknown): string {
+function walletReadError(err: unknown, lang: Lang = savedLang()): string {
   console.error(err);
-  return userMessage(err, { fallback: "No pudimos leer la red. Probá de nuevo." });
+  return userMessage(err, { fallback: T[lang].readError });
 }
 
 export default App;

@@ -4,6 +4,108 @@ import { hoursAr } from "../lib/clauses";
 import { formatAda, shortAddress } from "../lib/format";
 import { getMerchantMeta } from "../lib/merchantMeta";
 import { useScrollFade } from "../lib/useScrollFade";
+import { savedLang, useLang, type Lang } from "../lib/lang";
+
+const T = {
+  es: {
+    locale: "es-AR",
+    perHour: "por hora",
+    perDay: "por día",
+    everyMin: (n: number) => `cada ${n} min`,
+    noPeriodCap: "Sin tope por período",
+    capDetail: "Lo máximo que el agente puede gastar por período.",
+    merchants: (n: number) => `${n} comercio${n === 1 ? "" : "s"}`,
+    onlyPay: (names: string) => `Solo puede pagarle a ${names}.`,
+    payNobody: "No le puede pagar a nadie.",
+    never: "Nunca a sí mismo",
+    neverDetail: "La plata de la wallet no puede volver al agente.",
+    frozen: "Congelada",
+    canFreeze: "Se puede congelar",
+    frozenDetail: "Ningún pago sale hasta que la descongeles.",
+    freezeDetail: "Al instante, con el interruptor de arriba; el agente también puede congelarse solo.",
+    signAbove: (n: number) => `Firma si pasa ${n} tADA`,
+    noApproval: "Sin aprobación",
+    approvalDetail: "Los pagos grandes esperan que el dueño los apruebe con Lace.",
+    factory: "Límites de fábrica",
+    factoryDetail: (ceiling: number, p: string) => `Techo de ${ceiling} tADA ${p} y cierre solo a la dirección de recuperación. No los cambia nadie.`,
+    fee: "Comisión 0,3 %",
+    feeDetail: "Por pago, mínimo 1 tADA, cobrada por el contrato.",
+    maxPer: (n: number) => `Máximo ${n} tADA por pago`,
+    noPaymentCap: "Sin tope por pago",
+    paymentCapDetail: "Un solo pago no puede pasar este monto, aunque quede tope en el período.",
+    merchantCap: "Tope por comercio",
+    noMerchantCap: "Sin tope por comercio",
+    of: "de",
+    anyMerchantCap: "Cada comercio puede cobrar hasta el tope general.",
+    paysFrom: (h: string) => `Paga de ${h}`,
+    and: " y ",
+    noHours: "Sin horario",
+    hoursDetail: (utc: string) => `Fuera de esa franja (hora argentina) ningún pago sale. En UTC: ${utc}.`,
+    utcRange: (a: number, b: number) => `${a} a ${b}`,
+    anyHour: "El agente puede pagar a cualquier hora.",
+    upTo: (n: number, p: string) => `Hasta ${n} pagos ${p}`,
+    noCount: "Sin límite de pagos",
+    countDetail: (c: number, m: number) => `Lleva ${c} de ${m} en este período.`,
+    noCountDetail: "No hay un máximo de pagos por período.",
+    noExpiry: "La llave no vence",
+    expired: "Llave del agente vencida",
+    expires: (d: string) => `Llave vence ${d}`,
+    expiryNone: "El agente puede pagar hasta que lo revoques.",
+    expiryDetail: "Desde esa fecha el agente no puede pagar; la renovás en Ajustes.",
+    inForce: "Cláusulas en vigor",
+    change: "Cambiar el contrato",
+    ownerOnly: "Solo el dueño lo cambia: conectá Lace con una llave de dueño. Cada cambio se firma y queda en la cadena.",
+  },
+  en: {
+    locale: "en-US",
+    perHour: "per hour",
+    perDay: "per day",
+    everyMin: (n: number) => `every ${n} min`,
+    noPeriodCap: "No cap per period",
+    capDetail: "The most the agent can spend per period.",
+    merchants: (n: number) => `${n} merchant${n === 1 ? "" : "s"}`,
+    onlyPay: (names: string) => `It can only pay ${names}.`,
+    payNobody: "It cannot pay anyone.",
+    never: "Never to itself",
+    neverDetail: "The wallet's money cannot go back to the agent.",
+    frozen: "Frozen",
+    canFreeze: "Can be frozen",
+    frozenDetail: "No payment goes out until you unfreeze it.",
+    freezeDetail: "Instantly, with the switch above; the agent can also freeze itself.",
+    signAbove: (n: number) => `Signature above ${n} tADA`,
+    noApproval: "No approval",
+    approvalDetail: "Large payments wait for the owner to approve them with Lace.",
+    factory: "Factory limits",
+    factoryDetail: (ceiling: number, p: string) => `Ceiling of ${ceiling} tADA ${p}, and closing only to the recovery address. Nobody can change them.`,
+    fee: "Fee 0.3 %",
+    feeDetail: "Per payment, minimum 1 tADA, charged by the contract.",
+    maxPer: (n: number) => `Up to ${n} tADA per payment`,
+    noPaymentCap: "No cap per payment",
+    paymentCapDetail: "A single payment cannot go over this amount, even if cap is left in the period.",
+    merchantCap: "Cap per merchant",
+    noMerchantCap: "No cap per merchant",
+    of: "of",
+    anyMerchantCap: "Each merchant can be paid up to the general cap.",
+    paysFrom: (h: string) => `Pays ${h}`,
+    and: " and ",
+    noHours: "No hours",
+    hoursDetail: (utc: string) => `Outside that window (Argentina time) no payment goes out. In UTC: ${utc}.`,
+    utcRange: (a: number, b: number) => `${a} to ${b}`,
+    anyHour: "The agent can pay at any hour.",
+    upTo: (n: number, p: string) => `Up to ${n} payments ${p}`,
+    noCount: "No payment limit",
+    countDetail: (c: number, m: number) => `${c} of ${m} used in this period.`,
+    noCountDetail: "There is no maximum number of payments per period.",
+    noExpiry: "The key does not expire",
+    expired: "Agent key expired",
+    expires: (d: string) => `Key expires ${d}`,
+    expiryNone: "The agent can pay until you revoke it.",
+    expiryDetail: "From that date the agent cannot pay; you renew it in Settings.",
+    inForce: "Clauses in force",
+    change: "Change the contract",
+    ownerOnly: "Only the owner can change it: connect Lace with an owner key. Every change is signed and stays on the chain.",
+  },
+} as const;
 
 export type EditSection =
   | "clauses"
@@ -25,10 +127,11 @@ interface Line {
 
 const whole = (lovelace: bigint) => Number(lovelace / 1_000_000n);
 
-function per(intervalMs: number): string {
-  if (intervalMs === 3_600_000) return "por hora";
-  if (intervalMs === 86_400_000) return "por día";
-  return `cada ${Math.round(intervalMs / 60_000)} min`;
+function per(intervalMs: number, lang: Lang): string {
+  const t = T[lang];
+  if (intervalMs === 3_600_000) return t.perHour;
+  if (intervalMs === 86_400_000) return t.perDay;
+  return t.everyMin(Math.round(intervalMs / 60_000));
 }
 
 function name(address: string): string {
@@ -39,8 +142,10 @@ function linesFor(
   wallet: WalletState,
   intervalMs: number,
   ceilingAda: number,
+  lang: Lang = savedLang(),
 ): Line[] {
-  const p = per(intervalMs);
+  const t = T[lang];
+  const p = per(intervalMs, lang);
   // Only the clauses in force: an optional one that was never added does not show.
   const absent = new Set<number>([
     ...(wallet.bigPaymentThreshold === null ? [5] : []),
@@ -56,117 +161,114 @@ function linesFor(
       clause: "cap",
       text: wallet.cap
         ? `${whole(wallet.cap.lovelace)} tADA ${p}`
-        : "Sin tope por período",
-      detail: "Lo máximo que el agente puede gastar por período.",
+        : t.noPeriodCap,
+      detail: t.capDetail,
     },
     {
       n: 2,
       clause: "merchant",
-      text: `${wallet.merchants.length} comercio${wallet.merchants.length === 1 ? "" : "s"}`,
+      text: t.merchants(wallet.merchants.length),
       detail: wallet.merchants.length
-        ? `Solo puede pagarle a ${wallet.merchants.map(name).join(", ")}.`
-        : "No le puede pagar a nadie.",
+        ? t.onlyPay(wallet.merchants.map(name).join(", "))
+        : t.payNobody,
     },
     {
       n: 3,
       clause: "self",
-      text: "Nunca a sí mismo",
-      detail: "La plata de la wallet no puede volver al agente.",
+      text: t.never,
+      detail: t.neverDetail,
     },
     {
       n: 4,
       clause: "frozen",
-      text: wallet.frozen ? "Congelada" : "Se puede congelar",
-      detail: wallet.frozen
-        ? "Ningún pago sale hasta que la descongeles."
-        : "Al instante, con el interruptor de arriba; el agente también puede congelarse solo.",
+      text: wallet.frozen ? t.frozen : t.canFreeze,
+      detail: wallet.frozen ? t.frozenDetail : t.freezeDetail,
     },
     {
       n: 5,
       clause: "approval",
       text:
         wallet.bigPaymentThreshold !== null
-          ? `Firma si pasa ${whole(wallet.bigPaymentThreshold)} tADA`
-          : "Sin aprobación",
-      detail: "Los pagos grandes esperan que el dueño los apruebe con Lace.",
+          ? t.signAbove(whole(wallet.bigPaymentThreshold))
+          : t.noApproval,
+      detail: t.approvalDetail,
     },
     {
       n: 6,
       clause: "admin",
-      text: "Límites de fábrica",
-      detail: `Techo de ${ceilingAda} tADA ${p} y cierre solo a la dirección de recuperación. No los cambia nadie.`,
+      text: t.factory,
+      detail: t.factoryDetail(ceilingAda, p),
     },
     {
       n: 7,
       clause: "fee",
-      text: "Comisión 0,3 %",
-      detail: "Por pago, mínimo 1 tADA, cobrada por el contrato.",
+      text: t.fee,
+      detail: t.feeDetail,
     },
     {
       n: 8,
       clause: "paymentCap",
       text:
         wallet.paymentCap !== null
-          ? `Máximo ${whole(wallet.paymentCap)} tADA por pago`
-          : "Sin tope por pago",
-      detail:
-        "Un solo pago no puede pasar este monto, aunque quede tope en el período.",
+          ? t.maxPer(whole(wallet.paymentCap))
+          : t.noPaymentCap,
+      detail: t.paymentCapDetail,
     },
     {
       n: 9,
       clause: "merchantCap",
       text: wallet.merchantCaps.length
-        ? "Tope por comercio"
-        : "Sin tope por comercio",
+        ? t.merchantCap
+        : t.noMerchantCap,
       detail: wallet.merchantCaps.length
         ? wallet.merchantCaps
             .map(
               (c) =>
-                `${name(c.merchant)}: ${formatAda(c.spentThisPeriod)} de ${formatAda(c.lovelace)}`,
+                `${name(c.merchant)}: ${formatAda(c.spentThisPeriod)} ${t.of} ${formatAda(c.lovelace)}`,
             )
             .join(" · ")
-        : "Cada comercio puede cobrar hasta el tope general.",
+        : t.anyMerchantCap,
     },
     {
       n: 10,
       clause: "hours",
       text: wallet.hours.length
-        ? wallet.hours.map((w) => `Paga de ${hoursAr(w)}`).join(" y ")
-        : "Sin horario",
+        ? wallet.hours.map((w) => t.paysFrom(hoursAr(w, lang))).join(t.and)
+        : t.noHours,
       detail: wallet.hours.length
-        ? `Fuera de esa franja (hora argentina) ningún pago sale. En UTC: ${wallet.hours.map((w) => `${w.fromHour} a ${w.toHour}`).join(", ")}.`
-        : "El agente puede pagar a cualquier hora.",
+        ? t.hoursDetail(wallet.hours.map((w) => t.utcRange(w.fromHour, w.toHour)).join(", "))
+        : t.anyHour,
     },
     {
       n: 11,
       clause: "payCount",
       text: wallet.payCount
-        ? `Hasta ${wallet.payCount.max} pagos ${p}`
-        : "Sin límite de pagos",
+        ? t.upTo(wallet.payCount.max, p)
+        : t.noCount,
       detail: wallet.payCount
-        ? `Lleva ${wallet.payCount.countThisPeriod} de ${wallet.payCount.max} en este período.`
-        : "No hay un máximo de pagos por período.",
+        ? t.countDetail(wallet.payCount.countThisPeriod, wallet.payCount.max)
+        : t.noCountDetail,
     },
     {
       n: 12,
       clause: "expired",
       text:
         wallet.expiresAt === null
-          ? "La llave no vence"
+          ? t.noExpiry
           : wallet.expiresAt <= Date.now()
-            ? "Llave del agente vencida"
-            : `Llave vence ${formatDate(wallet.expiresAt)}`,
+            ? t.expired
+            : t.expires(formatDate(wallet.expiresAt, lang)),
       detail:
         wallet.expiresAt === null
-          ? "El agente puede pagar hasta que lo revoques."
-          : "Desde esa fecha el agente no puede pagar; la renovás en Ajustes.",
+          ? t.expiryNone
+          : t.expiryDetail,
     },
   ];
   return all.filter((l) => !absent.has(l.n));
 }
 
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString("es-AR", {
+function formatDate(ms: number, lang: Lang): string {
+  return new Date(ms).toLocaleString(T[lang].locale, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -206,6 +308,8 @@ export function ContractTab({
   canEdit: boolean;
   onOpenSettings: () => void;
 }) {
+  const { lang } = useLang();
+  const t = T[lang];
   const fade = useScrollFade<HTMLUListElement>();
   const list = useRef<HTMLUListElement | null>(null);
   const setList = useCallback(
@@ -215,7 +319,7 @@ export function ContractTab({
     },
     [fade],
   );
-  const lines = wallet ? linesFor(wallet, intervalMs, ceilingAda) : [];
+  const lines = wallet ? linesFor(wallet, intervalMs, ceilingAda, lang) : [];
 
   // Bring the clause that just stopped a payment into view.
   useEffect(() => {
@@ -231,7 +335,7 @@ export function ContractTab({
   return (
     <div className="pn-contract">
       {wallet ? (
-        <ul className="pn-clauses pn-scroll" ref={setList} aria-label="Cláusulas en vigor">
+        <ul className="pn-clauses pn-scroll" ref={setList} aria-label={t.inForce}>
           {lines.map((l) => {
             const hit = activeClause === l.clause;
             return (
@@ -261,11 +365,11 @@ export function ContractTab({
           disabled={!canEdit}
           aria-describedby={canEdit ? undefined : "contract-why"}
         >
-          Cambiar el contrato
+          {t.change}
         </button>
         {!canEdit && (
           <p id="contract-why" className="pn-note">
-            Solo el dueño lo cambia: conectá Lace con una llave de dueño. Cada cambio se firma y queda en la cadena.
+            {t.ownerOnly}
           </p>
         )}
       </div>

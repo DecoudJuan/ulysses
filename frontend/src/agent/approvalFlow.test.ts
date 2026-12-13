@@ -9,14 +9,17 @@ afterEach(() => _resetPayGuard());
 
 describe("owner transaction in flight (C1)", () => {
   it("holds agent payments while the owner freezes, with a clear reason", () => {
-    setOwnerOp("congelando");
-    const result = checkPayGuard(gpu, 1_000_000n);
-    expect(result.ok).toBe(false);
-    expect(!result.ok && result.reason).toMatch(/congelando la wallet/);
+    setOwnerOp({ es: "congelando", en: "freezing" });
+    const es = checkPayGuard(gpu, 1_000_000n, "es");
+    expect(es.ok).toBe(false);
+    expect(!es.ok && es.reason).toMatch(/congelando la wallet/);
+    // The same refusal reaches an English owner in English.
+    const en = checkPayGuard(gpu, 1_000_000n, "en");
+    expect(!en.ok && en.reason).toMatch(/freezing the wallet/);
   });
 
   it("lets payments through once the owner transaction is confirmed", () => {
-    setOwnerOp("congelando");
+    setOwnerOp({ es: "congelando", en: "freezing" });
     setOwnerOp(null);
     expect(checkPayGuard(gpu, 1_000_000n).ok).toBe(true);
   });
@@ -41,13 +44,20 @@ describe("a refused payment can be retried (M11)", () => {
 
 describe("the chat says what a paying tool really did (C3)", () => {
   it("'Pagó' only with a transaction", () => {
-    expect(toolLabel("pay", "output-available", { status: "sent", txHash: "abc" })).toBe("Pagó");
-    expect(toolLabel("pay", "output-error")).toBe("Intentó pagar");
-    expect(toolLabel("use_gpu", "output-available", { status: "pending_approval" })).toBe("Pidió tu aprobación");
-    expect(toolLabel("pay", "input-available")).toBe("Pagando…");
+    expect(toolLabel("pay", "output-available", { status: "sent", txHash: "abc" }, "es")).toBe("Pagó");
+    expect(toolLabel("pay", "output-error", undefined, "es")).toBe("Intentó pagar");
+    expect(toolLabel("use_gpu", "output-available", { status: "pending_approval" }, "es")).toBe("Pidió tu aprobación");
+    expect(toolLabel("pay", "input-available", undefined, "es")).toBe("Pagando…");
+  });
+
+  it("says the same in English", () => {
+    expect(toolLabel("pay", "output-available", { status: "sent", txHash: "abc" }, "en")).toBe("Paid");
+    expect(toolLabel("pay", "output-error", undefined, "en")).toBe("Tried to pay");
+    expect(toolLabel("use_gpu", "output-available", { status: "pending_approval" }, "en")).toBe("Asked for your approval");
+    expect(toolLabel("pay", "input-available", undefined, "en")).toBe("Paying…");
   });
 
   it("reading tools keep their label", () => {
-    expect(toolLabel("get_balance", "output-error")).toBe("Consultó el saldo");
+    expect(toolLabel("get_balance", "output-error", undefined, "es")).toBe("Consultó el saldo");
   });
 });

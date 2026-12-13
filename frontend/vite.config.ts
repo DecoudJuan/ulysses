@@ -100,8 +100,10 @@ export default defineConfig(({ mode }) => {
       {
         name: 'ulysses-head',
         transformIndexHtml(html: string) {
+          // index.html ships `lang="en"` for both builds; lib/lang.ts sets the
+          // real one on <html> at runtime (?lang=, then the saved choice,
+          // then English), so nothing is rewritten here.
           return html
-            .replace('<html lang="en">', landing ? '<html lang="en">' : '<html lang="es">')
             .replace('<title>Ulysses</title>', landing ? LANDING_HEAD + LANDING_HEAD_STYLE : DEMO_HEAD)
         },
         // Pages serves /privacidad from privacidad.html: each legal page gets

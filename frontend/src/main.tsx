@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { parseApprovalRoute } from './components/approvalRoute.ts'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+import { LangProvider } from './lib/lang.ts'
 
 const App = lazy(() => import('./App.tsx'))
 const Landing = lazy(() => import('./Landing.tsx').then((m) => ({ default: m.Landing })))
@@ -40,7 +41,9 @@ const view =
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <Suspense fallback={null}>{view}</Suspense>
+      <LangProvider>
+        <Suspense fallback={null}>{view}</Suspense>
+      </LangProvider>
     </ErrorBoundary>
   </StrictMode>,
 )
