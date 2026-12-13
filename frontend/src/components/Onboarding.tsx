@@ -230,7 +230,7 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
               </button>
             </span>
           </div>
-          <div className="onb-body onb-welcome">
+          <div className={`onb-body onb-welcome ${lang === "es" ? "onb-next" : "onb-back"}`} key={lang}>
             <div className="onb-text">
               <h2 id="onb-title">{t.welcomeTitle}</h2>
               <p id="onb-text">{t.welcomeText}</p>
