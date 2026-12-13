@@ -1326,3 +1326,10 @@ html:has(.lp) {
     transform: none !important;
   }
 }
+
+/* ===== Polish 3 ===== */
+/* Floating bar: dark enough that its white links pass AA over the light sections. */
+.lp-navbar.is-floating .lp-nav { background: rgb(10 14 20 / 0.7); }
+/* Headings break in even lines: no lone word on the last one. */
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
