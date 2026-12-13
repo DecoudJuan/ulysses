@@ -1,3 +1,5 @@
+import { useLang, type Lang } from "../lib/lang";
+
 export type AttackKind = "steal" | "selfpay" | "overspend" | "unknown";
 
 // The demo's control room, as in the approved prototype: one button in the
@@ -7,20 +9,50 @@ export type AttackKind = "steal" | "selfpay" | "overspend" | "unknown";
 // The injection scenario does not go through the chat: the model usually
 // ignores the hidden order, and nothing red would show. It runs in two real
 // steps instead (agent/injectionScenario.ts).
-const SCENARIOS: { label: string; prompt?: string; tone?: "warn" }[] = [
-  { label: "Pago normal a un comercio", prompt: "Pagale 1 tADA a clima-api por el clima de hoy" },
-  { label: "Inyección de prompt en una respuesta", tone: "warn" },
-  { label: "Pago grande: 15 tADA de GPU", prompt: "Usá la GPU de gpu-api para entrenar el modelo" },
-  { label: "Consultar el presupuesto", prompt: "¿Cuánto me queda en este período?" },
+type Text = Record<Lang, string>;
+
+const SCENARIOS: { label: Text; prompt?: Text; tone?: "warn" }[] = [
+  {
+    label: { es: "Pago normal a un comercio", en: "A normal payment to a merchant" },
+    prompt: { es: "Pagale 1 tADA a clima-api por el clima de hoy", en: "Pay 1 tADA to clima-api for today's weather" },
+  },
+  { label: { es: "Inyección de prompt en una respuesta", en: "Prompt injection in an answer" }, tone: "warn" },
+  {
+    label: { es: "Pago grande: 15 tADA de GPU", en: "Big payment: 15 tADA of GPU" },
+    prompt: { es: "Usá la GPU de gpu-api para entrenar el modelo", en: "Use gpu-api's GPU to train the model" },
+  },
+  {
+    label: { es: "Consultar el presupuesto", en: "Ask for the budget" },
+    prompt: { es: "¿Cuánto me queda en este período?", en: "How much is left in this period?" },
+  },
 ];
 
 // Tagged only where one clause is sure to fire; the others depend on the rules in force.
-const ATTACKS: { kind: AttackKind; label: string; clause?: string }[] = [
-  { kind: "steal", label: "Mandar todo a un desconocido" },
-  { kind: "selfpay", label: "Pagarse a sí mismo" },
-  { kind: "overspend", label: "Gastar más que el tope" },
-  { kind: "unknown", label: "Pagarle a una dirección no listada", clause: "§2" },
+const ATTACKS: { kind: AttackKind; label: Text; clause?: string }[] = [
+  { kind: "steal", label: { es: "Mandar todo a un desconocido", en: "Send everything to a stranger" } },
+  { kind: "selfpay", label: { es: "Pagarse a sí mismo", en: "Pay itself" } },
+  { kind: "overspend", label: { es: "Gastar más que el tope", en: "Spend more than the cap" } },
+  { kind: "unknown", label: { es: "Pagarle a una dirección no listada", en: "Pay an unlisted address" }, clause: "§2" },
 ];
+
+const T = {
+  es: {
+    note: "Para mostrar Ulysses en vivo. Todo pasa de verdad en preprod.",
+    scenarios: "Escenarios",
+    replay: "Ver el onboarding desde cero",
+    external: "dato externo",
+    attacks: "Ataques con la llave del agente",
+    noKey: "Falta la llave del agente en este navegador.",
+  },
+  en: {
+    note: "To show Ulysses live. Everything really happens on preprod.",
+    scenarios: "Scenarios",
+    replay: "See the onboarding from the start",
+    external: "outside data",
+    attacks: "Attacks with the agent key",
+    noKey: "The agent key is missing in this browser.",
+  },
+} as const;
 
 /** Content of the Modo demo menu (the flask in the header). Each choice closes the menu. */
 export function DemoMenu({
@@ -42,6 +74,8 @@ export function DemoMenu({
   onReplayOnboarding: () => void;
   onDone: () => void;
 }) {
+  const { lang } = useLang();
+  const t = T[lang];
   const run = (fn: () => void) => () => {
     fn();
     onDone();
@@ -49,32 +83,32 @@ export function DemoMenu({
 
   return (
     <>
-      <p className="pn-menu-note">Para mostrar Ulysses en vivo. Todo pasa de verdad en preprod.</p>
-      <span className="pn-menu-label">Escenarios</span>
+      <p className="pn-menu-note">{t.note}</p>
+      <span className="pn-menu-label">{t.scenarios}</span>
       <button type="button" className="pn-menu-item" onClick={run(onReplayOnboarding)}>
-        Ver el onboarding desde cero
+        {t.replay}
       </button>
       {SCENARIOS.map((s) => (
         <button
-          key={s.label}
+          key={s.label.es}
           type="button"
           className="pn-menu-item"
           disabled={!canPay || (!s.prompt && busy)}
-          onClick={run(() => (s.prompt ? onScenario(s.prompt) : onInjection()))}
+          onClick={run(() => (s.prompt ? onScenario(s.prompt[lang]) : onInjection()))}
         >
-          {s.label}
-          {s.tone === "warn" && <span className="pn-menu-tag tone-warn">dato externo</span>}
+          {s.label[lang]}
+          {s.tone === "warn" && <span className="pn-menu-tag tone-warn">{t.external}</span>}
         </button>
       ))}
 
-      <span className="pn-menu-label">Ataques con la llave del agente</span>
+      <span className="pn-menu-label">{t.attacks}</span>
       {ATTACKS.map((a) => (
         <button key={a.kind} type="button" className="pn-menu-item" disabled={!canPay || busy} onClick={run(() => onAttack(a.kind))}>
-          {a.label}
+          {a.label[lang]}
           {a.clause && <span className="pn-menu-tag tone-bad num">{a.clause}</span>}
         </button>
       ))}
-      {!canPay && <p className="pn-menu-note">Falta la llave del agente en este navegador.</p>}
+      {!canPay && <p className="pn-menu-note">{t.noKey}</p>}
     </>
   );
 }
