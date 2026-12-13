@@ -9,6 +9,8 @@ export interface ApprovalRequest {
   tx?: string;
   /** The server queue's id for this request, if it was posted there. */
   queueId?: string;
+  /** The wallet (script address) the payment leaves from. Banners show only the open wallet's. */
+  wallet?: string;
   /** When the prepared transaction stops being valid (ms), read from its TTL. */
   validUntil?: number | null;
 }

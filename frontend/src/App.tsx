@@ -158,7 +158,11 @@ function App() {
   const [approving, setApproving] = useState<ApprovalRequest | null>(null);
   // The clock the approval banner checks expiry against: ticks when the shown request expires.
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const firstValidUntil = approvals.queue[0]?.validUntil ?? null;
+  // The requests of the wallet on screen: a request made on the demo is not
+  // shown (nor signed) while one of the owner's own wallets is open.
+  const openWallet = (record?.scripts.walletAddress as string | undefined) ?? null;
+  const queueHere = approvals.queue.filter((r) => !r.wallet || r.wallet === openWallet);
+  const firstValidUntil = queueHere[0]?.validUntil ?? null;
   useEffect(() => {
     if (firstValidUntil === null) return;
     setNowTick(Date.now());
@@ -641,8 +645,8 @@ function App() {
             ? "pensando"
             : "reposo";
 
-  const shownRequest = approving ?? approvals.queue[0] ?? null;
-  const waitingMore = approvals.queue.length - (approving ? 0 : 1);
+  const shownRequest = approving ?? queueHere[0] ?? null;
+  const waitingMore = queueHere.length - (approving ? 0 : 1);
   const shownExpired = shownRequest !== null && !approving && isApprovalExpired(shownRequest.validUntil, nowTick);
   const approvalBanner: ReactNode = shownRequest ? (
     <div className="request-card in" role="alert" aria-busy={approving !== null}>

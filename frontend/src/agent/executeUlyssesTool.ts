@@ -64,7 +64,7 @@ export interface ToolExecutionContext {
   onWalletChange: (wallet: WalletState) => void;
   // Returns the queue entry's id, so the caller can later attach the built
   // tx (#34) or check whether it's still pending/was just resolved (#39.1).
-  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string }) => string;
+  onApprovalNeeded: (request: { to: string; lovelace: bigint; toolCallId: string; wallet?: string }) => string;
   onHistoryChange?: () => void;
   onClauseTriggered?: (clause: UlyssesFailure) => void;
   // #39.1: a payment to the same destination/amount is already pending the
@@ -327,7 +327,7 @@ async function requestApproval(
   ctx: ToolExecutionContext,
   toolCallId: string,
 ): Promise<ToolExecutionResult> {
-  const id = ctx.onApprovalNeeded({ to, lovelace, toolCallId });
+  const id = ctx.onApprovalNeeded({ to, lovelace, toolCallId, wallet: ctx.record.scripts.walletAddress as string });
   try {
     // Built now and signed later: on a settled chain, or it spends a UTxO a
     // payment still in flight already spent.
