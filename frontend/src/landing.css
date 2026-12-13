@@ -13,12 +13,6 @@
   --lp-on-dark: #f3f1ec;
   --lp-on-dark-2: #a9adb4;
   --lp-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
-  /* Motion language: one decelerating ease for reveals, one soft spring for the nav. */
-  --lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --lp-spring: var(--lp-spring);
-  --lp-pad-y: clamp(56px, 7vw, 84px);
-  --lp-gutter: clamp(16px, 3vw, 32px);
-  --lp-photo-max: 1680px;
   color: var(--lp-ink);
   background: var(--lp-paper);
   font-family: var(--font-ui);
@@ -34,24 +28,12 @@
   flex-direction: column;
   color: var(--lp-on-dark);
   isolation: isolate;
-  background: var(--lp-night);
 }
-/* The photo is capped (it is only 1344px wide) and centred on a dark matte, and
-   is taller than the hero so the parallax never shows an empty edge. */
 .lp-hero-photo {
   position: absolute;
-  inset: -8% 0;
-  max-width: var(--lp-photo-max);
-  margin-inline: auto;
+  inset: 0;
   z-index: -1;
   background: #06121c url("/landing/hero.jpg") center 35% / cover no-repeat;
-  background: #06121c image-set(url("/landing/hero.webp") type("image/webp"), url("/landing/hero.jpg") type("image/jpeg")) center 35% / cover no-repeat;
-}
-@media (min-width: 1700px) {
-  .lp-hero-photo {
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 72px, #000 calc(100% - 72px), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 72px, #000 calc(100% - 72px), transparent);
-  }
 }
 .lp-hero-photo::after {
   content: "";
@@ -122,7 +104,7 @@
   align-items: center;
   gap: 12px;
   height: 44px;
-  padding: 0 6px 0 18px; /* room for the round dot on the right */
+  padding: 0 6px 0 18px;
   border-radius: 999px;
   border: 1px solid rgb(255 255 255 / 0.4);
   background: rgb(0 0 0 / 0.25);
@@ -130,12 +112,6 @@
   font: 500 14px var(--font-ui);
   text-decoration: none;
   cursor: pointer;
-}
-.lp-pill:not(:has(.lp-pill-dot)) {
-  /* No dot (e.g. "Install Lace"): symmetric padding, label centred. */
-  padding: 0 18px;
-  justify-content: center;
-  white-space: nowrap;
 }
 .lp-pill-dot {
   display: grid;
@@ -195,8 +171,6 @@
   padding: 0 24px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  text-align: center;
   border-radius: 999px;
   font: 600 15px var(--font-ui);
   text-decoration: none;
@@ -235,9 +209,9 @@
   color: var(--lp-on-dark-2);
 }
 .lp-inner {
-  max-width: 1240px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: var(--lp-pad-y) var(--lp-gutter);
+  padding: 112px clamp(20px, 4vw, 48px);
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -351,11 +325,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
-.lp-photo-card picture,
-.lp-split > picture,
-.lp-closing picture {
-  display: contents;
-}
 .lp-photo-card img {
   width: 100%;
   height: 100%;
@@ -447,9 +416,9 @@
 }
 .lp-closing-photo {
   position: absolute;
-  inset: -8% 0;
+  inset: 0;
   width: 100%;
-  height: 116%;
+  height: 100%;
   object-fit: cover;
   z-index: -1;
 }
@@ -511,9 +480,8 @@
   .lp-side-photo {
     min-height: 260px;
   }
-  .lp {
-    --lp-pad-y: 48px;
-    --lp-gutter: 18px;
+  .lp-inner {
+    padding: 72px 20px;
   }
   .lp-closing-body {
     justify-self: stretch;
@@ -807,7 +775,7 @@
   width: 38px;
   border-radius: 999px;
   background: #fff;
-  transition: transform 0.28s var(--lp-spring);
+  transition: transform 0.28s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 .lp-lang.is-es .lp-lang-thumb {
   transform: translateX(38px);
@@ -901,7 +869,7 @@
 .lp-navbar {
   top: 0;
   padding: 0;
-  transition: top 0.3s var(--lp-ease), padding 0.3s var(--lp-ease);
+  transition: top 0.3s ease, padding 0.3s ease;
 }
 .lp-navbar .lp-nav {
   width: 100%;
@@ -913,8 +881,8 @@
   -webkit-backdrop-filter: none;
   box-shadow: none;
   transition:
-    width 0.35s var(--lp-spring),
-    padding 0.35s var(--lp-spring),
+    width 0.35s cubic-bezier(0.3, 0.7, 0.2, 1),
+    padding 0.35s cubic-bezier(0.3, 0.7, 0.2, 1),
     border-radius 0.35s,
     background 0.35s,
     border-color 0.35s,
@@ -973,7 +941,7 @@
 .lp-foot { z-index: 1; margin-top: 0; }
 .lp-light > .lp-inner:first-child,
 .lp-dark > .lp-inner:first-child {
-  padding-top: calc(var(--lp-pad-y) + 36px);
+  padding-top: calc(112px + 36px);
 }
 .lp-closing-body {
   padding-top: calc(48px + 36px);
@@ -1190,7 +1158,7 @@ html:has(.lp) {
   opacity: 0;
   transform: translateY(0.45em);
   filter: blur(6px);
-  animation: lp-word-in 0.9s var(--lp-ease) forwards;
+  animation: lp-word-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
 }
 @keyframes lp-word-in {
   to {
@@ -1203,7 +1171,7 @@ html:has(.lp) {
 .lp-hero > p,
 .lp-hero .lp-cta {
   opacity: 0;
-  animation: lp-fade-up 0.9s var(--lp-ease) forwards;
+  animation: lp-fade-up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
 }
 .lp-hero .lp-kicker { animation-delay: 0.05s; }
 .lp-hero > p { animation-delay: 0.85s; }
@@ -1219,7 +1187,7 @@ html:has(.lp) {
   max-width: 120px;
   overflow: hidden;
   white-space: nowrap;
-  transition: max-width 0.4s var(--lp-spring), opacity 0.3s, transform 0.4s;
+  transition: max-width 0.4s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.3s, transform 0.4s;
 }
 .lp-navbar.is-compact .lp-brand-name {
   max-width: 0;
@@ -1227,7 +1195,7 @@ html:has(.lp) {
   transform: translateX(-6px);
 }
 .lp-brand img {
-  transition: transform 0.4s var(--lp-spring);
+  transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 .lp-navbar.is-compact .lp-brand img {
   transform: scale(1.15);
@@ -1236,9 +1204,8 @@ html:has(.lp) {
 /* Blocks rise into place when they first appear. */
 [data-reveal] {
   opacity: 0;
-  transform: translateY(24px) scale(0.985);
-  transform-origin: 50% 100%;
-  transition: opacity 0.7s var(--lp-ease), transform 0.7s var(--lp-ease);
+  transform: translateY(28px);
+  transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 [data-reveal].is-in {
   opacity: 1;
@@ -1247,11 +1214,30 @@ html:has(.lp) {
 .lp-grid3[data-reveal] > * {
   opacity: 0;
   transform: translateY(24px);
-  transition: opacity 0.6s var(--lp-ease), transform 0.7s var(--lp-ease);
+  transition: opacity 0.7s, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .lp-grid3[data-reveal].is-in > * { opacity: 1; transform: none; }
 .lp-grid3[data-reveal].is-in > :nth-child(2) { transition-delay: 0.12s; }
 .lp-grid3[data-reveal].is-in > :nth-child(3) { transition-delay: 0.24s; }
+
+/* The first light section grows as you scroll into it (scroll-driven where supported). */
+@supports (animation-timeline: view()) {
+  #como {
+    animation: lp-grow linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 35%;
+  }
+  @keyframes lp-grow {
+    from {
+      transform: scale(0.9);
+      border-radius: 64px 64px 36px 36px;
+    }
+    to {
+      transform: scale(1);
+      border-radius: 0 0 36px 36px;
+    }
+  }
+}
 
 /* Footer wordmark: letters rise one by one. */
 .lp-wordmark[data-reveal] {
@@ -1262,7 +1248,7 @@ html:has(.lp) {
   display: inline-block;
   opacity: 0;
   transform: translateY(40%);
-  transition: opacity 0.7s var(--lp-ease), transform 0.9s var(--lp-ease);
+  transition: opacity 0.7s, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .lp-wordmark.is-in span {
   opacity: 1;
@@ -1286,10 +1272,8 @@ html:has(.lp) {
     transform: none !important;
     transition: none !important;
   }
-  .lp-hero-photo,
-  .lp-closing-photo {
+  #como {
     animation: none !important;
-    transform: none !important;
   }
 }
 
@@ -1306,6 +1290,7 @@ html:has(.lp) {
 /* ===== "Why a contract": a black card floating on the paper, growing in ===== */
 #como {
   border-radius: 0;
+  animation: none;
 }
 #por-que {
   margin: 0 clamp(12px, 2.5vw, 40px);
@@ -1326,7 +1311,7 @@ html:has(.lp) {
   background: var(--lp-paper);
 }
 .lp-dark#por-que > .lp-inner:first-child {
-  padding-top: var(--lp-pad-y);
+  padding-top: 112px;
 }
 #por-que {
   --grow: 1;
@@ -1348,37 +1333,3 @@ html:has(.lp) {
 /* Headings break in even lines: no lone word on the last one. */
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
-
-/* ===== Polish 4: inset closing photo, scroll-linked parallax ===== */
-.lp-closing {
-  margin-inline: clamp(12px, 2.5vw, 40px);
-  border-radius: 36px;
-  background: var(--lp-night);
-}
-.lp-closing-photo {
-  max-width: var(--lp-photo-max);
-  margin-inline: auto;
-}
-@supports (animation-timeline: view()) {
-  @keyframes lp-parallax-hero {
-    from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(0, 6%, 0); }
-  }
-  @keyframes lp-parallax-closing {
-    from { transform: translate3d(0, -5%, 0); }
-    to { transform: translate3d(0, 5%, 0); }
-  }
-  .lp-hero-photo {
-    animation: lp-parallax-hero linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0 100svh;
-  }
-  .lp-closing {
-    view-timeline: --lp-closing block;
-  }
-  .lp-closing-photo {
-    animation: lp-parallax-closing linear both;
-    animation-timeline: --lp-closing;
-    animation-range: cover 0% cover 100%;
-  }
-}
