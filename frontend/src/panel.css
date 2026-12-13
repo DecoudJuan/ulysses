@@ -1498,3 +1498,27 @@ html[data-theme="oscuro"] .app.pn .settings-as-page .modal-body section { backgr
 }
 
 .pn-seg.pn-seg-sm button { padding: 5px 10px; font-size: 12px; }
+
+/* ---------- Polish 3 ---------- */
+/* Scroll areas: no visible scrollbar, the edge fade says there is more. */
+.pn-scroll,
+.pn-own,
+.app.pn .pn-own-code,
+:root .app.pn .modal.settings-modal .tab-pane { scrollbar-width: none; }
+.pn-scroll::-webkit-scrollbar,
+.pn-own::-webkit-scrollbar,
+.app.pn .pn-own-code::-webkit-scrollbar,
+:root .app.pn .modal.settings-modal .tab-pane::-webkit-scrollbar { display: none; }
+:root .app.pn .modal.settings-modal .tab-pane { padding-right: 0; }
+:root .app.pn .settings-as-page .modal-foot { margin-right: 0; }
+:root .app.pn .modal.settings-modal .tab-pane[data-fade="bottom"] { mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+:root .app.pn .modal.settings-modal .tab-pane[data-fade="top"] { mask-image: linear-gradient(transparent, #000 28px); }
+:root .app.pn .modal.settings-modal .tab-pane[data-fade="both"] { mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+/* The receipt line breaks between its parts, never inside one. */
+.pn-pay-line > span { white-space: nowrap; }
+/* The Claude Desktop config fits the column without a sideways scroll. */
+.app.pn .pn-own-code { font-size: 12px; }
+.pn-own[data-fade="bottom"] { mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+.pn-own[data-fade="top"] { mask-image: linear-gradient(transparent, #000 28px); }
+.pn-own[data-fade="both"] { mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+@media (max-width: 900px) { .pn-own[data-fade] { mask-image: none; } }
