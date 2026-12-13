@@ -73,6 +73,9 @@ export interface ToolExecutionContext {
   // #34: attach the agent-signed tx (and the server queue's id, if posted)
   // to the pending-approval entry once it's built.
   updateApprovalTx?: (id: string, patch: { tx?: string; queueId?: string; validUntil?: number | null }) => void;
+  // The big payment could not be built: take its request out of the queue
+  // (no cooldown), or the banner says "Preparando…" for ever.
+  dropApproval?: (id: string) => void;
   // #38: the agent froze itself after an address traced to external data —
   // show it immediately, don't wait on a notices poll.
   onSelfFreeze?: (freezeTx: string | null, taint: Taint) => void;
@@ -346,6 +349,11 @@ async function requestApproval(
     }
   } catch (err) {
     console.error("ulysses: could not build the pending big payment:", err);
+    ctx.dropApproval?.(id);
+    const message = userMessage(err, { payer: "agent", fallback: "No se pudo preparar el pago." });
+    return {
+      errorText: `No se pudo preparar el pago para la firma del dueño: ${message} No quedó nada pendiente ni se envió nada.`,
+    };
   }
   return { output: { status: "pending_approval", message: PENDING_APPROVAL_MESSAGE } };
 }
