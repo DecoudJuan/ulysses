@@ -154,7 +154,7 @@ export function Onboarding({ theme, startAt = 0, onClose }: { theme: Theme; star
     if (leaving) return;
     setOnboardingSeen(true);
     setLeaving(true);
-    window.setTimeout(onClose, 360);
+    window.setTimeout(onClose, 520);
   };
   const go = (to: number) => {
     if (to < 0 || to >= STEPS.length || to === step) return;
