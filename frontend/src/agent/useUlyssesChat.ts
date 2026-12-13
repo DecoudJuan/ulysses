@@ -1,4 +1,5 @@
 import { useChat } from "@ai-sdk/react";
+import { savedAgentLang } from "../lib/prefs";
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import type { MeshWallet } from "@meshsdk/core";
 import type { Taint, UlyssesContext, UlyssesFailure, WalletState } from "ulysses-off-chain";
@@ -24,7 +25,7 @@ export function useUlyssesChat(ctx: {
   approvals: ReturnType<typeof useApprovalQueue>;
 }) {
   const chat = useChat({
-    transport: new DefaultChatTransport({ api: "/api/chat" }),
+    transport: new DefaultChatTransport({ api: "/api/chat", body: () => ({ lang: savedAgentLang() }) }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     onToolCall: async ({ toolCall }) => {
       // Every tool call must get an output: an exception left unanswered puts

@@ -219,8 +219,14 @@ function SettingsMenu(p: BandProps & { close: () => void }) {
 
       <span className="pn-menu-label">Preferencias</span>
       <div className="pn-menu-row">
-        <span>Idioma</span>
-        <span className="pn-menu-value">Español</span>
+        <span id="pn-lang-label">Idioma del agente</span>
+        <div className="pn-seg pn-seg-sm" role="group" aria-labelledby="pn-lang-label">
+          {(["es", "en"] as const).map((l) => (
+            <button key={l} type="button" aria-pressed={p.prefs.agentLang === l} onClick={() => p.onPref("agentLang", l)}>
+              {l === "es" ? "Español" : "English"}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="pn-menu-row">
         <span>Red</span>

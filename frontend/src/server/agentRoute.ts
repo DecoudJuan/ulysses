@@ -16,6 +16,13 @@ export interface AgentEnv {
   LLM_MODEL: string;
 }
 
+/** The owner picks the agent's language in the app; anything else means Spanish. */
+export function systemPromptFor(lang: unknown): string {
+  return lang === "en"
+    ? `${SYSTEM_PROMPT}\n\nIMPORTANT: the owner chose English. Always answer in English, brief and professional. This replaces the Spanish-language rule above; everything else still applies.`
+    : SYSTEM_PROMPT;
+}
+
 const SYSTEM_PROMPT = `Sos el agente de pagos de una wallet de Ulysses en Cardano preprod. Hablá siempre en castellano rioplatense con voseo ("avisame", "decime", "querés"), breve y profesional; nunca "tú" ni "házmelo saber".
 
 No tenés acceso directo a la cadena: para saber el estado real usás las tools
@@ -62,9 +69,9 @@ export async function handleAgentChat(
     );
   }
 
-  let body: { messages: UIMessage[] };
+  let body: { messages: UIMessage[]; lang?: unknown };
   try {
-    body = (await req.json()) as { messages: UIMessage[] };
+    body = (await req.json()) as { messages: UIMessage[]; lang?: unknown };
   } catch {
     return Response.json({ error: "Body inválido." }, { status: 400 });
   }
@@ -76,7 +83,7 @@ export async function handleAgentChat(
 
   const result = streamText({
     model: openrouter(env.LLM_MODEL || "openai/gpt-4o-mini"),
-    system: SYSTEM_PROMPT,
+    system: systemPromptFor(body.lang),
     messages: await convertToModelMessages(body.messages),
     tools: {
       // No `execute`: these run client-side (see useUlyssesChat.ts), since

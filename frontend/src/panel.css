@@ -1496,3 +1496,5 @@ html[data-theme="oscuro"] .app.pn .settings-as-page .modal-body section { backgr
 .app.pn {
   background-color: rgb(4 14 22 / 0.42);
 }
+
+.pn-seg.pn-seg-sm button { padding: 5px 10px; font-size: 12px; }

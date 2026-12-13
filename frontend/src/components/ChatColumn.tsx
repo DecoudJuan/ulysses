@@ -1,3 +1,4 @@
+import { savedAgentLang } from "../lib/prefs";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useScrollFade } from "../lib/useScrollFade";
 import type { useUlyssesChat } from "../agent/useUlyssesChat";
@@ -13,7 +14,10 @@ import { getMerchantMeta } from "../lib/merchantMeta";
 type Chat = ReturnType<typeof useUlyssesChat>;
 type Part = { type: string; [key: string]: unknown };
 
-const SUGGESTIONS = ["¿Cuánto me queda en este período?", "Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"];
+const SUGGESTIONS = {
+  es: ["¿Cuánto me queda en este período?", "Pagale 1 tADA a clima-api", "Pagale 80 tADA a una dirección cualquiera"],
+  en: ["How much can I still spend this period?", "Pay 1 tADA to clima-api", "Pay 80 tADA to any address"],
+};
 
 // These three hit a real or simulated third-party service; their output is
 // text we don't control (datos-api's embedded prompt injection is the demo
@@ -124,7 +128,7 @@ export function ChatColumn({
       </div>
 
       <div className="pn-suggestions">
-        {SUGGESTIONS.map((s) => (
+        {SUGGESTIONS[savedAgentLang()].map((s) => (
           <SuggestionChip key={s} text={s} onPick={send} disabled={busy} />
         ))}
       </div>
