@@ -1,6 +1,9 @@
 import type { UlyssesFailure } from "ulysses-off-chain";
 
-export type HistoryEntry =
+/** Which wallet an entry belongs to (its script address). Older entries have none: they are the demo's. */
+type Scoped = { wallet?: string };
+
+export type HistoryEntry = Scoped & (
   | {
       id: string;
       at: number;
@@ -25,7 +28,8 @@ export type HistoryEntry =
       kind: "rejected-by-owner";
       to: string;
       lovelace: bigint;
-    };
+    }
+);
 
 const STORAGE_KEY = "ulysses.history.v1";
 
@@ -44,13 +48,49 @@ function deserialize(json: string): HistoryEntry[] {
   );
 }
 
-export function loadHistory(): HistoryEntry[] {
+// The history is per wallet: the owner's own wallets (/w/<address>) and the
+// demo share this browser's storage, and each shows (and tells its agent)
+// only its own payments. App sets the wallet on screen; null shows them all.
+let scope: string | null = null;
+let legacyWallet: string | null = null;
+
+/** The wallet whose history is read and written, and the demo's (entries without a wallet are its). */
+export function setHistoryScope(wallet: string | null, demoWallet: string | null): void {
+  scope = wallet;
+  legacyWallet = demoWallet;
+}
+
+const KINDS = new Set(["accepted", "rejected", "rejected-by-owner"]);
+
+/** An entry as the app writes it: anything else (a hand-edited or old value) is skipped, not crashed on. */
+function isEntry(e: unknown): e is HistoryEntry {
+  if (!e || typeof e !== "object") return false;
+  const x = e as Record<string, unknown>;
+  return (
+    typeof x.id === "string" &&
+    typeof x.at === "number" &&
+    Number.isFinite(x.at) &&
+    typeof x.kind === "string" &&
+    KINDS.has(x.kind) &&
+    typeof x.to === "string" &&
+    typeof x.lovelace === "bigint" &&
+    (x.kind !== "accepted" || typeof x.txHash === "string")
+  );
+}
+
+function loadAll(): HistoryEntry[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? deserialize(raw) : [];
+    const parsed: unknown = raw ? deserialize(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
   } catch {
     return [];
   }
+}
+
+export function loadHistory(): HistoryEntry[] {
+  const all = loadAll();
+  return scope === null ? all : all.filter((e) => (e.wallet ?? legacyWallet) === scope);
 }
 
 export function saveHistory(entries: HistoryEntry[]): void {
@@ -63,18 +103,18 @@ export function saveHistory(entries: HistoryEntry[]): void {
 }
 
 export function appendHistory(entry: HistoryEntry): HistoryEntry[] {
-  const next = [entry, ...loadHistory()];
-  saveHistory(next);
-  return next;
+  const stamped = entry.wallet || scope === null ? entry : { ...entry, wallet: scope };
+  saveHistory([stamped, ...loadAll()]);
+  return loadHistory();
 }
 
 export function updateHistory(
   id: string,
   patch: Partial<HistoryEntry>,
 ): HistoryEntry[] {
-  const next = loadHistory().map((e) =>
+  const next = loadAll().map((e) =>
     e.id === id ? ({ ...e, ...patch } as HistoryEntry) : e,
   );
   saveHistory(next);
-  return next;
+  return loadHistory();
 }

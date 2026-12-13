@@ -43,7 +43,7 @@ import "./theme-dark.css";
 import "./onboarding.css";
 import "./panel.css";
 import type { AttackKind } from "./components/DebugPanel";
-import { loadHistory, appendHistory, updateHistory } from "./lib/history";
+import { loadHistory, appendHistory, updateHistory, setHistoryScope } from "./lib/history";
 import { waitForTxConfirmation } from "./ulysses/waitForTx";
 import { useApprovalQueue, type ApprovalRequest } from "./agent/useApprovalQueue";
 import { clockTime, EXPIRY_MARGIN_MS, isApprovalExpired } from "./lib/approvalExpiry";
@@ -227,6 +227,12 @@ function App() {
   // Memoized: makeUlyssesContext returns a fresh object each call, which would
   // otherwise retrigger every effect keyed on it on every render.
   const ulyssesCtx = useMemo(() => (record ? makeUlyssesContext(record) : null), [record]);
+  // Each wallet shows (and tells its agent) only its own history. Set while
+  // rendering, before anything below reads it.
+  setHistoryScope(
+    (record?.scripts.walletAddress as string | undefined) ?? null,
+    (demoRecord?.scripts.walletAddress as string | undefined) ?? null,
+  );
 
   // When the period ends the budget renews: read the wallet again a moment
   // after, so "used" and the countdown restart instead of sitting at zero.
